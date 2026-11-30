@@ -73,10 +73,22 @@ cd "$2"
 sha256sum -c SHA256SUMS
 BUILD
 
+# Keep a private copy for recovery if the release controller rejects activation.
+install -o root -g root -m 0600 /etc/mlkino/mlkino.env "$work/mlkino.env.before"
+python3 "$tools/provision_sms.py"
+
 install -d -o root -g root -m 0700 /var/backups/mlkino/.ci
 install -o root -g root -m 0755 "$tools/deploy.py" "$controller"
 install -o root -g root -m 0644 "$tools/migrate.py" "$helpers/mlkino-migrate"
-runuser -u nobody -- cat "$build/artifact/release.tar.gz" | "$controller"
+if ! runuser -u nobody -- cat "$build/artifact/release.tar.gz" | "$controller"; then
+  if [[ "$(readlink -e "$base/current")" == "$active" ]] && ! cmp -s "$work/mlkino.env.before" /etc/mlkino/mlkino.env; then
+    restored=$(mktemp /etc/mlkino/.mlkino.env.restore.XXXXXX)
+    install -o root -g root -m 0600 "$work/mlkino.env.before" "$restored"
+    mv -T "$restored" /etc/mlkino/mlkino.env
+    systemctl restart mlkino-backend.service
+  fi
+  exit 1
+fi
 
 test "$(readlink -e "$base/current")" = "$base/releases/$sha"
 for svc in mlkino-backend.service mlkino-landing.service; do

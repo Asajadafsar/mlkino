@@ -11,6 +11,7 @@ from .estate_activity_api import EstateActivityListView, EstateActivityDetailVie
 from .geography_api import IranLocationsView, GeocodeView, MapTileView
 from .property_api import PropertyListView, PropertyDetailView
 from .call_config import CallConfigView
+from .sms_api import SmsMonitoringView
 
 from django.urls import path
 from panel import views
@@ -21,6 +22,7 @@ app_name = "panel"
 from .settings_api import PanelAppearanceView
 
 urlpatterns = [
+    path("sms-monitoring/", SmsMonitoringView.as_view()),
     path('public/catalog/',PublicCatalogView.as_view()),
     path('public/catalog/<int:pk>/',PublicCatalogView.as_view()),
     path('public/catalog/<int:pk>/visit-slots/', PublicVisitSlotsView.as_view()),

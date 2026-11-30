@@ -227,5 +227,6 @@
     "label": "امکانات پلن‌ها",
     "default": true
   },
+  {"key":"sms-monitoring","link":"sms-monitoring","label":"مدیریت پیامک","default":true},
   {"key":"role-applications","link":"role-applications","label":"درخواست نقش و اشتراک","default":true}
 ]

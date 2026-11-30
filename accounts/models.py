@@ -774,3 +774,30 @@ class OfficePayment(models.Model):
     amount = models.PositiveBigIntegerField()
     paid_until = models.DateTimeField()
     recorded_at = models.DateTimeField(auto_now_add=True)
+
+
+class SmsProviderState(models.Model):
+    provider = models.CharField(max_length=20, primary_key=True)
+    consecutive_failures = models.PositiveIntegerField(default=0)
+    retry_at = models.DateTimeField(null=True, blank=True)
+    probe_until = models.DateTimeField(null=True, blank=True)
+    generation = models.PositiveBigIntegerField(default=0)
+    last_success = models.DateTimeField(null=True, blank=True)
+    last_failure = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=40, blank=True)
+    encrypted_key = models.TextField(blank=True)
+    test_reserved_until = models.DateTimeField(null=True, blank=True)
+
+
+class SmsDeliveryEvent(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    provider = models.CharField(max_length=20)
+    outcome = models.CharField(max_length=24)
+    reason = models.CharField(max_length=40, blank=True)
+    test = models.BooleanField(default=False)
+
+
+class SmsOtpReservation(models.Model):
+    recipient = models.CharField(max_length=64, primary_key=True)
+    otp_id = models.PositiveBigIntegerField(null=True, blank=True)
+    reserved_until = models.DateTimeField(null=True, blank=True)
