@@ -10,6 +10,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth import logout as django_logout
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils.crypto import salted_hmac
+from accounts.models import SmsOtpReservation
 from django.utils import timezone
 from accounts.services.jibit import (
     JibitError,
@@ -211,57 +213,48 @@ def _find_valid_otp(phone, code, purpose=OtpToken.Purpose.LOGIN):
     return otp, None
 
 
-def _send_otp(phone, purpose=OtpToken.Purpose.LOGIN):
-    recent = (
-        OtpToken.objects.filter(
-            phone=phone,
-            purpose=purpose,
-            is_used=False,
-        )
-        .order_by("-created_at")
-        .first()
-    )
-
+@transaction.atomic
+def _reserve_otp(phone, purpose):
+    recipient = salted_hmac("mlkino.otp-reservation", phone, algorithm="sha256").hexdigest()
+    reservation, _ = SmsOtpReservation.objects.select_for_update().get_or_create(recipient=recipient)
+    now = timezone.now()
+    recent = OtpToken.objects.filter(phone=phone, purpose=purpose, is_used=False).order_by("-created_at").first()
+    deadlines = [reservation.reserved_until]
     if recent:
-        elapsed = (
-            timezone.now() - recent.created_at
-        ).total_seconds()
+        deadlines.append(recent.created_at + timedelta(seconds=OTP_RESEND_COOLDOWN_SECONDS))
+    wait = max((int((deadline - now).total_seconds()) + 1 for deadline in deadlines if deadline and deadline > now), default=0)
+    if wait:
+        return recipient, None, wait
 
-        if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
-            wait = max(
-                1,
-                int(OTP_RESEND_COOLDOWN_SECONDS - elapsed),
-            )
+    otp = OtpToken.objects.create(phone=phone, code=_generate_otp(), purpose=purpose,
+                                  expires_at=now + timedelta(seconds=OTP_EXPIRY_SECONDS))
+    reservation.otp_id = otp.pk
+    reservation.reserved_until = now + timedelta(seconds=90)
+    reservation.save(update_fields=["otp_id", "reserved_until"])
+    return recipient, otp, 0
 
-            return error_response(
-                message=f"لطفاً {wait} ثانیه دیگر تلاش کنید.",
-                errors=[{
-                    "field": "phone",
-                    "code": "otp_resend_cooldown",
-                    "message": f"ارسال مجدد تا {wait} ثانیه دیگر امکان‌پذیر نیست.",
-                }],
-                status_code=429,
-            )
 
-    code = _generate_otp()
-
-    otp = OtpToken.objects.create(
-        phone=phone,
-        code=code,
-        purpose=purpose,
-        expires_at=timezone.now() + timedelta(
-            seconds=OTP_EXPIRY_SECONDS
-        ),
-    )
+def _send_otp(phone, purpose=OtpToken.Purpose.LOGIN):
+    recipient, otp, wait = _reserve_otp(phone, purpose)
+    if wait:
+        return error_response(
+            message=f"لطفاً {wait} ثانیه دیگر تلاش کنید.",
+            errors=[{"field": "phone", "code": "otp_resend_cooldown",
+                     "message": f"ارسال مجدد تا {wait} ثانیه دیگر امکان‌پذیر نیست."}],
+            status_code=429,
+        )
+    otp_id = otp.pk
 
     try:
-        tracking_id = send_otp_sms(phone, code)
+        tracking_id = send_otp_sms(phone, otp.code)
 
         if not tracking_id:
             raise MeliPayamakError(
                 "EMPTY_TRACKING_ID",
                 "شناسه پیگیری دریافت نشد.",
             )
+
+        OtpToken.objects.filter(phone=phone, is_used=False, pk__lt=otp_id).update(is_used=True)
 
     except MeliPayamakError as exc:
         otp.delete()
@@ -280,24 +273,18 @@ def _send_otp(phone, purpose=OtpToken.Purpose.LOGIN):
             status_code=503,
         )
 
-    except Exception:
+    except Exception as exc:
         otp.delete()
 
-        logger.exception("Unexpected OTP error")
+        logger.error("Unexpected OTP error: %s", type(exc).__name__)
 
         return error_response(
             message="خطای داخلی هنگام ارسال پیامک.",
             status_code=500,
         )
 
-    OtpToken.objects.filter(
-        phone=phone,
-        is_used=False,
-    ).exclude(
-        pk=otp.pk
-    ).update(
-        is_used=True
-    )
+    finally:
+        SmsOtpReservation.objects.filter(recipient=recipient, otp_id=otp_id).update(otp_id=None, reserved_until=None)
 
     return success_response(
         message="کد تأیید ارسال شد.",

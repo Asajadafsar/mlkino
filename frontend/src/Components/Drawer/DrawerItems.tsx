@@ -115,6 +115,7 @@ export const drawerItems: DrawerItemType[] = [
     {title:'اطلاعیه‌ها',link:'announcements',role:UserRole.SUPERADMIN,groupId:'content',icon:<CampaignIcon sx={iconStyle}/>},
     {title:'دیوارکوب — به‌زودی',disabled:true,link:'advertisements',role:'all',groupId:'content',icon:<LocalOfferIcon sx={iconStyle}/>},
     {title:'تنظیمات',link:'settings',role:UserRole.SUPERADMIN,groupId:'account',icon:<SettingsRoundedIcon sx={iconStyle}/>},
+    {title:'مدیریت پیامک',link:'sms-monitoring',role:UserRole.SUPERADMIN,groupId:'account',icon:<SettingsRoundedIcon sx={iconStyle}/>},
     {title:'پروفایل',link:'profile',role:'all',groupId:'account',icon:<AccountCircleRoundedIcon sx={iconStyle}/>},
     {title:'لاگ سامانه',link:'logs',role:UserRole.SUPERADMIN,groupId:'account',icon:<AssignmentIcon sx={iconStyle}/>},
     {title:'پشتیبانی',link:'tickets',role:'all',groupId:'account',icon:<SupportAgentIcon sx={iconStyle}/>},

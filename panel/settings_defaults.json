@@ -73,6 +73,7 @@
     "finance": true,
     "offers": true,
     "routing-settings": true,
+    "sms-monitoring": true,
     "financial-settings": true,
     "workspace-roles": true,
     "reports": true,

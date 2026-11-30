@@ -58,6 +58,56 @@ class ReleaseTests(unittest.TestCase):
         health.assert_called_with(old, public=False)
 
 
+    def test_sms_rollback_disables_only_the_incompatible_path(self):
+        with tempfile.TemporaryDirectory() as target:
+            folder = Path(target)
+            previous = folder / "modern"
+            capability = previous / "accounts/services/sms_state.py"
+            capability.parent.mkdir(parents=True)
+            capability.touch()
+            legacy = folder / "legacy"
+            legacy.mkdir()
+            env = folder / "mlkino.env"
+            unrelated = b"SIGNALADS_API_KEY=fixture-key\nUNRELATED_SETTING=unchanged\n"
+            original = unrelated + b"SIGNALADS_OTP_PATH=/api_v1/patterns/send\n"
+            env.write_bytes(original)
+            with patch.multiple(deploy, SMS_ENV=env, BACKUPS=folder), patch.object(
+                deploy, "trusted_directory"
+            ), patch.object(deploy, "root_owned_file", return_value=True), patch.object(deploy, "activate") as activate:
+                deploy.rollback_application(legacy, previous)
+            activate.assert_called_once_with(legacy, previous)
+            self.assertIn(unrelated, env.read_bytes())
+            self.assertIn(b"\nSIGNALADS_OTP_PATH=\n", env.read_bytes())
+            backup, = folder.glob("pre-sms-rollback-*")
+            self.assertEqual(backup.read_bytes(), original)
+
+
+    def test_failed_legacy_rollback_restores_environment_and_restarts_modern_backend(self):
+        with tempfile.TemporaryDirectory() as target:
+            folder = Path(target)
+            previous = folder / "modern"
+            capability = previous / "accounts/services/sms_state.py"
+            capability.parent.mkdir(parents=True)
+            capability.touch()
+            legacy = folder / "legacy"
+            legacy.mkdir()
+            env = folder / "mlkino.env"
+            original = b"SIGNALADS_OTP_PATH=/api_v1/patterns/send\n"
+            env.write_bytes(original)
+            with patch.multiple(deploy, SMS_ENV=env, BACKUPS=folder), patch.object(
+                deploy, "trusted_directory"
+            ), patch.object(deploy, "root_owned_file", return_value=True), patch.object(
+                deploy, "activate", side_effect=RuntimeError("unhealthy")
+            ), patch.object(deploy, "release_target", return_value=previous), patch.object(
+                deploy, "run"
+            ) as run, patch.object(deploy, "health") as health:
+                with self.assertRaisesRegex(RuntimeError, "unhealthy"):
+                    deploy.rollback_application(legacy, previous)
+            self.assertEqual(env.read_bytes(), original)
+            run.assert_called_once_with("/usr/bin/systemctl", "restart", deploy.SERVICES[0], timeout=120)
+            health.assert_called_once_with(previous, public=False)
+
+
 class BaselineTests(unittest.TestCase):
     def setUp(self):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

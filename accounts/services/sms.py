@@ -1,9 +1,10 @@
 
 import logging
 import os
-import re
 
 import requests
+
+from . import sms_state
 from zeep import Client, Settings
 from zeep.transports import Transport
 
@@ -13,15 +14,8 @@ logger = logging.getLogger(__name__)
 # MeliPayamak configuration
 # ==========================================================
 
-MELIPAYAMAK_USERNAME = os.getenv(
-    "MELIPAYAMAK_USERNAME",
-    "9019621710",
-).strip()
-
-MELIPAYAMAK_API_KEY = os.getenv(
-    "MELIPAYAMAK_API_KEY",
-    "00975fe4-5a22-427f-b670-cdb6dc0ae5a7",
-).strip()
+MELIPAYAMAK_USERNAME = os.getenv("MELIPAYAMAK_USERNAME", "").strip()
+MELIPAYAMAK_API_KEY = os.getenv("MELIPAYAMAK_API_KEY", "").strip()
 
 MELIPAYAMAK_FROM = os.getenv(
     "MELIPAYAMAK_FROM",
@@ -35,16 +29,20 @@ MELIPAYAMAK_OTP_BODY_ID = os.getenv(
 
 MELIPAYAMAK_WSDL_URL = os.getenv(
     "MELIPAYAMAK_WSDL_URL",
-    "http://api.payamak-panel.com/post/Send.asmx?wsdl",
+    "https://api.payamak-panel.com/post/Send.asmx?wsdl",
 ).strip()
 
 SMS_MODE = os.getenv("SMS_MODE", "melipayamak").strip().lower()
 SMS_TIMEOUT = int(os.getenv("SMS_TIMEOUT", "20"))
 SIGNALADS_HOST = "https://transmitor.signalads.com"
 SIGNALADS_API_KEY = os.getenv("SIGNALADS_API_KEY", "").strip()
-SIGNALADS_OTP_PATH = os.getenv("SIGNALADS_OTP_PATH", "").strip()
+SIGNALADS_PATTERN_PATH = "/api_v1/patterns/send"
+SIGNALADS_OTP_PATH = os.getenv("SIGNALADS_OTP_PATH", SIGNALADS_PATTERN_PATH).strip()
 SIGNALADS_OTP_PATTERN_ID = os.getenv("SIGNALADS_OTP_PATTERN_ID", "2706").strip()
 SIGNALADS_SENDER = os.getenv("SIGNALADS_SENDER", "").strip()
+SIGNALADS_PARAMETERS = tuple(part.strip() for part in os.getenv("SIGNALADS_OTP_PARAMETERS", "").split(",") if part.strip())
+SIGNALADS_ENABLED = os.getenv("SMS_FAILOVER_ENABLED", "false").lower() == "true"
+BREAKER_SECONDS = int(os.getenv("SMS_PRIMARY_COOLDOWN_SECONDS", "60"))
 # Leave time for the alternate provider within the existing client deadline.
 FALLBACK_PRIMARY_TIMEOUT = 4
 SIGNALADS_TIMEOUT = (2, 4)
@@ -96,7 +94,7 @@ def _validate_mode():
 
 def _validate_config():
     _validate_mode()
-    if not MELIPAYAMAK_USERNAME or not MELIPAYAMAK_API_KEY:
+    if not MELIPAYAMAK_USERNAME:
         raise MeliPayamakError(
             "CONFIG",
             "نام کاربری یا API Key تنظیم نشده است.",
@@ -231,22 +229,39 @@ def send_otp_sms(phone: str, code: str) -> str:
         )
 
     _validate_mode()
-    fallback_enabled = bool(SIGNALADS_API_KEY and SIGNALADS_OTP_PATH)
-    try:
-        timeout = min(SMS_TIMEOUT, FALLBACK_PRIMARY_TIMEOUT) if fallback_enabled else SMS_TIMEOUT
-        return _send_melipayamak_otp(phone, code, timeout)
-    except MeliPayamakError:
-        if not fallback_enabled:
-            raise
-        logger.warning("OTP provider failed; trying SignalAds.")
+    fallback_enabled = signalads_ready()
+    generation = sms_state.acquire_primary() if fallback_enabled else None
+    if generation is not None or not fallback_enabled:
         try:
-            return _send_signalads_otp(phone, code)
+            timeout = min(SMS_TIMEOUT, FALLBACK_PRIMARY_TIMEOUT) if fallback_enabled else SMS_TIMEOUT
+            tracking_id = _send_melipayamak_otp(phone, code, timeout)
         except MeliPayamakError as error:
-            logger.warning("SignalAds OTP failed: %s", error.code)
-            raise MeliPayamakError("SMS_UNAVAILABLE", "سامانه ارسال کد تأیید موقتاً در دسترس نیست.") from None
+            sms_state.record_result(sms_state.PRIMARY, error.code, generation=generation, cooldown=BREAKER_SECONDS)
+            if not fallback_enabled:
+                raise
+        else:
+            sms_state.record_result(sms_state.PRIMARY, generation=generation)
+            return tracking_id
+
+    sms_state.SmsDeliveryEvent.objects.create(provider=sms_state.FALLBACK, outcome="failover",
+                                    reason="primary_open" if generation is None else "primary_failed")
+    try:
+        return send_signalads_tracked(phone, code)
+    except MeliPayamakError:
+        raise MeliPayamakError("SMS_UNAVAILABLE", "سامانه ارسال کد تأیید موقتاً در دسترس نیست.") from None
+
+
+def _provider_key(provider, default):
+    try:
+        return sms_state.provider_key(provider, default)
+    except sms_state.SmsCredentialError:
+        raise MeliPayamakError("KEY_UNAVAILABLE", "کلید ذخیره‌شده قابل خواندن نیست.") from None
 
 
 def _send_melipayamak_otp(phone, code, timeout):
+    key = _provider_key(sms_state.PRIMARY, MELIPAYAMAK_API_KEY)
+    if not key:
+        raise MeliPayamakError("CONFIG", "کلید ملی‌پیامک تنظیم نشده است.")
     if not MELIPAYAMAK_OTP_BODY_ID.isdigit():
         raise MeliPayamakError(
             "CONFIG",
@@ -262,7 +277,7 @@ def _send_melipayamak_otp(phone, code, timeout):
     try:
         result = client.service.SendByBaseNumber(
             username=MELIPAYAMAK_USERNAME,
-            password=MELIPAYAMAK_API_KEY,
+            password=key,
             text=text_values,
             to=phone,
             bodyId=int(MELIPAYAMAK_OTP_BODY_ID),
@@ -286,44 +301,60 @@ def _send_melipayamak_otp(phone, code, timeout):
     return _check_send_result(result)
 
 
-def _send_signalads_otp(phone, code):
-    if not re.fullmatch(r"/[A-Za-z0-9_/-]+", SIGNALADS_OTP_PATH) or SIGNALADS_OTP_PATH.startswith("//"):
-        raise MeliPayamakError("SIGNALADS_CONFIG", "مسیر ارسال الگوی سیگنال معتبر نیست.")
-    if not re.fullmatch(r"[1-9][0-9]*", SIGNALADS_OTP_PATTERN_ID):
-        raise MeliPayamakError("SIGNALADS_CONFIG", "شناسهٔ الگوی سیگنال معتبر نیست.")
-
-    payload = {
-        "pattern_id": SIGNALADS_OTP_PATTERN_ID,
-        "pattern_params": [code],
-        "receptor": [phone],
-    }
-    if SIGNALADS_SENDER:
-        payload["sender"] = SIGNALADS_SENDER
+def signalads_ready():
+    if not (SIGNALADS_ENABLED and SIGNALADS_OTP_PATH == SIGNALADS_PATTERN_PATH and
+            SIGNALADS_OTP_PATTERN_ID == "2706" and SIGNALADS_SENDER and SIGNALADS_PARAMETERS):
+        return False
     try:
-        response = requests.post(
-            SIGNALADS_HOST + SIGNALADS_OTP_PATH,
-            json=payload,
-            headers={"Authorization": f"Bearer {SIGNALADS_API_KEY}", "Accept": "application/json"},
-            timeout=SIGNALADS_TIMEOUT,
-            allow_redirects=False,
+        return bool(_provider_key(sms_state.FALLBACK, SIGNALADS_API_KEY))
+    except MeliPayamakError:
+        return False
+
+
+def signalads_request(method, path, *, payload=None, key=None, params=None):
+    key = key if key is not None else _provider_key(sms_state.FALLBACK, SIGNALADS_API_KEY)
+    if not key:
+        raise MeliPayamakError("SIGNALADS_CONFIG")
+    try:
+        response = requests.request(
+            method, SIGNALADS_HOST + path,
+            json=payload, params=params, timeout=SIGNALADS_TIMEOUT, allow_redirects=False,
+            headers={"Authorization": f"Bearer {key}", "Accept": "application/json"},
         )
     except requests.RequestException:
-        raise MeliPayamakError("SIGNALADS_CONNECTION", "ارتباط با سیگنال برقرار نشد.") from None
+        raise MeliPayamakError("SIGNALADS_CONNECTION") from None
     if not 200 <= response.status_code < 300:
-        raise MeliPayamakError("SIGNALADS_HTTP", "سیگنال درخواست ارسال را نپذیرفت.")
+        raise MeliPayamakError(f"SIGNALADS_HTTP_{response.status_code}")
     try:
         result = response.json()
     except ValueError:
-        raise MeliPayamakError("SIGNALADS_RESPONSE", "پاسخ سیگنال معتبر نیست.") from None
-    if isinstance(result, dict):
-        data = result.get("data")
-        error = result.get("error")
-        has_error = any(error.values()) if isinstance(error, dict) else bool(error)
-        tracking_id = data.get("message_id") if isinstance(data, dict) else None
-        if not has_error and isinstance(tracking_id, str) and tracking_id.strip():
-            logger.info("SignalAds accepted OTP request.")
-            return tracking_id.strip()
-    raise MeliPayamakError("SIGNALADS_RESPONSE", "شناسهٔ پیگیری معتبر از سیگنال دریافت نشد.")
+        raise MeliPayamakError("SIGNALADS_RESPONSE") from None
+    if not isinstance(result, dict):
+        raise MeliPayamakError("SIGNALADS_RESPONSE")
+    return result
+
+
+def _send_signalads_otp(phone, code):
+    if not signalads_ready():
+        raise MeliPayamakError("SIGNALADS_CONFIG")
+    result = signalads_request("POST", SIGNALADS_PATTERN_PATH, payload={
+        "from": SIGNALADS_SENDER, "number": "98" + phone[1:], "pattern_id": 2706,
+        "parameters": {name: code for name in SIGNALADS_PARAMETERS},
+    })
+    message_id = result.get("id")
+    if result.get("success") is True and type(message_id) is int and message_id > 0:
+        return str(message_id)
+    raise MeliPayamakError("SIGNALADS_RESPONSE")
+
+
+def send_signalads_tracked(phone, code, *, test=False):
+    try:
+        tracking_id = _send_signalads_otp(_normalize_phone(phone), code)
+    except MeliPayamakError as error:
+        sms_state.record_result(sms_state.FALLBACK, error.code, test=test)
+        raise
+    sms_state.record_result(sms_state.FALLBACK, test=test)
+    return tracking_id
 
 
 # ==========================================================
@@ -343,12 +374,15 @@ def send_sms(phone: str, message: str) -> str:
     if "لغو11" not in message:
         message = f"{message}\nلغو11"
 
+    key = _provider_key(sms_state.PRIMARY, MELIPAYAMAK_API_KEY)
+    if not key:
+        raise MeliPayamakError("CONFIG", "کلید ملی‌پیامک تنظیم نشده است.")
     client = _get_soap_client()
 
     try:
         result = client.service.SendSimpleSMS2(
             username=MELIPAYAMAK_USERNAME,
-            password=MELIPAYAMAK_API_KEY,
+            password=key,
             to=phone,
             from_=MELIPAYAMAK_FROM,
             text=message,
