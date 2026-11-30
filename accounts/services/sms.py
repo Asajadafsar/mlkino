@@ -1,6 +1,7 @@
 
 import logging
 import os
+import re
 
 import requests
 from zeep import Client, Settings
@@ -39,6 +40,14 @@ MELIPAYAMAK_WSDL_URL = os.getenv(
 
 SMS_MODE = os.getenv("SMS_MODE", "melipayamak").strip().lower()
 SMS_TIMEOUT = int(os.getenv("SMS_TIMEOUT", "20"))
+SIGNALADS_HOST = "https://transmitor.signalads.com"
+SIGNALADS_API_KEY = os.getenv("SIGNALADS_API_KEY", "").strip()
+SIGNALADS_OTP_PATH = os.getenv("SIGNALADS_OTP_PATH", "").strip()
+SIGNALADS_OTP_PATTERN_ID = os.getenv("SIGNALADS_OTP_PATTERN_ID", "2706").strip()
+SIGNALADS_SENDER = os.getenv("SIGNALADS_SENDER", "").strip()
+# Leave time for the alternate provider within the existing client deadline.
+FALLBACK_PRIMARY_TIMEOUT = 4
+SIGNALADS_TIMEOUT = (2, 4)
 
 ERRORS = {
     "-111": "IP درخواست‌کننده نامعتبر است.",
@@ -78,13 +87,15 @@ class MeliPayamakError(Exception):
         super().__init__(self.message)
 
 
-def _validate_config():
+def _validate_mode():
     if SMS_MODE != "melipayamak":
         raise MeliPayamakError(
             "CONFIG",
             "حالت ارسال واقعی فعال نیست؛ SMS_MODE باید melipayamak باشد.",
         )
 
+def _validate_config():
+    _validate_mode()
     if not MELIPAYAMAK_USERNAME or not MELIPAYAMAK_API_KEY:
         raise MeliPayamakError(
             "CONFIG",
@@ -99,7 +110,7 @@ def _validate_config():
 
 
 def _normalize_phone(phone):
-    phone = str(phone).strip()
+    phone = str(phone).strip().translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
     phone = (
         phone.replace(" ", "")
         .replace("-", "")
@@ -114,6 +125,7 @@ def _normalize_phone(phone):
 
     if (
         len(phone) != 11
+        or not phone.isascii()
         or not phone.isdigit()
         or not phone.startswith("09")
     ):
@@ -125,14 +137,14 @@ def _normalize_phone(phone):
     return phone
 
 
-def _get_soap_client():
+def _get_soap_client(timeout=SMS_TIMEOUT):
     _validate_config()
 
     session = requests.Session()
     transport = Transport(
         session=session,
-        timeout=SMS_TIMEOUT,
-        operation_timeout=SMS_TIMEOUT,
+        timeout=timeout,
+        operation_timeout=timeout,
     )
 
     settings = Settings(
@@ -212,19 +224,36 @@ def send_otp_sms(phone: str, code: str) -> str:
     phone = _normalize_phone(phone)
     code = str(code).strip()
 
-    if not code or not code.isdigit():
+    if not code.isascii() or not code.isdigit():
         raise MeliPayamakError(
             "INVALID_OTP",
             "کد تأیید معتبر نیست.",
         )
 
+    _validate_mode()
+    fallback_enabled = bool(SIGNALADS_API_KEY and SIGNALADS_OTP_PATH)
+    try:
+        timeout = min(SMS_TIMEOUT, FALLBACK_PRIMARY_TIMEOUT) if fallback_enabled else SMS_TIMEOUT
+        return _send_melipayamak_otp(phone, code, timeout)
+    except MeliPayamakError:
+        if not fallback_enabled:
+            raise
+        logger.warning("OTP provider failed; trying SignalAds.")
+        try:
+            return _send_signalads_otp(phone, code)
+        except MeliPayamakError as error:
+            logger.warning("SignalAds OTP failed: %s", error.code)
+            raise MeliPayamakError("SMS_UNAVAILABLE", "سامانه ارسال کد تأیید موقتاً در دسترس نیست.") from None
+
+
+def _send_melipayamak_otp(phone, code, timeout):
     if not MELIPAYAMAK_OTP_BODY_ID.isdigit():
         raise MeliPayamakError(
             "CONFIG",
             "شناسه الگوی OTP باید عددی باشد.",
         )
 
-    client = _get_soap_client()
+    client = _get_soap_client(timeout)
 
     # طبق مستندات، text آرایه‌ای از متغیرهای الگو است.
     # تعداد و ترتیب مقادیر باید دقیقاً با پترن پنل مطابقت داشته باشد.
@@ -255,6 +284,46 @@ def send_otp_sms(phone: str, code: str) -> str:
     )
 
     return _check_send_result(result)
+
+
+def _send_signalads_otp(phone, code):
+    if not re.fullmatch(r"/[A-Za-z0-9_/-]+", SIGNALADS_OTP_PATH) or SIGNALADS_OTP_PATH.startswith("//"):
+        raise MeliPayamakError("SIGNALADS_CONFIG", "مسیر ارسال الگوی سیگنال معتبر نیست.")
+    if not re.fullmatch(r"[1-9][0-9]*", SIGNALADS_OTP_PATTERN_ID):
+        raise MeliPayamakError("SIGNALADS_CONFIG", "شناسهٔ الگوی سیگنال معتبر نیست.")
+
+    payload = {
+        "pattern_id": SIGNALADS_OTP_PATTERN_ID,
+        "pattern_params": [code],
+        "receptor": [phone],
+    }
+    if SIGNALADS_SENDER:
+        payload["sender"] = SIGNALADS_SENDER
+    try:
+        response = requests.post(
+            SIGNALADS_HOST + SIGNALADS_OTP_PATH,
+            json=payload,
+            headers={"Authorization": f"Bearer {SIGNALADS_API_KEY}", "Accept": "application/json"},
+            timeout=SIGNALADS_TIMEOUT,
+            allow_redirects=False,
+        )
+    except requests.RequestException:
+        raise MeliPayamakError("SIGNALADS_CONNECTION", "ارتباط با سیگنال برقرار نشد.") from None
+    if not 200 <= response.status_code < 300:
+        raise MeliPayamakError("SIGNALADS_HTTP", "سیگنال درخواست ارسال را نپذیرفت.")
+    try:
+        result = response.json()
+    except ValueError:
+        raise MeliPayamakError("SIGNALADS_RESPONSE", "پاسخ سیگنال معتبر نیست.") from None
+    if isinstance(result, dict):
+        data = result.get("data")
+        error = result.get("error")
+        has_error = any(error.values()) if isinstance(error, dict) else bool(error)
+        tracking_id = data.get("message_id") if isinstance(data, dict) else None
+        if not has_error and isinstance(tracking_id, str) and tracking_id.strip():
+            logger.info("SignalAds accepted OTP request.")
+            return tracking_id.strip()
+    raise MeliPayamakError("SIGNALADS_RESPONSE", "شناسهٔ پیگیری معتبر از سیگنال دریافت نشد.")
 
 
 # ==========================================================
