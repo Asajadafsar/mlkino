@@ -10,7 +10,7 @@ import stat
 import sys
 import tempfile
 import warnings
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -90,8 +90,10 @@ def probe_pattern(key, sender, parameters, recipient):
     try:
         with build_opener(NoRedirect()).open(request, timeout=15) as response:
             result = json.load(response)
+    except HTTPError as error:
+        raise ValueError(f"SignalAds rejected the test request (HTTP {error.code})") from None
     except (URLError, TimeoutError, ValueError):
-        raise ValueError("SignalAds did not confirm the test send; SMS configuration was not activated") from None
+        raise ValueError("SignalAds did not confirm the test send") from None
     message_id = result.get("id") if isinstance(result, dict) else None
     if type(message_id) is not int or message_id <= 0 or result.get("success") is not True:
         raise ValueError("SignalAds did not return a valid acceptance ID")
@@ -111,7 +113,8 @@ def provision(path, backup_dir):
     desired = {**defaults, **{k: v for k, v in before.items() if v}, **fixed}
     for name in credentials:
         # Secure injection also works for noninteractive deployment.
-        desired[name] = desired.get(name) or os.environ.get(name) or hidden(f"{name}: ")
+        injected = os.environ.get(name, "").strip() if name == "SIGNALADS_API_KEY" else ""
+        desired[name] = injected or desired.get(name) or os.environ.get(name) or hidden(f"{name}: ")
         if not re.fullmatch(r"[A-Za-z0-9_.+@/-]{1,4096}", desired[name]):
             raise ValueError(f"Missing or invalid {name}")
     if not re.fullmatch(r"\+?[0-9]{3,20}", desired["SIGNALADS_SENDER"]):
@@ -120,14 +123,19 @@ def provision(path, backup_dir):
         raise ValueError("Invalid SMS_FAILOVER_ENABLED")
     if not re.fullmatch(r"[0-9]{1,4}", desired["SMS_PRIMARY_COOLDOWN_SECONDS"]) or not 5 <= int(desired["SMS_PRIMARY_COOLDOWN_SECONDS"]) <= 3600:
         raise ValueError("Invalid SMS_PRIMARY_COOLDOWN_SECONDS")
-    verified = before.get("SIGNALADS_OTP_PATH") == PATH and before.get("SIGNALADS_OTP_PATTERN_ID") == "2706"
-    if not verified or not desired.get("SIGNALADS_OTP_PARAMETERS") or not before.get("SIGNALADS_API_KEY"):
+    key_changed = before.get("SIGNALADS_API_KEY") != desired["SIGNALADS_API_KEY"]
+    # A legacy rollback clears the path but preserves the previous successful probe.
+    verified = (before.get("SIGNALADS_OTP_PATH") in (PATH, "")
+                and before.get("SIGNALADS_OTP_PATTERN_ID") == "2706"
+                and bool(before.get("SIGNALADS_VERIFIED_SENDER")))
+
+    if not verified or not desired.get("SIGNALADS_OTP_PARAMETERS") or key_changed:
         desired["SIGNALADS_OTP_PARAMETERS"] = pattern_variables(desired["SIGNALADS_API_KEY"])
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:,[A-Za-z_][A-Za-z0-9_]*)*", desired["SIGNALADS_OTP_PARAMETERS"]):
         raise ValueError("Invalid SIGNALADS_OTP_PARAMETERS")
 
     if desired["SMS_FAILOVER_ENABLED"] == "true" and (
-        not verified or not before.get("SIGNALADS_API_KEY")
+        not verified or key_changed
         or desired.get("SIGNALADS_VERIFIED_SENDER") != desired["SIGNALADS_SENDER"]
     ):
         recipient = os.environ.get("SIGNALADS_TEST_RECIPIENT") or hidden("Authorize one SignalAds test SMS to mobile (09xxxxxxxxx): ")
@@ -167,14 +175,45 @@ def provision(path, backup_dir):
     print("SMS configuration provisioned. Previous environment backed up securely.")
 
 
-def probe_only(path):
+def probe_configuration(path):
     existing = parse(path.read_text(), {"SIGNALADS_API_KEY", "SIGNALADS_SENDER"})
-    key = existing.get("SIGNALADS_API_KEY") or os.environ.get("SIGNALADS_API_KEY") or hidden("SIGNALADS_API_KEY: ")
+    key = os.environ.get("SIGNALADS_API_KEY", "").strip() or existing.get("SIGNALADS_API_KEY") or hidden("SIGNALADS_API_KEY: ")
     sender = existing.get("SIGNALADS_SENDER") or DEFAULT_SENDER
     if not re.fullmatch(r"[A-Za-z0-9_.+@/-]{1,4096}", key) or not re.fullmatch(r"\+?[0-9]{3,20}", sender):
         raise ValueError("Invalid SignalAds key or sender")
+    return key, sender
+
+
+def probe_only(path):
+    key, sender = probe_configuration(path)
     recipient = os.environ.get("SIGNALADS_TEST_RECIPIENT") or hidden("Authorize one SignalAds test SMS to mobile (09xxxxxxxxx): ")
     probe_pattern(key, sender, pattern_variables(key), recipient)
+
+
+def check_delivery(path, message_id):
+    if not re.fullmatch(r"[1-9][0-9]{0,22}", message_id):
+        raise ValueError("Invalid SignalAds acceptance ID")
+    key, _ = probe_configuration(path)
+    request = Request(HOST + "/api_v1/sms/status/" + message_id,
+                      headers={"Authorization": f"Bearer {key}", "Accept": "application/json"})
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=10) as response:
+            result = json.load(response)
+    except HTTPError as error:
+        if error.code == 404:
+            print("SignalAds delivery report is not yet available or not accessible.")
+            return 2
+        raise ValueError(f"SignalAds delivery lookup failed (HTTP {error.code})") from None
+    except (URLError, TimeoutError, ValueError):
+        raise ValueError("Could not read the SignalAds delivery report") from None
+    rows = result.get("receptors") if isinstance(result, dict) else None
+    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("Unexpected SignalAds delivery response")
+    if all(type(row.get("status")) is int and row["status"] == 4 for row in rows):
+        print("SignalAds confirms delivery to the phone.")
+        return 0
+    print("SignalAds has not confirmed delivery to the phone.")
+    return 2
 
 
 if __name__ == "__main__":
@@ -184,9 +223,11 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--probe-only"]:
             probe_only(environment)
+        elif len(sys.argv) == 3 and sys.argv[1] == "--delivery":
+            sys.exit(check_delivery(environment, sys.argv[2]))
         elif not sys.argv[1:]:
             provision(environment, Path("/var/backups/mlkino/sms"))
         else:
-            sys.exit("Expected no arguments or --probe-only.")
+            sys.exit("Expected no arguments, --probe-only, or --delivery ID.")
     except (ValueError, OSError, EOFError) as error:
         sys.exit(str(error) if isinstance(error, ValueError) else "Could not read SMS configuration.")

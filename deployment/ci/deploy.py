@@ -23,6 +23,7 @@ BASELINE = RELEASES / "baseline"
 PROC = Path("/proc")
 PREVIOUS = BASE / "previous"
 BACKUPS = Path("/var/backups/mlkino/.ci")
+SMS_ENV = Path("/etc/mlkino/mlkino.env")
 MIGRATE = "/usr/local/libexec/mlkino-migrate"
 CHECK_DEPENDENCIES = "/usr/local/libexec/mlkino-check-dependencies"
 SERVICES = ("mlkino-backend.service", "mlkino-landing.service")
@@ -410,6 +411,54 @@ def migrate_baseline():
     print("Baseline layout converted and health checks passed.", flush=True)
 
 
+def write_sms_environment(content):
+    fd, temp = tempfile.mkstemp(dir=SMS_ENV.parent, prefix=".mlkino.env.rollback.")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, SMS_ENV)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def root_owned_file(path):
+    return not path.is_symlink() and path.is_file() and path.stat().st_uid == 0
+
+
+def rollback_application(target, previous):
+    capability = "accounts/services/sms_state.py"
+    if (target / capability).is_file() or not (previous / capability).is_file():
+        activate(target, previous)
+        return
+    # The legacy sender interprets the same environment variable as a different REST contract.
+    trusted_directory(SMS_ENV.parent)
+    if not root_owned_file(SMS_ENV):
+        raise RuntimeError("SMS environment must be a root-owned regular file.")
+    original = SMS_ENV.read_bytes()
+    path_assignment = re.compile(rb"^[ 	]*SIGNALADS_OTP_PATH[ 	]*=")
+    lines = original.splitlines(keepends=True)
+    updated = b"".join(line for line in lines if not path_assignment.match(line))
+    if updated == original:
+        activate(target, previous)
+        return
+    with tempfile.NamedTemporaryFile(dir=BACKUPS, prefix="pre-sms-rollback-", delete=False) as backup:
+        backup.write(original)
+        backup.flush()
+        os.fsync(backup.fileno())
+    write_sms_environment(updated + b"\nSIGNALADS_OTP_PATH=\n")
+    try:
+        activate(target, previous)
+    except BaseException:
+        if release_target(CURRENT) == previous:
+            write_sms_environment(original)
+            run("/usr/bin/systemctl", "restart", SERVICES[0], timeout=120)
+            health(previous, public=False)
+        raise
+
+
 def main():
     if os.geteuid() != 0 or sys.argv[1:] not in ([], ["--rollback"], ["--migrate-baseline"], ["--restore-baseline-directory"]):
         raise SystemExit("Expected root; the runner may supply release bytes on stdin only.")
@@ -431,7 +480,7 @@ def main():
         if sys.argv[1:] == ["--rollback"]:
             target = release_target(PREVIOUS)
             check_dependencies(target)
-            activate(target, previous)
+            rollback_application(target, previous)
             print(f"Rolled back application to {target.name}. Database was left intact.", flush=True)
         else:
             deploy(previous)

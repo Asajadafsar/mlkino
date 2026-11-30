@@ -67,3 +67,39 @@ class SmsProvisionTests(unittest.TestCase):
                     provision(env, root / "backups")
             self.assertEqual(env.read_text(), original)
             self.assertFalse((root / "backups").exists())
+
+    def test_injected_signal_key_replaces_stale_key_after_successful_probe(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            env = root / "mlkino.env"
+            env.write_text(
+                "MELIPAYAMAK_USERNAME=fixture-user\nMELIPAYAMAK_API_KEY=fixture-meli\n"
+                "SIGNALADS_API_KEY=stale-fixture\nSIGNALADS_OTP_PATTERN_ID=2706\n"
+                "SIGNALADS_OTP_PATH=/api_v1/patterns/send\nSIGNALADS_OTP_PARAMETERS=otp\n"
+                "SIGNALADS_VERIFIED_SENDER=+98100043449\n"
+            )
+            with patch.dict("os.environ", {"SIGNALADS_API_KEY": "renewed-fixture",
+                                           "SIGNALADS_TEST_RECIPIENT": "09120000000"}, clear=True), patch(
+                "provision_sms.pattern_variables", return_value="otp"
+            ) as verify, patch("provision_sms.probe_pattern") as probe, patch("provision_sms.os.chown"):
+                provision(env, root / "backups")
+            verify.assert_called_once_with("renewed-fixture")
+            probe.assert_called_once_with("renewed-fixture", "+98100043449", "otp", "09120000000")
+            self.assertIn("SIGNALADS_API_KEY=renewed-fixture\n", env.read_text())
+            self.assertNotIn("stale-fixture", env.read_text())
+
+    def test_delivery_is_separate_from_acceptance_and_prints_no_recipient(self):
+        from provision_sms import check_delivery
+
+        with TemporaryDirectory() as folder:
+            env = Path(folder) / "mlkino.env"
+            env.write_text("SIGNALADS_API_KEY=fixture-key\n")
+            with patch.dict("os.environ", {}, clear=True), patch("provision_sms.build_opener") as opener:
+                for status, expected in ((4, 0), (1, 2)):
+                    opener.return_value.open.return_value = io.BytesIO(
+                        json.dumps({"receptors": [{"status": status, "number": "989120000000"}]}).encode()
+                    )
+                    self.assertEqual(check_delivery(env, "12345"), expected)
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual(request.full_url, "https://transmitor.signalads.com/api_v1/sms/status/12345")
+                self.assertEqual(request.get_header("Authorization"), "Bearer fixture-key")
