@@ -34,7 +34,7 @@ MELIPAYAMAK_API_KEY = os.getenv('UNRELATED', 'should-not-be-imported').strip()
             )
             env.write_text(original)
             with patch.dict("os.environ", {}, clear=True), patch("provision_sms.os.chown"), patch(
-                "provision_sms.running_primary_credentials", return_value={"MELIPAYAMAK_USERNAME": "live-user"}
+                "provision_sms.running_sms_credentials", return_value={"MELIPAYAMAK_USERNAME": "live-user"}
             ), patch("provision_sms.legacy_primary_credentials", return_value={
                 "MELIPAYAMAK_USERNAME": "older-user", "MELIPAYAMAK_API_KEY": "legacy-fixture",
             }), patch("provision_sms.hidden", side_effect=AssertionError("unexpected prompt")), patch(
@@ -56,7 +56,7 @@ MELIPAYAMAK_API_KEY = os.getenv('UNRELATED', 'should-not-be-imported').strip()
             self.assertEqual(request.full_url, "https://transmitor.signalads.com/api_v1/patterns?page=1")
             self.assertEqual(request.get_header("Authorization"), "Bearer fixture-secret")
 
-    def test_provision_preserves_other_variables_and_prompts_only_on_first_run(self):
+    def test_provision_preserves_other_variables_and_only_probes_once(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             env = root / "mlkino.env"
@@ -65,13 +65,13 @@ MELIPAYAMAK_API_KEY = os.getenv('UNRELATED', 'should-not-be-imported').strip()
                         "MELIPAYAMAK_API_KEY=fixture-meli\nSIGNALADS_API_KEY=fixture-signal\n")
             env.write_text(original)
             env.chmod(0o600)
-            with patch.dict("os.environ", {}, clear=True), patch("provision_sms.os.chown"), patch(
+            with patch.dict("os.environ", {"SIGNALADS_TEST_RECIPIENT": "09120000000"}, clear=True), patch("provision_sms.os.chown"), patch(
                 "provision_sms.pattern_variables", return_value="otp"
             ) as verify, patch("provision_sms.hidden", return_value="09120000000") as hidden, patch(
                 "provision_sms.probe_pattern"
             ) as probe:
                 provision(env, backups)
-                self.assertEqual(hidden.call_count, 1)
+                hidden.assert_not_called()
                 verify.assert_called_once_with("fixture-signal")
                 probe.assert_called_once_with("fixture-signal", "+98100043449", "otp", "09120000000")
                 content = env.read_text()
@@ -87,22 +87,76 @@ MELIPAYAMAK_API_KEY = os.getenv('UNRELATED', 'should-not-be-imported').strip()
                     provision(env, backups)
                 self.assertEqual(env.read_text(), content)
                 self.assertEqual(list(backups.iterdir()), [saved])
-                self.assertEqual(hidden.call_count, 1)
+                hidden.assert_not_called()
                 self.assertEqual(probe.call_count, 1)
 
-    def test_test_failure_leaves_environment_untouched(self):
+    def test_first_probe_403_preserves_key_without_enabling_fallback(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             env = root / "mlkino.env"
-            original = "MELIPAYAMAK_USERNAME=test\nMELIPAYAMAK_API_KEY=test\nSIGNALADS_API_KEY=test\n"
+            original = "MELIPAYAMAK_USERNAME=test\nMELIPAYAMAK_API_KEY=test\n"
             env.write_text(original)
+            with patch.dict("os.environ", {"SIGNALADS_API_KEY": "fixture-pending",
+                                           "SIGNALADS_TEST_RECIPIENT": "09120000000"}, clear=True), patch(
+                "provision_sms.pattern_variables", return_value="otp"
+            ), patch("provision_sms.probe_pattern", side_effect=ValueError("HTTP 403")), patch(
+                "provision_sms.os.chown"
+            ):
+                provision(env, root / "backups")
+            content = env.read_text()
+            self.assertIn(original, content)
+            self.assertIn("SIGNALADS_API_KEY=fixture-pending\n", content)
+            self.assertIn("SMS_FAILOVER_ENABLED=false\n", content)
+            self.assertIn("SIGNALADS_VERIFIED_SENDER=\n", content)
+            saved, = (root / "backups").iterdir()
+            self.assertEqual(saved.read_text(), original)
+            self.assertEqual(stat.S_IMODE(env.stat().st_mode), 0o600)
+            with patch.dict("os.environ", {}, clear=True), patch(
+                "provision_sms.hidden", side_effect=AssertionError("unexpected prompt")
+            ), patch("provision_sms.pattern_variables", side_effect=AssertionError("unexpected request")), patch(
+                "provision_sms.os.chown"
+            ):
+                provision(env, root / "backups")
+            self.assertEqual(env.read_text(), content)
             with patch.dict("os.environ", {"SIGNALADS_TEST_RECIPIENT": "09120000000"}, clear=True), patch(
                 "provision_sms.pattern_variables", return_value="otp"
-            ), patch("provision_sms.probe_pattern", side_effect=ValueError("rejected")):
-                with self.assertRaises(ValueError):
-                    provision(env, root / "backups")
-            self.assertEqual(env.read_text(), original)
-            self.assertFalse((root / "backups").exists())
+            ), patch("provision_sms.probe_pattern") as probe, patch("provision_sms.os.chown"):
+                provision(env, root / "backups")
+            probe.assert_called_once_with("fixture-pending", "+98100043449", "otp", "09120000000")
+            self.assertIn("SMS_FAILOVER_ENABLED=true\n", env.read_text())
+
+    def test_deploy_without_signalads_uses_primary_with_no_prompt_or_network_call(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            env = root / "mlkino.env"
+            env.write_text("MELIPAYAMAK_USERNAME=test\nMELIPAYAMAK_API_KEY=test\n")
+            with patch.dict("os.environ", {}, clear=True), patch("provision_sms.os.chown"), patch(
+                "provision_sms.hidden", side_effect=AssertionError("unexpected prompt")
+            ), patch("provision_sms.pattern_variables", side_effect=AssertionError("unexpected request")):
+                provision(env, root / "backups")
+            self.assertIn("SMS_FAILOVER_ENABLED=false\n", env.read_text())
+            self.assertNotIn("SIGNALADS_API_KEY", env.read_text())
+
+    def test_rejected_replacement_keeps_verified_fallback(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            env = root / "mlkino.env"
+            env.write_text(
+                "MELIPAYAMAK_USERNAME=test\nMELIPAYAMAK_API_KEY=test\n"
+                "SIGNALADS_API_KEY=verified-fixture\nSIGNALADS_OTP_PATTERN_ID=2706\n"
+                "SIGNALADS_OTP_PATH=/api_v1/patterns/send\nSIGNALADS_OTP_PARAMETERS=otp\n"
+                "SIGNALADS_VERIFIED_SENDER=+98100043449\nSMS_FAILOVER_ENABLED=true\n"
+            )
+            with patch.dict("os.environ", {"SIGNALADS_API_KEY": "rejected-fixture",
+                                           "SIGNALADS_TEST_RECIPIENT": "09120000000"}, clear=True), patch(
+                "provision_sms.pattern_variables", return_value="otp"
+            ), patch("provision_sms.probe_pattern", side_effect=ValueError("HTTP 403")), patch(
+                "provision_sms.os.chown"
+            ):
+                provision(env, root / "backups")
+            self.assertIn("SIGNALADS_API_KEY=verified-fixture\n", env.read_text())
+            self.assertIn("SMS_FAILOVER_ENABLED=true\n", env.read_text())
+            self.assertNotIn("rejected-fixture", env.read_text())
 
     def test_injected_signal_key_replaces_stale_key_after_successful_probe(self):
         with TemporaryDirectory() as folder:
