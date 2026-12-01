@@ -726,6 +726,7 @@ class OfficeSubscription(models.Model):
     code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     tier = models.CharField(max_length=10, choices=Tier.choices, default=Tier.FREE)
     paid_until = models.DateTimeField(null=True, blank=True)
+    paused_at = models.DateTimeField(null=True, blank=True)
     promoted_files = models.ManyToManyField("panel.PropertyRecord", blank=True, related_name="office_promotions")
 
     @property

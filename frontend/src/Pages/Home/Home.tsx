@@ -242,6 +242,8 @@ export function Home(props) {
                 sx={{px: {xs: 1.5, sm: 3}, pb: 4, pt: 2}}
             >
                 <ImpersonationBanner />
+                {user.role === UserRole.EXPERT && user.office_paused &&
+                    <Alert severity="warning">دفتر املاک شما موقتاً تعطیل است. عملیات کاری پس از بازگشایی دفتر دوباره در دسترس است.</Alert>}
                 <Box
                     sx={{minWidth: 0}}
                 >

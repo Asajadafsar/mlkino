@@ -4,12 +4,28 @@ from rest_framework.exceptions import PermissionDenied
 from accounts.sessions import SessionJWTAuthentication
 from rest_framework.authentication import CSRFCheck
 from accounts.cookies import ACCESS_COOKIE
+from accounts.office_availability import office_operations_paused
 
 IMPERSONATION_COOKIE = 'mlkinoImpersonation'
 BLOCKED_PATH_PARTS = (
     '/auth/', '/accounts/', '/impersonation/start/',
     '/impersonation/stop/', '/admin/',
 )
+PAUSE_EXCEPTIONS = (
+    '/accounts/office-availability/', '/accounts/profile/', '/accounts/password/',
+    '/accounts/change-password/', '/accounts/token/refresh/', '/accounts/logout/',
+    '/accounts/preferences/', '/accounts/sessions/', '/accounts/notifications/',
+    '/panel/impersonation/exit/',
+)
+
+
+def check_office_operations(request, user):
+    if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        return
+    path = request.path.removeprefix('/api') if request.path.startswith('/api/') else request.path
+    if path.startswith(('/panel/', '/accounts/')) and not path.startswith(PAUSE_EXCEPTIONS):
+        if office_operations_paused(user):
+            raise PermissionDenied('دفتر املاک موقتاً تعطیل است. عملیات کاری پس از بازگشایی دفتر دوباره در دسترس است.')
 
 
 def can_manage_expert_session(actor, target):
@@ -18,7 +34,8 @@ def can_manage_expert_session(actor, target):
     if target.role != target.Role.EXPERT or not target.is_active or target.account_status != target.AccountStatus.ACTIVE:
         return False
     from .models import AgencyExpert
-    return AgencyExpert.objects.filter(agency=actor, expert=target, is_active=True).exists()
+    return (AgencyExpert.objects.filter(agency=actor, expert=target, is_active=True).exists()
+            and not office_operations_paused(actor))
 
 
 class CookieJWTAuthentication(SessionJWTAuthentication):
@@ -33,6 +50,7 @@ class CookieJWTAuthentication(SessionJWTAuthentication):
                 return None
         validated = self.get_validated_token(raw_token)
         actor = self.get_user(validated)
+        check_office_operations(request, actor)
         if actor.registration_required and request.path.startswith(('/panel/', '/api/panel/')):
             raise PermissionDenied('ابتدا ثبت‌نام را با کد ملی و استعلام کد پستی تکمیل کنید.')
         if request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith('/panel/') and not request.path.startswith('/panel/tickets') and not (actor.is_superuser or actor.role == actor.Role.SUPER_ADMIN):
@@ -69,6 +87,7 @@ class CookieJWTAuthentication(SessionJWTAuthentication):
             reason = checker.process_view(request, None, (), {})
             if reason:
                 raise PermissionDenied('CSRF نامعتبر است: ' + str(reason))
+        check_office_operations(request, session.target)
         request._request.impersonation_session = session
         # Request-local model instance: preserve the real actor in workflow audits.
         session.target._mlkino_impersonation_session = session

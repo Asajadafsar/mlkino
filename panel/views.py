@@ -1078,9 +1078,21 @@ class PanelUserDetailView(APIView):
             user.save(update_fields=["avatar"])
         if profile_serializer:
             if user.role == User.Role.AGENCY:
-                profile_serializer.save(manager=user)
+                previous_status = getattr(profile_serializer.instance, 'office_verification_status', None)
+                profile = profile_serializer.save(manager=user)
+                status = profile.office_verification_status
+                if is_admin and status != previous_status and status in (
+                    User.VerificationStatus.VERIFIED, User.VerificationStatus.REJECTED,
+                ):
+                    from accounts.notices import notify
+                    title = ('احراز هویت دفتر املاک تأیید شد' if status == User.VerificationStatus.VERIFIED
+                             else 'احراز هویت دفتر املاک رد شد')
+                    notify(user, 'role_application', title, link='/profile', required=True)
             else:
                 profile_serializer.save(user=user)
+        if is_admin and user.role == User.Role.AGENCY:
+            from accounts.models import OfficeSubscription
+            OfficeSubscription.objects.get_or_create(office=user)
 
         user.profile_updated_at = timezone.now()
         user.save(update_fields=['profile_updated_at'])

@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied,ValidationError
 from accounts.models import User, ActivityLog
 from accounts.notices import notify
+from accounts.office_availability import office_operations_paused, paused_experts, paused_offices
 from .models import (AgencyExpertLink,PropertyRecord,PropertyReferral,WorkflowEvent,CRMContact,
     UserBusinessRole,ExpertPermission,PropertyVisit,VisitAssignment,ExpertShareAgreement)
 from .settings_api import is_superadmin
@@ -77,7 +78,7 @@ def touch_contact(row,expert):
 
 def candidates(row,config):
     previous=set(row.referrals.exclude(expert=None).values_list('expert_id',flat=True))
-    users=list(User.objects.filter(role='expert',is_active=True,account_status='active').exclude(pk__in=previous).annotate(referral_load=Count('property_referrals',filter=Q(property_referrals__status='pending'))))
+    users=list(User.objects.filter(role='expert',is_active=True,account_status='active').exclude(pk__in=previous).exclude(pk__in=paused_experts().values('pk')).annotate(referral_load=Count('property_referrals',filter=Q(property_referrals__status='pending'))))
     order=config.get('expert_order',[])
     agencies={}
     for link in AgencyExpertLink.objects.filter(expert_id__in=[u.pk for u in users]).select_related('agency__agency_profile').order_by('id'):
@@ -101,6 +102,8 @@ def request_expert_links():
     links = AgencyExpertLink.objects.filter(
         agency__role=User.Role.AGENCY, agency__is_active=True, agency__account_status=User.AccountStatus.ACTIVE,
         expert__role=User.Role.EXPERT, expert__is_active=True, expert__account_status=User.AccountStatus.ACTIVE,
+    ).exclude(agency_id__in=paused_offices().values('office_id')).exclude(
+        expert_id__in=paused_experts().values('pk'),
     ).select_related('agency__agency_profile', 'expert', 'expert__agency_membership')
     return links.filter(
         Q(expert__agency_membership__isnull=True) |
@@ -188,7 +191,8 @@ def dispatch(property_id,actor=None,explicit_expert=None):
         else:
             eligible = candidates(row, config)
             chosen = eligible[0] if eligible else None
-    if chosen and (chosen.role != 'expert' or not chosen.is_active or chosen.account_status != 'active'):
+    if chosen and (chosen.role != 'expert' or not chosen.is_active or chosen.account_status != 'active'
+                   or office_operations_paused(chosen)):
         raise ValidationError('کارشناس فعال و مجاز انتخاب کنید.')
     status='pending' if chosen else 'market'
     minutes = CUSTOMER_REQUEST_MINUTES if customer_request else config['response_minutes']
@@ -212,7 +216,9 @@ def respond(referral_id,user,decision,publish=False):
     target='accepted' if decision=='accept' else 'rejected'
     if ref.status==target:return ref
     if ref.status!='pending' or row.archived_at:raise ValidationError('این ارجاع دیگر قابل پاسخ نیست.')
-    if decision=='accept' and (not ref.expert or ref.expert.role!='expert' or not ref.expert.is_active or ref.expert.account_status!='active'):raise ValidationError('کارشناس این ارجاع فعال نیست؛ پرونده باید دوباره ارجاع شود.')
+    if decision=='accept' and (not ref.expert or ref.expert.role!='expert' or not ref.expert.is_active
+                              or ref.expert.account_status!='active' or office_operations_paused(ref.expert)):
+        raise ValidationError('کارشناس این ارجاع فعال نیست؛ پرونده باید دوباره ارجاع شود.')
     if ref.expires_at<=timezone.now():
         ref.status='expired';ref.save(update_fields=['status','updated_at']);audit(user,'routing.expired','referral',ref.pk,property=row,status='expired');dispatch(row.pk,user);return ref
     office_id = None
@@ -258,13 +264,16 @@ def visit_candidates(visit):
     office_id=visit_office_id(visit)
     used=set(visit.assignments.values_list('expert_id',flat=True))
     if office_id:
-        ids=AgencyExpertLink.objects.filter(agency_id=office_id,expert__role='expert',expert__is_active=True,expert__account_status='active').order_by('id').values_list('expert_id',flat=True)
+        ids=AgencyExpertLink.objects.filter(agency_id=office_id,expert__role='expert',expert__is_active=True,expert__account_status='active').exclude(
+            agency_id__in=paused_offices().values('office_id'),
+        ).exclude(expert_id__in=paused_experts().values('pk')).order_by('id').values_list('expert_id',flat=True)
         experts=list(User.objects.filter(pk__in=ids).exclude(pk__in=used))
         order={pk:i for i,pk in enumerate(ids)}
         experts.sort(key=lambda x:(0 if x.pk==visit.slot.expert_id else 1,order.get(x.pk,999999),x.pk))
         return experts
     fallback=visit.slot.expert
-    return [fallback] if fallback.pk not in used and fallback.role=='expert' and fallback.is_active else []
+    return [fallback] if (fallback.pk not in used and fallback.role=='expert' and fallback.is_active
+                          and fallback.account_status=='active' and not office_operations_paused(fallback)) else []
 
 @transaction.atomic
 def dispatch_visit(visit_id,actor=None):

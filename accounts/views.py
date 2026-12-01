@@ -1058,14 +1058,22 @@ class ProfileView(APIView):
 
         from panel.serializers import role_profile_data
         from panel.workflow_services import expert_permissions
+        from .office_availability import office_operations_paused
         permissions=expert_permissions(user) if user.role=='expert' else {}
         permissions['can_finance']=user.is_superuser or user.role in ('superadmin','agency') or user.business_roles.filter(role='finance').exists() and permissions.get('can_manage_finance',True)
         office_data = {}
         managed_session = getattr(request._request, "impersonation_session", None) is not None
-        if (user.role == user.Role.AGENCY and user.is_active
-                and user.account_status == user.AccountStatus.ACTIVE and not managed_session):
-            subscription, _ = OfficeSubscription.objects.get_or_create(office=user)
-            office_data["office_code"] = subscription.code
+        if user.role == user.Role.AGENCY:
+            if user.is_active and user.account_status == user.AccountStatus.ACTIVE and not managed_session:
+                subscription, _ = OfficeSubscription.objects.get_or_create(office=user)
+            else:
+                subscription = OfficeSubscription.objects.filter(office=user).first()
+            office_data = {
+                "office_code": subscription.code if subscription else None,
+                "office_paused": bool(subscription and subscription.paused_at),
+            }
+        elif user.role == user.Role.EXPERT:
+            office_data["office_paused"] = office_operations_paused(user)
         return {
             **role_profile_data(user, {"request": request}),
             **office_data,
@@ -1121,13 +1129,15 @@ class ProfileView(APIView):
     def get(self, request):
         from django.middleware.csrf import get_token
         get_token(request)
-        return success_response(
+        response = success_response(
             message="اطلاعات پروفایل",
             data=self._get_profile_data(
                 request,
                 request.user,
             ),
         )
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     @extend_schema(
         tags=["پروفایل"],

@@ -137,6 +137,17 @@ export function PropertyRecordForm({
                 ))}
             </Tabs>
 
+            {mode !== 'ad' && <Stack direction="row" spacing={1} flexWrap="wrap">
+                <Button type="button" variant="outlined"
+                    onClick={() => activeTab > 0 ? goToStep(activeTab - 1) : handleChangeType()}>
+                    بازگشت به مرحلهٔ قبل
+                </Button>
+                {activeTab < steps.length - 1 && <Button type="button" variant="contained"
+                    onClick={() => goToStep(activeTab + 1)}>
+                    مرحلهٔ بعد
+                </Button>}
+            </Stack>}
+
             <Box
                 ref={stepContent}
                 sx={{
@@ -149,16 +160,6 @@ export function PropertyRecordForm({
             >
                 <FieldScope.Provider value={mode==='ad'?mode:`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}>{renderStepContent()}</FieldScope.Provider>
             </Box>
-            {mode !== 'ad' && <Stack direction="row" spacing={1}>
-                <Button type="button" variant="outlined"
-                    onClick={() => activeTab > 0 ? goToStep(activeTab - 1) : handleChangeType()}>
-                    مرحلهٔ قبل
-                </Button>
-                {activeTab < steps.length - 1 && <Button type="button" variant="contained"
-                    onClick={() => goToStep(activeTab + 1)}>
-                    مرحلهٔ بعد
-                </Button>}
-            </Stack>}
         </Stack>
     )
 }

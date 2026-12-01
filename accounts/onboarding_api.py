@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from accounts.middleware import active_impersonation
 from accounts.notices import notify
+from accounts.office_availability import paused_offices
 from accounts.models import AgencyExpert, AgencyProfile, ExpertProfile, OfficePayment, OfficeSubscription, RoleApplication, User
 from panel.models import AgencyExpertLink, PropertyRecord
 from panel.serializers import AgencyProfileSerializer
@@ -73,7 +74,9 @@ class OfficeApplicationSerializer(AgencyProfileSerializer):
 
 
 def active_offices():
-    return User.objects.filter(role=User.Role.AGENCY, is_active=True, account_status=User.AccountStatus.ACTIVE)
+    return User.objects.filter(role=User.Role.AGENCY, is_active=True, account_status=User.AccountStatus.ACTIVE).exclude(
+        pk__in=paused_offices().values('office_id'),
+    )
 
 
 def find_office(code):
@@ -88,9 +91,10 @@ def find_office(code):
 
 
 def office_info(office, request):
+    from panel.workflow_services import request_expert_links
+
     profile = getattr(office, 'agency_profile', None)
-    experts = AgencyExpertLink.objects.filter(agency=office, expert__role=User.Role.EXPERT,
-                                             expert__is_active=True, expert__account_status=User.AccountStatus.ACTIVE)
+    experts = request_expert_links().filter(agency=office)
     office_name = (profile.agency_name if profile else None) or office.full_name or 'دفتر املاک'
     return {'name': office_name,
             'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
@@ -139,6 +143,30 @@ class OfficeCode(APIView):
         sub.code = uuid4()
         sub.save(update_fields=['code'])
         return Response({'code': sub.code})
+
+
+class OfficeAvailability(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request):
+        if getattr(request._request, 'impersonation_session', None) or active_impersonation(request._request):
+            raise PermissionDenied('وضعیت دفتر فقط از حساب اصلی مدیر دفتر قابل تغییر است.')
+        office = User.objects.select_for_update().get(pk=request.user.pk)
+        if office.role != User.Role.AGENCY or not office.is_active or office.account_status != User.AccountStatus.ACTIVE:
+            raise PermissionDenied('فقط مدیر دفتر فعال می‌تواند وضعیت دفتر خود را تغییر دهد.')
+        paused = request.data.get('paused') if isinstance(request.data, dict) else None
+        if type(paused) is not bool:
+            raise ValidationError({'paused': 'وضعیت تعطیلی دفتر را مشخص کنید.'})
+        sub, _ = OfficeSubscription.objects.select_for_update().get_or_create(office=office)
+        if bool(sub.paused_at) != paused:
+            sub.paused_at = timezone.now() if paused else None
+            sub.save(update_fields=['paused_at'])
+            from panel.views import record_activity
+            record_activity(request, event='office.availability.changed', target_type='agency', target_id=office.pk,
+                            description='دفتر موقتاً تعطیل شد.' if paused else 'دفتر بازگشایی شد.',
+                            changes={'office_paused': {'before': not paused, 'after': paused}})
+        return Response({'office_code': sub.code, 'office_paused': paused})
 
 
 class Applications(APIView):
