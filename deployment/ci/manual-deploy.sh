@@ -75,7 +75,7 @@ BUILD
 
 # Keep a private copy for recovery if the release controller rejects activation.
 install -o root -g root -m 0600 /etc/mlkino/mlkino.env "$work/mlkino.env.before"
-python3 "$tools/provision_sms.py"
+python3 "$tools/provision_sms.py" --active-release "$active"
 
 install -d -o root -g root -m 0700 /var/backups/mlkino/.ci
 install -o root -g root -m 0755 "$tools/deploy.py" "$controller"

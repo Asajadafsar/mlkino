@@ -7,10 +7,46 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from provision_sms import PATH, pattern_variables, provision
+from provision_sms import PATH, legacy_primary_credentials, pattern_variables, provision
 
 
 class SmsProvisionTests(unittest.TestCase):
+    def test_imports_only_literal_defaults_from_active_release_without_executing_code(self):
+        source = b"""
+import os
+raise RuntimeError('must never execute')
+MELIPAYAMAK_USERNAME = os.getenv('MELIPAYAMAK_USERNAME', 'fixture-user').strip()
+MELIPAYAMAK_API_KEY = os.getenv('UNRELATED', 'should-not-be-imported').strip()
+"""
+        release = Path("/opt/mlkino/releases/example")
+        with patch("provision_sms.release_bytes", return_value=source) as read:
+            self.assertEqual(legacy_primary_credentials(release), {"MELIPAYAMAK_USERNAME": "fixture-user"})
+            read.assert_called_once_with(release / "accounts/services/sms.py", limit=1_000_000)
+
+    def test_first_deployment_recovers_primary_credentials_without_prompting(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            env = root / "mlkino.env"
+            original = (
+                "DATABASE_NAME=fixture\nSIGNALADS_API_KEY=fixture-signal\n"
+                "SIGNALADS_OTP_PATTERN_ID=2706\nSIGNALADS_OTP_PATH=/api_v1/patterns/send\n"
+                "SIGNALADS_OTP_PARAMETERS=otp\nSIGNALADS_VERIFIED_SENDER=+98100043449\n"
+            )
+            env.write_text(original)
+            with patch.dict("os.environ", {}, clear=True), patch("provision_sms.os.chown"), patch(
+                "provision_sms.running_primary_credentials", return_value={"MELIPAYAMAK_USERNAME": "live-user"}
+            ), patch("provision_sms.legacy_primary_credentials", return_value={
+                "MELIPAYAMAK_USERNAME": "older-user", "MELIPAYAMAK_API_KEY": "legacy-fixture",
+            }), patch("provision_sms.hidden", side_effect=AssertionError("unexpected prompt")), patch(
+                "provision_sms.probe_pattern", side_effect=AssertionError("unexpected SMS")
+            ):
+                provision(env, root / "backups", root / "active")
+            content = env.read_text()
+            self.assertIn(original, content)
+            self.assertIn("MELIPAYAMAK_USERNAME=live-user\n", content)
+            self.assertIn("MELIPAYAMAK_API_KEY=legacy-fixture\n", content)
+            self.assertNotIn("older-user", content)
+
     def test_reads_approved_template_variables_from_documented_contract(self):
         body = {"success": True, "data": [{"id": 2706, "status": "approved", "variables": ["otp"]}]}
         with patch("provision_sms.build_opener") as opener:
