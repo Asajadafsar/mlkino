@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
-from accounts.models import User,AgencyProfile,ExpertProfile
+from accounts.models import User,AgencyProfile,ExpertProfile,OfficeSubscription
 from .settings_api import envelope,is_superadmin
 
 class UserRoleView(APIView):
@@ -30,7 +30,9 @@ class UserRoleView(APIView):
         user.role=role;user.is_staff=role==User.Role.SUPER_ADMIN
         if role!=User.Role.SUPER_ADMIN:user.is_superuser=False
         user.profile_updated_at=timezone.now();user.save(update_fields=['role','is_staff','is_superuser','profile_updated_at'])
-        if role==User.Role.AGENCY:AgencyProfile.objects.get_or_create(manager=user,defaults={'agency_name':'','occupancy_type':'owner','office_address':''})
+        if role==User.Role.AGENCY:
+            AgencyProfile.objects.get_or_create(manager=user,defaults={'agency_name':'','occupancy_type':'owner','office_address':''})
+            OfficeSubscription.objects.get_or_create(office=user)
         elif role==User.Role.EXPERT:ExpertProfile.objects.get_or_create(user=user)
         from .views import record_activity
         record_activity(request,event='user.role.changed',target_type='user',target_id=user.pk,target_label=user.full_name,description='نقش کاربر تغییر کرد؛ اطلاعات نقش‌های قبلی حفظ شد.',changes={'role':{'before':old,'after':role}})

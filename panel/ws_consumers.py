@@ -1,6 +1,7 @@
 import json
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.db import database_sync_to_async
+from accounts.office_availability import office_operations_paused
 
 @database_sync_to_async
 def can_access(user, chat_id):
@@ -13,7 +14,7 @@ def peer_blocked(user, chat_id):
     from panel.models import DirectConversation, ChatBlock
     from django.db.models import Q
     chat = DirectConversation.objects.filter(pk=chat_id).first()
-    if not chat: return True
+    if not chat or office_operations_paused(user): return True
     peer_id = chat.user2_id if chat.user1_id == user.pk else chat.user1_id
     return ChatBlock.objects.filter(Q(blocker_id=user.pk, blocked_id=peer_id)|Q(blocker_id=peer_id, blocked_id=user.pk)).exists()
 
@@ -72,10 +73,10 @@ def signal_peer(user, conversation):
     from panel.models import DirectConversation, ChatBlock
     from django.db.models import Q
     chat = DirectConversation.objects.filter(pk=conversation).filter(Q(user1=user) | Q(user2=user)).first()
-    if not chat:
+    if not chat or office_operations_paused(user):
         return None
     peer = chat.user2 if chat.user1_id == user.pk else chat.user1
-    if not peer.is_active or ChatBlock.objects.filter(Q(blocker=user, blocked=peer) | Q(blocker=peer, blocked=user)).exists():
+    if not peer.is_active or office_operations_paused(peer) or ChatBlock.objects.filter(Q(blocker=user, blocked=peer) | Q(blocker=peer, blocked=user)).exists():
         return None
     return peer.pk
 

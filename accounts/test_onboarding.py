@@ -47,19 +47,23 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.client.get('/accounts/office-lookup/', {'code': self.subscription.code}).data['name'], 'دفتر نمونه')
 
     def test_existing_offices_get_stable_codes_and_can_be_found_without_an_office_profile(self):
+        second_legacy = User.objects.create_user(phone='09120000105', role='agency')
         self.other.first_name = 'مدیر دفتر'
         self.other.last_name = 'قدیمی'
         self.other.address = 'نشانی خصوصی'
         self.other.save(update_fields=['first_name', 'last_name', 'address'])
         first_run = StringIO()
         call_command('backfill_office_codes', stdout=first_run)
-        self.assertTrue(first_run.getvalue().strip().endswith('1'))
+        self.assertTrue(first_run.getvalue().strip().endswith('2'))
         code = str(OfficeSubscription.objects.get(office=self.other).code)
+        second_code = str(OfficeSubscription.objects.get(office=second_legacy).code)
+        self.assertNotEqual(second_code, code)
         second_run = StringIO()
         call_command('backfill_office_codes', stdout=second_run)
         self.assertTrue(second_run.getvalue().strip().endswith('0'))
         self.assertEqual(OfficeSubscription.objects.get(office=self.office).code, self.subscription.code)
         self.assertEqual(str(OfficeSubscription.objects.get(office=self.other).code), code)
+        self.assertEqual(str(OfficeSubscription.objects.get(office=second_legacy).code), second_code)
         self.assertFalse(OfficeSubscription.objects.filter(office=self.user).exists())
         self.as_user(self.other)
         self.assertEqual(str(self.client.get('/accounts/profile/').data['data']['office_code']), code)

@@ -2,6 +2,7 @@
 from decimal import Decimal,InvalidOperation
 from django.utils import timezone
 from accounts.models import OfficeSubscription
+from accounts.office_availability import paused_experts, paused_offices
 from django.shortcuts import get_object_or_404
 from django.db.models import Q,Exists,OuterRef,F,Count
 from rest_framework.permissions import AllowAny
@@ -21,7 +22,15 @@ def public_rows():
     promotions = OfficeSubscription.objects.filter(promoted_files=OuterRef('pk'), office_id=OuterRef('office_id'),
         paid_until__gt=timezone.now(), office__role='agency', office__is_active=True,
         office__account_status='active').exclude(tier='free')
-    return PropertyRecord.objects.annotate(paid_promotion=Exists(promotions)).filter(publication_state='published',archived_at=None).annotate(_expert_membership=Exists(membership)).filter(Q(assigned_expert__isnull=True)|Q(assigned_expert__role='expert',assigned_expert__is_active=True,assigned_expert__account_status='active')&(Q(office__isnull=True)|Q(office_id=F('assigned_expert_id'))|Q(_expert_membership=True))).select_related('assigned_expert','office__agency_profile','created_by')
+    return PropertyRecord.objects.annotate(paid_promotion=Exists(promotions)).filter(
+        publication_state='published', archived_at=None,
+    ).exclude(office_id__in=paused_offices().values('office_id')).exclude(
+        assigned_expert_id__in=paused_experts().values('pk'),
+    ).annotate(_expert_membership=Exists(membership)).filter(
+        Q(assigned_expert__isnull=True) |
+        Q(assigned_expert__role='expert', assigned_expert__is_active=True, assigned_expert__account_status='active')
+        & (Q(office__isnull=True) | Q(office_id=F('assigned_expert_id')) | Q(_expert_membership=True))
+    ).select_related('assigned_expert', 'office__agency_profile', 'created_by')
 
 def public_serialize(row):
     result={k:row.data[k] for k in SAFE_FIELDS if k in row.data}
@@ -111,7 +120,11 @@ class PublicMapView(APIView):
             if not system_settings().get('features',{}).get('files' if row.kind=='file' else 'requests',True):continue
             data=public_serialize(row)
             if data.get('latitude') is not None and data.get('longitude') is not None:rows.append(data)
-        offices=[{'id':p.manager_id,'kind':'agency','title':p.agency_name,'latitude':float(p.latitude),'longitude':float(p.longitude),'city':p.manager.city,'province':p.manager.province,'images':[]} for p in AgencyProfile.objects.select_related('manager').filter(manager__role='agency',manager__is_active=True,manager__account_status='active',latitude__isnull=False,longitude__isnull=False)[:1500]]
+        profiles = AgencyProfile.objects.select_related('manager').filter(
+            manager__role='agency', manager__is_active=True, manager__account_status='active',
+            latitude__isnull=False, longitude__isnull=False,
+        ).exclude(manager_id__in=paused_offices().values('office_id'))
+        offices=[{'id':p.manager_id,'kind':'agency','title':p.agency_name,'latitude':float(p.latitude),'longitude':float(p.longitude),'city':p.manager.city,'province':p.manager.province,'images':[]} for p in profiles[:1500]]
         for office in offices:office['map_kind']='agency'
         return envelope({'results':rows+offices,'total_results':len(rows)+len(offices)})
 
