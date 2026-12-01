@@ -22,6 +22,9 @@ DEFAULT_SENDER = "+98100043449"
 HOST = "https://transmitor.signalads.com"
 ASSIGNMENT = re.compile(r"^\s*([A-Z][A-Z_0-9]*)\s*=\s*(.*)$")
 PRIMARY_CREDENTIALS = ("MELIPAYAMAK_USERNAME", "MELIPAYAMAK_API_KEY")
+SIGNAL_KEY = "SIGNALADS_API_KEY"
+CREDENTIAL = re.compile(r"[A-Za-z0-9_.+@/-]{1,4096}")
+PARAMETERS = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:,[A-Za-z_][A-Za-z0-9_]*)*")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -104,7 +107,7 @@ def probe_pattern(key, sender, parameters, recipient):
     print(f"SignalAds accepted test send; ID {message_id}. Check delivery separately.")
 
 
-def running_primary_credentials():
+def running_sms_credentials():
     try:
         pid = subprocess.run(
             ["/usr/bin/systemctl", "show", "--property=MainPID", "--value", "mlkino-backend.service"],
@@ -121,7 +124,7 @@ def running_primary_credentials():
     credentials = {}
     for item in data.split(b"\0"):
         name, separator, value = item.partition(b"=")
-        if separator and name in (b"MELIPAYAMAK_USERNAME", b"MELIPAYAMAK_API_KEY"):
+        if separator and name in (b"MELIPAYAMAK_USERNAME", b"MELIPAYAMAK_API_KEY", b"SIGNALADS_API_KEY"):
             credentials[name.decode()] = value.decode(errors="replace").strip()
     return credentials
 
@@ -148,6 +151,43 @@ def legacy_primary_credentials(active_release):
     return credentials
 
 
+def provision_fallback(before, desired, key, recipient):
+    previous_key = before.get(SIGNAL_KEY, "")
+    sender = desired["SIGNALADS_SENDER"]
+    # A legacy rollback clears the endpoint and keeps the accepted configuration.
+    verified = (
+        CREDENTIAL.fullmatch(previous_key)
+        and before.get("SIGNALADS_OTP_PATH") in (PATH, "")
+        and before.get("SIGNALADS_OTP_PATTERN_ID") == "2706"
+        and before.get("SIGNALADS_VERIFIED_SENDER") == sender
+        and PARAMETERS.fullmatch(before.get("SIGNALADS_OTP_PARAMETERS", ""))
+    )
+    if key and not CREDENTIAL.fullmatch(key):
+        raise ValueError(f"Invalid {SIGNAL_KEY}")
+
+    if key and recipient and (not verified or key != previous_key or desired["SMS_FAILOVER_ENABLED"] == "false"):
+        try:
+            parameters = pattern_variables(key)
+            probe_pattern(key, sender, parameters, recipient)
+        except ValueError as error:
+            print(f"SignalAds verification failed: {error}", file=sys.stderr)
+        else:
+            desired.update({SIGNAL_KEY: key, "SMS_FAILOVER_ENABLED": "true",
+                            "SIGNALADS_OTP_PARAMETERS": parameters, "SIGNALADS_VERIFIED_SENDER": sender})
+            return
+
+    if verified:
+        if key != previous_key:
+            print("Keeping the previously verified SignalAds key.", file=sys.stderr)
+        return
+
+    desired.update({"SMS_FAILOVER_ENABLED": "false", "SIGNALADS_OTP_PARAMETERS": "",
+                    "SIGNALADS_VERIFIED_SENDER": ""})
+    if key:
+        desired[SIGNAL_KEY] = key
+    print("SignalAds is pending verification; deployment will use MeliPayamak.", file=sys.stderr)
+
+
 def provision(path, backup_dir, active_release=None):
     if path.is_symlink() or backup_dir.is_symlink():
         raise ValueError("Refusing a symlinked SMS environment or backup directory")
@@ -155,25 +195,21 @@ def provision(path, backup_dir, active_release=None):
     fixed = {"SIGNALADS_OTP_PATH": PATH, "SIGNALADS_OTP_PATTERN_ID": "2706"}
     defaults = {"SMS_FAILOVER_ENABLED": "true", "SMS_PRIMARY_COOLDOWN_SECONDS": "60",
                 "SIGNALADS_SENDER": DEFAULT_SENDER}
-    credentials = (*PRIMARY_CREDENTIALS, "SIGNALADS_API_KEY")
-    names = {*fixed, *defaults, *credentials, "SIGNALADS_OTP_PARAMETERS", "SIGNALADS_VERIFIED_SENDER"}
+    names = {*fixed, *defaults, *PRIMARY_CREDENTIALS, SIGNAL_KEY, "SIGNALADS_OTP_PARAMETERS", "SIGNALADS_VERIFIED_SENDER"}
     before = parse(old, names)
     desired = {**defaults, **{k: v for k, v in before.items() if v}, **fixed}
     primary = {name: desired.get(name) or os.environ.get(name) for name in PRIMARY_CREDENTIALS}
-    if active_release and not all(primary.values()):
-        running = running_primary_credentials()
+    signal_key = os.environ.get(SIGNAL_KEY, "").strip() or desired.get(SIGNAL_KEY, "")
+    if active_release and (not all(primary.values()) or not signal_key):
+        running = running_sms_credentials()
         primary = {name: value or running.get(name) for name, value in primary.items()}
+        signal_key = signal_key or running.get(SIGNAL_KEY, "")
         if not all(primary.values()):
             legacy = legacy_primary_credentials(active_release)
             primary = {name: value or legacy.get(name) for name, value in primary.items()}
-    for name in credentials:
-        # Secure injection also works for noninteractive deployment.
-        configured = (
-            os.environ.get(name, "").strip() or desired.get(name)
-            if name == "SIGNALADS_API_KEY" else primary[name]
-        )
-        desired[name] = configured or hidden(f"{name}: ")
-        if not re.fullmatch(r"[A-Za-z0-9_.+@/-]{1,4096}", desired[name]):
+    for name, value in primary.items():
+        desired[name] = value or hidden(f"{name}: ")
+        if not CREDENTIAL.fullmatch(desired[name]):
             raise ValueError(f"Missing or invalid {name}")
     if not re.fullmatch(r"\+?[0-9]{3,20}", desired["SIGNALADS_SENDER"]):
         raise ValueError("Invalid SIGNALADS_SENDER")
@@ -181,25 +217,7 @@ def provision(path, backup_dir, active_release=None):
         raise ValueError("Invalid SMS_FAILOVER_ENABLED")
     if not re.fullmatch(r"[0-9]{1,4}", desired["SMS_PRIMARY_COOLDOWN_SECONDS"]) or not 5 <= int(desired["SMS_PRIMARY_COOLDOWN_SECONDS"]) <= 3600:
         raise ValueError("Invalid SMS_PRIMARY_COOLDOWN_SECONDS")
-    key_changed = before.get("SIGNALADS_API_KEY") != desired["SIGNALADS_API_KEY"]
-    # A legacy rollback clears the path but preserves the previous successful probe.
-    verified = (before.get("SIGNALADS_OTP_PATH") in (PATH, "")
-                and before.get("SIGNALADS_OTP_PATTERN_ID") == "2706"
-                and bool(before.get("SIGNALADS_VERIFIED_SENDER")))
-
-    if not verified or not desired.get("SIGNALADS_OTP_PARAMETERS") or key_changed:
-        desired["SIGNALADS_OTP_PARAMETERS"] = pattern_variables(desired["SIGNALADS_API_KEY"])
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:,[A-Za-z_][A-Za-z0-9_]*)*", desired["SIGNALADS_OTP_PARAMETERS"]):
-        raise ValueError("Invalid SIGNALADS_OTP_PARAMETERS")
-
-    if desired["SMS_FAILOVER_ENABLED"] == "true" and (
-        not verified or key_changed
-        or desired.get("SIGNALADS_VERIFIED_SENDER") != desired["SIGNALADS_SENDER"]
-    ):
-        recipient = os.environ.get("SIGNALADS_TEST_RECIPIENT") or hidden("Authorize one SignalAds test SMS to mobile (09xxxxxxxxx): ")
-        probe_pattern(desired["SIGNALADS_API_KEY"], desired["SIGNALADS_SENDER"],
-                      desired["SIGNALADS_OTP_PARAMETERS"], recipient)
-        desired["SIGNALADS_VERIFIED_SENDER"] = desired["SIGNALADS_SENDER"]
+    provision_fallback(before, desired, signal_key, os.environ.get("SIGNALADS_TEST_RECIPIENT", ""))
 
     changes = {name: value for name, value in desired.items() if before.get(name) != value}
     details = path.stat()
