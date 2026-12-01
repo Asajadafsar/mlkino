@@ -1,4 +1,5 @@
 """Provision the SMS environment once, keeping secrets out of arguments and output."""
+import ast
 import getpass
 import json
 import os
@@ -7,17 +8,20 @@ import re
 import secrets
 import shlex
 import stat
+import subprocess
 import sys
 import tempfile
 import warnings
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from deploy import release_bytes
 
 PATH = "/api_v1/patterns/send"
 DEFAULT_SENDER = "+98100043449"
 HOST = "https://transmitor.signalads.com"
 ASSIGNMENT = re.compile(r"^\s*([A-Z][A-Z_0-9]*)\s*=\s*(.*)$")
+PRIMARY_CREDENTIALS = ("MELIPAYAMAK_USERNAME", "MELIPAYAMAK_API_KEY")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -100,21 +104,75 @@ def probe_pattern(key, sender, parameters, recipient):
     print(f"SignalAds accepted test send; ID {message_id}. Check delivery separately.")
 
 
-def provision(path, backup_dir):
+def running_primary_credentials():
+    try:
+        pid = subprocess.run(
+            ["/usr/bin/systemctl", "show", "--property=MainPID", "--value", "mlkino-backend.service"],
+            check=True, capture_output=True, timeout=5,
+        ).stdout.strip()
+        if not re.fullmatch(rb"[1-9][0-9]*", pid):
+            return {}
+        with (Path("/proc") / pid.decode() / "environ").open("rb") as running:
+            data = running.read(1_000_001)
+        if len(data) > 1_000_000:
+            return {}
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    credentials = {}
+    for item in data.split(b"\0"):
+        name, separator, value = item.partition(b"=")
+        if separator and name in (b"MELIPAYAMAK_USERNAME", b"MELIPAYAMAK_API_KEY"):
+            credentials[name.decode()] = value.decode(errors="replace").strip()
+    return credentials
+
+
+def legacy_primary_credentials(active_release):
+    """Read only the literal defaults used by the retained application release."""
+    try:
+        source = release_bytes(active_release / "accounts/services/sms.py", limit=1_000_000)
+        tree = ast.parse(source)
+    except (OSError, SyntaxError, ValueError, subprocess.SubprocessError):
+        return {}
+    credentials = {}
+    for node in tree.body:
+        match node:
+            case ast.Assign(
+                targets=[ast.Name(id=name)],
+                value=ast.Call(func=ast.Attribute(attr="strip", value=ast.Call(
+                    func=ast.Attribute(value=ast.Name(id="os"), attr="getenv"),
+                    args=[ast.Constant(value=variable), ast.Constant(value=literal)],
+                    keywords=[],
+                )), args=[], keywords=[]),
+            ) if name in PRIMARY_CREDENTIALS and variable == name and isinstance(literal, str):
+                credentials[name] = literal.strip()
+    return credentials
+
+
+def provision(path, backup_dir, active_release=None):
     if path.is_symlink() or backup_dir.is_symlink():
         raise ValueError("Refusing a symlinked SMS environment or backup directory")
     old = path.read_text()
     fixed = {"SIGNALADS_OTP_PATH": PATH, "SIGNALADS_OTP_PATTERN_ID": "2706"}
     defaults = {"SMS_FAILOVER_ENABLED": "true", "SMS_PRIMARY_COOLDOWN_SECONDS": "60",
                 "SIGNALADS_SENDER": DEFAULT_SENDER}
-    credentials = ("MELIPAYAMAK_USERNAME", "MELIPAYAMAK_API_KEY", "SIGNALADS_API_KEY")
+    credentials = (*PRIMARY_CREDENTIALS, "SIGNALADS_API_KEY")
     names = {*fixed, *defaults, *credentials, "SIGNALADS_OTP_PARAMETERS", "SIGNALADS_VERIFIED_SENDER"}
     before = parse(old, names)
     desired = {**defaults, **{k: v for k, v in before.items() if v}, **fixed}
+    primary = {name: desired.get(name) or os.environ.get(name) for name in PRIMARY_CREDENTIALS}
+    if active_release and not all(primary.values()):
+        running = running_primary_credentials()
+        primary = {name: value or running.get(name) for name, value in primary.items()}
+        if not all(primary.values()):
+            legacy = legacy_primary_credentials(active_release)
+            primary = {name: value or legacy.get(name) for name, value in primary.items()}
     for name in credentials:
         # Secure injection also works for noninteractive deployment.
-        injected = os.environ.get(name, "").strip() if name == "SIGNALADS_API_KEY" else ""
-        desired[name] = injected or desired.get(name) or os.environ.get(name) or hidden(f"{name}: ")
+        configured = (
+            os.environ.get(name, "").strip() or desired.get(name)
+            if name == "SIGNALADS_API_KEY" else primary[name]
+        )
+        desired[name] = configured or hidden(f"{name}: ")
         if not re.fullmatch(r"[A-Za-z0-9_.+@/-]{1,4096}", desired[name]):
             raise ValueError(f"Missing or invalid {name}")
     if not re.fullmatch(r"\+?[0-9]{3,20}", desired["SIGNALADS_SENDER"]):
@@ -225,9 +283,10 @@ if __name__ == "__main__":
             probe_only(environment)
         elif len(sys.argv) == 3 and sys.argv[1] == "--delivery":
             sys.exit(check_delivery(environment, sys.argv[2]))
-        elif not sys.argv[1:]:
-            provision(environment, Path("/var/backups/mlkino/sms"))
+        elif not sys.argv[1:] or (len(sys.argv) == 3 and sys.argv[1] == "--active-release"):
+            active_release = Path(sys.argv[2]) if len(sys.argv) == 3 else None
+            provision(environment, Path("/var/backups/mlkino/sms"), active_release)
         else:
-            sys.exit("Expected no arguments, --probe-only, or --delivery ID.")
+            sys.exit("Expected no arguments, --active-release PATH, --probe-only, or --delivery ID.")
     except (ValueError, OSError, EOFError) as error:
         sys.exit(str(error) if isinstance(error, ValueError) else "Could not read SMS configuration.")
