@@ -1,4 +1,5 @@
 """Run from a staged release as the mlkino service account."""
+from copy import copy
 import os
 import sys
 
@@ -9,6 +10,28 @@ django.setup()
 
 from django.db import connection, migrations, models
 from django.db.migrations.executor import MigrationExecutor
+
+
+def allowed_operation(operation):
+    if type(operation) is migrations.CreateModel:
+        return True
+    if type(operation) is not migrations.AddField:
+        return False
+
+    # Migration state contains unbound fields. Initialize the column metadata
+    # on a copy so the migration executor still receives the original field.
+    field = copy(operation.field)
+    field.set_attributes_from_name(operation.name)
+    return (
+        field.concrete
+        and field.null
+        and not field.db_index
+        and not field.unique
+        and not field.has_default()
+        and field.db_default is models.NOT_PROVIDED
+        and not field.generated
+    )
+
 
 if (
     connection.vendor != "postgresql"
@@ -37,17 +60,7 @@ for migration, backwards in plan:
     if backwards or not migration.atomic or not migration.operations:
         raise SystemExit(f"Migration requires a reviewed maintenance procedure: {migration}")
     for operation in migration.operations:
-        allowed = type(operation) is migrations.CreateModel or (
-            type(operation) is migrations.AddField
-            and operation.field.concrete
-            and operation.field.null
-            and not operation.field.db_index
-            and not operation.field.unique
-            and not operation.field.has_default()
-            and operation.field.db_default is models.NOT_PROVIDED
-            and not operation.field.generated
-        )
-        if not allowed:
+        if not allowed_operation(operation):
             raise SystemExit(f"Migration is outside the automatic allowlist: {migration}: {operation}")
 if sys.argv[1:] == ["--apply"]:
     executor.migrate(targets, plan=plan)
