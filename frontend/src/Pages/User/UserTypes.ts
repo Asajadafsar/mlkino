@@ -19,6 +19,7 @@ export interface CommonUserType {
     address: string | null
     user_type: 'consumer' | 'investor'
     role: string
+    office_code?: string
     account_status: string
     verification_status: string
     phone_verified: boolean

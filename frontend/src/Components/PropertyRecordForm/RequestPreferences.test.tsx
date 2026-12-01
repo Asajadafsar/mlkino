@@ -4,8 +4,37 @@ import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react
 import {FloorChoices} from './components/CheckboxChoices'
 import {PropertyLocationFields} from '../Location/PropertyLocationFields'
 import {TechnicalStep} from './steps/TechnicalStep'
+import {PropertyRecordForm} from './PropertyRecordForm'
+import type {PropertyType, RecordMode} from './types'
 import api from '../../Core/Request'
 jest.mock('../../Core/Request',()=>({__esModule:true,default:{get:jest.fn()}}))
+
+function ListingForm({mode}: {mode: RecordMode}) {
+ const [property,setProperty]=useState<PropertyType>({} as PropertyType)
+ return <PropertyRecordForm property={property} setProperty={setProperty} mode={mode} resource={mode==='file'?'files':'requests'}/>
+}
+
+test.each([
+ ['file', 'تصاویر و توضیحات', 'فنی'],
+ ['request', 'توضیحات', 'اطلاعات متقاضی'],
+] as const)('going back in the %s form preserves the draft', async (mode, last, previous) => {
+ ;(api.get as jest.Mock).mockResolvedValue({data:{data:{results:[]}}})
+ render(<ListingForm mode={mode}/>)
+ fireEvent.click(screen.getByText('فروش'))
+ fireEvent.click(screen.getByRole('tab',{name:last}))
+ fireEvent.change(screen.getByRole('textbox',{name:'توضیحات'}),{target:{value:'یادداشت آزمایشی'}})
+ fireEvent.click(screen.getByRole('button',{name:'مرحلهٔ قبل'}))
+ expect(screen.getByRole('tab',{name:previous})).toHaveAttribute('aria-selected','true')
+ fireEvent.click(screen.getByRole('button',{name:'مرحلهٔ بعد'}))
+ expect(screen.getByRole('textbox',{name:'توضیحات'})).toHaveValue('یادداشت آزمایشی')
+ fireEvent.click(screen.getByRole('tab',{name:'پایه'}))
+ fireEvent.click(screen.getByRole('button',{name:'مرحلهٔ قبل'}))
+ expect(screen.getByText('فروش')).toBeVisible()
+ fireEvent.click(screen.getByText('فروش'))
+ fireEvent.click(screen.getByRole('tab',{name:last}))
+ expect(screen.getByRole('textbox',{name:'توضیحات'})).toHaveValue('یادداشت آزمایشی')
+ await act(async()=>{})
+})
 function FloorForm(){const [value,setValue]=useState<string[]>([]);return <><FloorChoices value={value} onChange={setValue}/><output data-testid="floor-value">{JSON.stringify(value)}</output></>}
 test('floor preferences support several checks and other floors excludes special floors',()=>{
  render(<FloorForm/>);fireEvent.click(screen.getByRole('checkbox',{name:'طبقه اول'}));fireEvent.click(screen.getByRole('checkbox',{name:'طبقه آخر'}));expect(screen.getByTestId('floor-value').textContent).toBe('["طبقه اول","طبقه آخر"]');fireEvent.click(screen.getByRole('checkbox',{name:'فرقی نمی‌کند'}));expect(screen.getByTestId('floor-value').textContent).toBe('["فرقی نمی‌کند"]');fireEvent.click(screen.getByRole('checkbox',{name:'سایر طبقات'}));expect(screen.getByTestId('floor-value').textContent).toBe('["سایر طبقات"]')

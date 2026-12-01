@@ -17,6 +17,7 @@ import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import {formatDate} from '../../Core/FormatDate'
 import {useRealtime} from '../../Core/RealtimeContext'
 import {AccountHero} from '../../Components/AccountWorkspace/AccountHero'
+import {OfficeCodeCard} from '../../Components/OfficeCodeCard'
 import {ProfileDetailsForm,ProfileIdentityHero} from './ProfileDetailsForm'
 import PasswordOtpFlow from '../Auth/ChangePassword/PasswordOtpFlow'
 
@@ -67,6 +68,7 @@ export default function Profile(){
  return <Box className="account-workspace profile-workspace"><AccountHero profile/><Box className="account-layout profile-layout" sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'minmax(0,1fr) 235px'},gap:2.5,alignItems:'start'}}>
   <Stack className="account-main profile-main" spacing={2.5} sx={{minWidth:0,order:{xs:2,lg:1}}}>
    <div className="profile-identity-strip"><ProfileIdentityHero value={profile} title={profile.full_name||[profile.first_name,profile.last_name].filter(Boolean).join(' ')||'حساب کاربری'} description={({superadmin:'مدیر سیستم',agency:'مدیر دفتر املاک',expert:'کارشناس املاک',user:'کاربر'} as Record<string,string>)[profile.role]||'حساب کاربری'} onChange={!readonly&&tab==='profile'?setProfile:undefined}/><div className="profile-date-stat"><span>تاریخ عضویت</span><strong>{formatDate(profile.date_joined)}</strong></div><div className="profile-date-stat"><span>آخرین به‌روزرسانی</span><strong>{formatDate(profile.profile_updated_at||profile.date_joined)}</strong></div></div>
+   {tab==='profile'&&!readonly&&user.role==='agency'&&user.office_code&&<OfficeCodeCard key={user.office_code} code={user.office_code}/>}
    {error&&<Alert severity="error" action={<Button onClick={loadSection}>تلاش مجدد</Button>}>{error}</Alert>}{message&&<Alert severity="success" onClose={()=>setMessage('')}>{message}</Alert>}
    {readonly&&<Alert severity="info">در ورود مدیریتی، پروفایل قابل مشاهده است. برای ویرایش از پرونده کاربر و برای تنظیمات امنیتی از نشست اصلی استفاده کنید.</Alert>}
    <Paper className="profile-form-panel" variant="outlined" sx={{borderRadius:4,overflow:'hidden'}}>

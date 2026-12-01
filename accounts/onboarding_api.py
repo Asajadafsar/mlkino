@@ -41,6 +41,9 @@ class ResumeSerializer(serializers.Serializer):
 
 
 class OfficeApplicationSerializer(AgencyProfileSerializer):
+    required_office_fields = ('landline', 'logo', 'office_district', 'office_neighborhood')
+    license_fields = ('license_number', 'license_expires_at', 'license_image')
+
     class Meta(AgencyProfileSerializer.Meta):
         fields = ['agency_name', 'occupancy_type', 'lease_end_date', 'logo', 'has_business_license',
                   'license_number', 'license_expires_at', 'license_image', 'landline', 'office_address', 'office_province', 'office_city',
@@ -48,14 +51,25 @@ class OfficeApplicationSerializer(AgencyProfileSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
-        for field in ('landline', 'logo', 'office_district', 'office_neighborhood'):
+        for field in self.required_office_fields:
             if not attrs.get(field, getattr(self.instance, field, None)):
                 raise ValidationError({field: 'این فیلد الزامی است.'})
-        if attrs.get('has_business_license'):
-            for field in ('license_number', 'license_expires_at', 'license_image'):
+        if attrs.get('has_business_license', getattr(self.instance, 'has_business_license', False)):
+            for field in self.license_fields:
                 if not attrs.get(field, getattr(self.instance, field, None)):
                     raise ValidationError({field: 'اطلاعات پروانه را کامل وارد کنید.'})
         return attrs
+
+    @classmethod
+    def completion_percent(cls, profile):
+        if profile is None:
+            return 0
+        fields = ('agency_name', 'occupancy_type', 'office_address', *cls.required_office_fields)
+        if profile.occupancy_type == AgencyProfile.Occupancy.TENANT:
+            fields += ('lease_end_date',)
+        if profile.has_business_license:
+            fields += cls.license_fields
+        return round(100 * sum(bool(getattr(profile, field)) for field in fields) / len(fields))
 
 
 def active_offices():
@@ -64,21 +78,25 @@ def active_offices():
 
 def find_office(code):
     try:
-        key = UUID(str(code))
+        key = UUID(str(code).strip())
     except (ValueError, TypeError):
         raise NotFound('کد دفتر معتبر نیست.')
-    office = active_offices().filter(office_subscription__code=key, agency_profile__isnull=False).select_related('agency_profile').first()
+    office = active_offices().filter(office_subscription__code=key).select_related('agency_profile').first()
     if not office:
         raise NotFound('دفتر فعالی با این کد پیدا نشد.')
     return office
 
 
 def office_info(office, request):
-    profile = office.agency_profile
+    profile = getattr(office, 'agency_profile', None)
     experts = AgencyExpertLink.objects.filter(agency=office, expert__role=User.Role.EXPERT,
                                              expert__is_active=True, expert__account_status=User.AccountStatus.ACTIVE)
-    return {'name': profile.agency_name, 'logo': request.build_absolute_uri(profile.logo.url) if profile.logo else None,
-            'address': profile.office_address, 'active_experts': experts.count(), 'city': profile.office_city or office.city, 'district': profile.office_district}
+    office_name = (profile.agency_name if profile else None) or office.full_name or 'دفتر املاک'
+    return {'name': office_name,
+            'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
+            'address': profile.office_address if profile else '', 'active_experts': experts.count(),
+            'city': (profile.office_city if profile else None) or office.city,
+            'district': profile.office_district if profile else ''}
 
 
 def application_data(row, request):
@@ -89,8 +107,15 @@ def application_data(row, request):
         result['resume_url'] = request.build_absolute_uri(f'/api/accounts/role-applications/{row.pk}/resume/')
     if row.office_id and hasattr(row.office, 'agency_profile'):
         result['office_name'] = row.office.agency_profile.agency_name
-    if row.kind == 'office' and row.status in ('pending', 'await_pay', 'fix') and hasattr(row.applicant, 'agency_profile'):
-        result['profile'] = OfficeApplicationSerializer(row.applicant.agency_profile, context={'request': request}).data
+    if row.kind == 'office':
+        profile = getattr(row.applicant, 'agency_profile', None)
+        submitted_percent = row.details.get('office_completion_percent')
+        result['completion_percent'] = (
+            submitted_percent if submitted_percent is not None
+            else OfficeApplicationSerializer.completion_percent(profile)
+        )
+        if profile:
+            result['profile'] = OfficeApplicationSerializer(profile, context={'request': request}).data
     return result
 
 
@@ -195,7 +220,8 @@ class Applications(APIView):
                 profile = AgencyProfile.objects.filter(manager=user).first()
                 serializer = OfficeApplicationSerializer(profile, data=request.data)
                 serializer.is_valid(raise_exception=True)
-                serializer.save(manager=user)
+                profile = serializer.save(manager=user)
+                application.details['office_completion_percent'] = serializer.completion_percent(profile)
         application.details["applicant_role"] = user.role
         application.save()
         return Response(application_data(application, request), status=201)
@@ -227,7 +253,9 @@ class ApplicationDecision(APIView):
         applicant = User.objects.select_for_update().get(pk=row.applicant_id)
         now = timezone.now()
         next_status = {'approve':'approved', 'confirm_payment':'approved', 'reject':'rejected', 'fix':'fix'}[decision]
-        if decision == 'fix' or (decision == 'reject' and row.kind == 'office'):
+        if decision == 'fix' or (decision == 'reject' and (
+            row.kind == 'office' or request.data.get('review_note')
+        )):
             note = serializers.CharField(max_length=1000).run_validation(request.data.get('review_note'))
             row.details = {**row.details, 'review_note': note}
         if decision in ('approve', 'confirm_payment'):
@@ -293,6 +321,16 @@ class ApplicationDecision(APIView):
                 'rejected': ('درخواست املاکی رد شد', row.details.get('review_note', '')),
                 'fix': ('درخواست املاکی نیاز به اصلاح دارد', row.details.get('review_note', '')),
             }
+        elif row.kind == 'expert':
+            notices = {
+                'pending': ('درخواست همکاری به تأیید دفتر رسید', 'نتیجهٔ نهایی پس از بررسی مدیر سامانه اعلام می‌شود.'),
+                'approved': ('درخواست همکاری تأیید شد', 'نقش کارشناس و دسترسی به پنل کارشناسی شما فعال شد.'),
+                'rejected': ('درخواست همکاری رد شد', row.details.get('review_note', '')),
+                'fix': ('درخواست همکاری نیاز به اصلاح دارد', row.details.get('review_note', '')),
+            }
+        else:
+            notices = {}
+        if next_status in notices:
             title, body = notices[next_status]
             notify(applicant, 'role_application', title, f'درخواست شمارهٔ {row.pk} — {body}',
                    '/role-applications', required=True)

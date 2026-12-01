@@ -21,7 +21,7 @@ def notify(user, kind, title, body='', link='', *, required=False):
             layer = get_channel_layer()
             if layer:
                 async_to_sync(layer.group_send)(f'inbox_{user.pk}', {'type':'chat.event','event':'account.notification','data':{
-                    'id':notice.pk,'title':notice.title,'body':notice.body,'link':notice.link,'created_at':notice.created_at.isoformat()}})
+                    'id':notice.pk,'kind':notice.kind,'title':notice.title,'body':notice.body,'link':notice.link,'created_at':notice.created_at.isoformat()}})
         except Exception:
             import logging
             logging.getLogger(__name__).warning('Notification persisted; realtime delivery unavailable',exc_info=False)

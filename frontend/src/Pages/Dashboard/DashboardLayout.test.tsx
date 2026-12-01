@@ -19,7 +19,7 @@ function Location(){const l=useLocation();return <output data-testid="location">
 jest.setTimeout(20000)
 const counts=Object.fromEntries(['files','agencies','experts','requests','followups','contracts','customers'].map(key=>[key,{total:14,recent:2,previous:1}]))
 beforeEach(()=>{localStorage.clear();jest.clearAllMocks();(api.get as jest.Mock).mockResolvedValue({data:{data:{results:[]}}});(DataProvider.get as jest.Mock).mockImplementation(resource=>Promise.resolve({data:resource==='dashboard/'?{announcements:{results:[{id:1,title:'اطلاعیه کامل',description:'متن کامل اطلاعیه',created_at:'2026-11-04'}],total_results:1},important_tasks:{total_results:2,completed_count:1,pending_count:1}}:{counts,points:[],rows:[],groups:[],timeline:[],distribution:[],offices:[],experts:[],notes:[],market_index:{scope:'همه محدوده‌های مجاز',sample_size:0,price_per_meter:null,mean_listing_age_days:null,change_percent:null},matching_files:0,mapped_files:0,matching_items:0,mapped_items:0}}))})
-function show(role='superadmin'){render(<CurrentUserContext.Provider value={{user:{role,first_name:'سجاد'} as any,setUser:jest.fn()}}><MemoryRouter><DashboardLayout/><Location/></MemoryRouter></CurrentUserContext.Provider>)}
+function show(role='superadmin',office_code?:string){render(<CurrentUserContext.Provider value={{user:{role,office_code,first_name:'سجاد'} as any,setUser:jest.fn()}}><MemoryRouter><DashboardLayout/><Location/></MemoryRouter></CurrentUserContext.Provider>)}
 test('reference search opens the filtered list while the compact map shows properties',async()=>{
  show()
  await waitFor(()=>expect(within(screen.getByLabelText('خلاصه آمار')).getAllByText('۱۴').length).toBe(6))
@@ -35,7 +35,10 @@ test('reference search opens the filtered list while the compact map shows prope
  await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.some(([url])=>String(url).includes('propertyType=')&&String(url).includes('priceFrom=1234'))).toBe(true))
 })
 test('agency removes extra reports and invalid ranges do not navigate',async()=>{
- show('agency');expect(screen.queryByRole('heading',{name:'عملکرد دفتر و کارشناسان من'})).toBeNull();fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'500'}});fireEvent.change(screen.getByLabelText('قیمت تا (تومان)'),{target:{value:'100'}});fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}));expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeTruthy();expect(screen.getByTestId('location').textContent).toBe('/')
+ show('agency','e02ce569-ce4f-4b6a-9bbb-bd7d708e75eb')
+ expect(screen.getByText('e02ce569-ce4f-4b6a-9bbb-bd7d708e75eb')).toBeTruthy()
+ expect(screen.getByRole('button',{name:'کپی کد دفتر'})).toBeTruthy()
+ expect(screen.queryByRole('heading',{name:'عملکرد دفتر و کارشناسان من'})).toBeNull();fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'500'}});fireEvent.change(screen.getByLabelText('قیمت تا (تومان)'),{target:{value:'100'}});fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}));expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeTruthy();expect(screen.getByTestId('location').textContent).toBe('/')
 })
 
 test('selecting a map record reveals a detail form and then opens its live file',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'نقشه فایل‌ها'}, {timeout:5000}));expect(await screen.findByRole('region',{name:'جزئیات مورد انتخاب‌شده'})).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'باز کردن پرونده'}));expect(screen.getByTestId('location').textContent).toBe('/files?demo=0&detail=7')})

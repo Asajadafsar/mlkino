@@ -38,8 +38,9 @@ test('applicant sees payment instructions only in the approved payment stage', a
 })
 
 test('admin can approve the application without entering a receipt first', async () => {
-    show('superadmin', {...base, incoming: [{...request, status: 'pending'}]})
+    show('superadmin', {...base, incoming: [{...request, status: 'pending', completion_percent: 100}]})
     const approve = await screen.findByRole('button', {name: 'تأیید درخواست'})
+    expect(screen.getByText('۱۰۰٪')).toBeVisible()
     expect(approve).toBeEnabled()
     fireEvent.click(approve)
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining('/7/decision/'), expect.objectContaining({decision: 'approve'})))
