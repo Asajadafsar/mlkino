@@ -45,6 +45,7 @@ from accounts.cookies import (
 )
 
 from accounts.models import (
+    OfficeSubscription,
     OtpToken,
     PasswordResetToken,
 )
@@ -1059,8 +1060,15 @@ class ProfileView(APIView):
         from panel.workflow_services import expert_permissions
         permissions=expert_permissions(user) if user.role=='expert' else {}
         permissions['can_finance']=user.is_superuser or user.role in ('superadmin','agency') or user.business_roles.filter(role='finance').exists() and permissions.get('can_manage_finance',True)
+        office_data = {}
+        managed_session = getattr(request._request, "impersonation_session", None) is not None
+        if (user.role == user.Role.AGENCY and user.is_active
+                and user.account_status == user.AccountStatus.ACTIVE and not managed_session):
+            subscription, _ = OfficeSubscription.objects.get_or_create(office=user)
+            office_data["office_code"] = subscription.code
         return {
             **role_profile_data(user, {"request": request}),
+            **office_data,
             "id": user.id,
             "phone": user.phone,
             "email": user.email,
@@ -1097,7 +1105,7 @@ class ProfileView(APIView):
             "admin_level": user.admin_level,
             "has_profile": user.has_profile,
             "registration_required": user.registration_required,
-            "managed_session": getattr(request._request, "impersonation_session", None) is not None,
+            "managed_session": managed_session,
             "workspace_roles": list(user.business_roles.values('workspace_id','role')),
             "permissions": permissions,
             "last_login": user.last_login,

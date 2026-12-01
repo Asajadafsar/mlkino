@@ -1,8 +1,10 @@
 import tempfile
 from datetime import timedelta
-from io import BytesIO
+from io import BytesIO, StringIO
+from unittest.mock import AsyncMock, patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
@@ -44,6 +46,33 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.client.get('/accounts/office-lookup/', {'code': original}).status_code, 404)
         self.assertEqual(self.client.get('/accounts/office-lookup/', {'code': self.subscription.code}).data['name'], 'دفتر نمونه')
 
+    def test_existing_offices_get_stable_codes_and_can_be_found_without_an_office_profile(self):
+        self.other.first_name = 'مدیر دفتر'
+        self.other.last_name = 'قدیمی'
+        self.other.address = 'نشانی خصوصی'
+        self.other.save(update_fields=['first_name', 'last_name', 'address'])
+        first_run = StringIO()
+        call_command('backfill_office_codes', stdout=first_run)
+        self.assertTrue(first_run.getvalue().strip().endswith('1'))
+        code = str(OfficeSubscription.objects.get(office=self.other).code)
+        second_run = StringIO()
+        call_command('backfill_office_codes', stdout=second_run)
+        self.assertTrue(second_run.getvalue().strip().endswith('0'))
+        self.assertEqual(OfficeSubscription.objects.get(office=self.office).code, self.subscription.code)
+        self.assertEqual(str(OfficeSubscription.objects.get(office=self.other).code), code)
+        self.assertFalse(OfficeSubscription.objects.filter(office=self.user).exists())
+        self.as_user(self.other)
+        self.assertEqual(str(self.client.get('/accounts/profile/').data['data']['office_code']), code)
+        self.as_user(self.user)
+        self.assertNotIn('office_code', self.client.get('/accounts/profile/').data['data'])
+        lookup = {'code': f'  {code}  '}
+        response = self.client.get('/accounts/office-lookup/', lookup)
+        self.assertEqual(response.data['name'], self.other.full_name)
+        self.assertEqual(response.data['address'], '')
+        self.other.is_active = False
+        self.other.save(update_fields=['is_active'])
+        self.assertEqual(self.client.get('/accounts/office-lookup/', lookup).status_code, 404)
+
     def test_only_selected_office_can_approve_collaboration(self):
         self.as_user(self.user)
         code = str(self.subscription.code)
@@ -62,12 +91,35 @@ class OfficeOnboardingTests(TestCase):
             self.assertEqual(self.decision(application).status_code, 404)
         self.as_user(self.office)
         self.assertEqual(self.client.get(self.url).data['incoming'][0]['details']['specialties'], ['فروش'])
-        self.assertEqual(self.decision(application).status_code, 200)
+        with patch('accounts.notices.get_channel_layer') as layer:
+            layer.return_value.group_send = AsyncMock()
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.decision(application).status_code, 200)
+            group, message = layer.return_value.group_send.await_args.args
+        self.assertEqual(group, f'inbox_{self.user.pk}')
+        self.assertEqual(message['event'], 'account.notification')
+        self.assertEqual(message['data']['kind'], 'role_application')
         self.assertEqual(self.decision(application).status_code, 400)
         self.user.refresh_from_db()
         self.assertEqual(self.user.role, 'expert')
         self.assertTrue(AgencyExpert.objects.filter(agency=self.office, expert=self.user, is_active=True).exists())
         self.assertTrue(AgencyExpertLink.objects.filter(agency=self.office, expert=self.user).exists())
+        self.as_user(self.user)
+        results = self.client.get('/accounts/notifications/').data['data']['results']
+        self.assertEqual([row['title'] for row in results], ['درخواست همکاری تأیید شد'])
+        self.as_user(self.other)
+        self.assertEqual(self.client.get('/accounts/notifications/').data['data']['results'], [])
+
+    def test_expert_rejection_is_a_private_notice_with_reason(self):
+        row = RoleApplication.objects.create(applicant=self.user, office=self.office, kind='expert')
+        self.as_user(self.office)
+        self.assertEqual(self.decision(row.pk, decision='reject', review_note='توضیح دفتر').status_code, 200)
+        self.as_user(self.user)
+        notices = self.client.get('/accounts/notifications/').data['data']['results']
+        self.assertEqual(notices[0]['title'], 'درخواست همکاری رد شد')
+        self.assertIn('توضیح دفتر', notices[0]['body'])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.role, 'user')
 
     def test_office_to_expert_requires_destination_then_superadmin(self):
         self.as_user(self.office)
@@ -107,6 +159,11 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.user.role, 'agency')
         self.assertEqual(OfficeSubscription.objects.get(office=self.user).active_tier, 'free')
         self.assertFalse(AgencyExpert.objects.get(expert=self.user).is_active)
+        self.as_user(self.user)
+        published_code = str(self.client.get('/accounts/profile/').data['data']['office_code'])
+        self.assertEqual(published_code, str(OfficeSubscription.objects.get(office=self.user).code))
+        notices = self.client.get('/accounts/notifications/').data['data']['results']
+        self.assertEqual(notices[0]['title'], 'درخواست املاکی تأیید شد')
 
     def test_office_review_with_multipart_profile_and_terms(self):
         buffer = BytesIO()
@@ -125,12 +182,21 @@ class OfficeOnboardingTests(TestCase):
             application_data['logo'].seek(0)
             response = self.client.post(self.url, application_data)
             self.assertEqual(response.status_code, 201, response.data)
+            self.assertEqual(response.data['completion_percent'], 100)
+            self.assertEqual(self.client.get(self.url).data['own'][0]['completion_percent'], 100)
             application = response.data['id']
             self.as_user(self.office)
             self.assertEqual(self.decision(application).status_code, 404)
             self.as_user(self.admin)
+            self.assertEqual(self.client.get(self.url).data['incoming'][0]['completion_percent'], 100)
             self.assertEqual(self.client.get(self.url).data['incoming'][0]['profile']['agency_name'], 'دفتر جدید')
             self.assertEqual(self.decision(application).data['status'], 'await_pay')
+            self.assertEqual(self.decision(application, decision='reject', review_note='نتیجه بررسی').status_code, 200)
+            self.assertEqual(self.client.get(self.url).data['reviewed'][0]['completion_percent'], 100)
+            self.as_user(self.user)
+            notice = self.client.get('/accounts/notifications/').data['data']['results'][0]
+            self.assertEqual(notice['title'], 'درخواست املاکی رد شد')
+            self.assertIn('نتیجه بررسی', notice['body'])
         self.user.refresh_from_db()
         self.assertEqual(self.user.role, 'user')
         self.assertFalse(OfficeSubscription.objects.filter(office=self.user).exists())

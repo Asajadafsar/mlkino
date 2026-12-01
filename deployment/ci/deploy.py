@@ -273,6 +273,8 @@ def deploy(previous):
         migrate(stage, "-I", MIGRATE, "--plan")
         backup(commit)
         migrate(stage, "-I", MIGRATE, "--apply")
+        if (stage / "accounts/management/commands/backfill_office_codes.py").is_file():
+            migrate(stage, "manage.py", "backfill_office_codes")
         stage.rename(final)
         activate(final, previous)
         print(f"Deployed and verified {commit} at {DOMAIN}", flush=True)

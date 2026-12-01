@@ -1,11 +1,13 @@
 import {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Avatar, Box, Button, Dialog, DialogContent, IconButton, Snackbar, Stack, Typography} from '@mui/material'
 import CallEndRoundedIcon from '@mui/icons-material/CallEndRounded'
+import {useDispatch} from 'react-redux'
 import MicOffRoundedIcon from '@mui/icons-material/MicOffRounded'
 import MicRoundedIcon from '@mui/icons-material/MicRounded'
 import api from './Request'
 import {WS_URL, ACCOUNTS_URL} from './APP_URL'
 import {CurrentUserContext} from './CurrentUser'
+import {setRole, UserRole} from '../redux/RoleSlice'
 import type {ChatPeer, Conversation, RealtimeEvent} from '../Pages/Chats/types'
 
 type Call = {id: string; conversation: number; peer: ChatPeer; video: boolean; incoming: boolean; status: 'ringing' | 'connecting' | 'active'; offer?: RTCSessionDescriptionInit}
@@ -21,7 +23,8 @@ function StreamMedia({stream, local = false, video = false}: {stream: MediaStrea
 }
 
 export function RealtimeProvider({children}: {children: React.ReactNode}) {
-    const {user} = useContext(CurrentUserContext)
+    const {user, setUser} = useContext(CurrentUserContext)
+    const dispatch = useDispatch()
     const [connected, setConnected] = useState(false)
     const [conversations, setConversations] = useState<Conversation[]>([])
     const [lastEvent, setLastEvent] = useState<RealtimeEvent | null>(null)
@@ -145,6 +148,17 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                 if (parsed.event.startsWith('call.')) signalHandler.current(parsed).catch(() => {setNotice('خطا در برقراری تماس'); end()})
                 else if (parsed.event !== 'chat.pong' && parsed.event !== 'inbox.connected') {
                     setLastEvent(parsed)
+                    if (parsed.event === 'account.notification' && parsed.data?.kind === 'role_application') {
+                        setNotice(parsed.data.title)
+                        api.get(`${ACCOUNTS_URL}/profile/`).then(response => {
+                            const profile = response.data.data
+                            if (!disposed && !user.managed_session && profile?.id === user.id &&
+                                !profile.managed_session && Object.values(UserRole).includes(profile.role)) {
+                                setUser(profile)
+                                dispatch(setRole(profile.role))
+                            }
+                        }).catch(() => {})
+                    }
                     if (['chat.message','account.notification'].includes(parsed.event) && document.hidden && typeof Notification!=='undefined' && Notification.permission==='granted') {
                         api.get(`${ACCOUNTS_URL}/preferences/`).then(response=>{
                             if(!response.data.data.notifications.browser)return
@@ -174,7 +188,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
         reload(); connect()
         const heartbeat = setInterval(() => {send('chat.ping', {})}, 25000)
         return () => {disposed = true; clearTimeout(timer); clearTimeout(refreshTimer); clearInterval(heartbeat); socket.current?.close(); cleanup()}
-    }, [user.id, reload, send, cleanup, end])
+    }, [user.id, user.managed_session, setUser, dispatch, reload, send, cleanup, end])
     useEffect(() => {
         if (!call || call.status === 'active') return
         const timeout = setTimeout(() => {setNotice('تماس پاسخ داده نشد یا اتصال برقرار نشد.'); end()}, 45000)

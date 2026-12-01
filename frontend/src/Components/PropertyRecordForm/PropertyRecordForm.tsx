@@ -1,5 +1,5 @@
 import {FieldScope} from './FieldScope'
-import {useState} from 'react'
+import {useRef, useState} from 'react'
 import {Box, Button, Stack, Tab, Tabs, Typography} from '@mui/material'
 import type {Dispatch, SetStateAction} from 'react'
 
@@ -28,22 +28,25 @@ export function PropertyRecordForm({
     editMode?:boolean
 }) {
     const [activeTab, setActiveTab] = useState(0)
+    const [choosingType, setChoosingType] = useState(false)
+    const stepContent = useRef<HTMLDivElement>(null)
 
     const steps = STEPS_BY_MODE[mode]
 
-    const handleChangeTab = (_event: React.SyntheticEvent, newValue: number) => {
-        setActiveTab(newValue)
+    const goToStep = (step: number) => {
+        setActiveTab(step)
+        if (stepContent.current) stepContent.current.scrollTop = 0
     }
 
     const handleChangeType = () => {
-        setProperty((prev) => ({...prev, contractType: ''}))
+        setChoosingType(true)
         setActiveTab(0)
     }
 
     if (!property) return null
 
     // پیش از شروع فرم (چه ثبت فایل، چه ثبت درخواست)، نوع باید مشخص شود
-    if (!property.contractType) {
+    if (choosingType || !property.contractType) {
         return (
             <TypeGate
                 value={property.contractType}
@@ -54,12 +57,10 @@ export function PropertyRecordForm({
                         ? 'نوع معامله دیوارکوب را انتخاب کنید'
                         : 'نوع فایل را انتخاب کنید'
                 }
-                onSelect={(value) =>
-                    setProperty((prev) => ({
-                        ...prev,
-                        contractType: value,
-                    }))
-                }
+                onSelect={(value) => {
+                    setProperty((prev) => ({...prev, contractType: value}))
+                    setChoosingType(false)
+                }}
             />
         )
     }
@@ -110,14 +111,14 @@ export function PropertyRecordForm({
                     {MODE_TITLE[mode]} · {property.contractType}
                 </Typography>
 
-                <Button size="small" onClick={handleChangeType}>
+                <Button type="button" size="small" onClick={handleChangeType}>
                     تغییر نوع
                 </Button>
             </Stack>
 
             <Tabs
                 value={activeTab}
-                onChange={handleChangeTab}
+                onChange={(_, step) => goToStep(step)}
                 variant="scrollable"
                 scrollButtons="auto"
                 allowScrollButtonsMobile
@@ -137,6 +138,7 @@ export function PropertyRecordForm({
             </Tabs>
 
             <Box
+                ref={stepContent}
                 sx={{
                     minHeight: STEP_CONTENT_HEIGHT,
                     maxHeight: STEP_CONTENT_HEIGHT,
@@ -147,6 +149,16 @@ export function PropertyRecordForm({
             >
                 <FieldScope.Provider value={mode==='ad'?mode:`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}>{renderStepContent()}</FieldScope.Provider>
             </Box>
+            {mode !== 'ad' && <Stack direction="row" spacing={1}>
+                <Button type="button" variant="outlined"
+                    onClick={() => activeTab > 0 ? goToStep(activeTab - 1) : handleChangeType()}>
+                    مرحلهٔ قبل
+                </Button>
+                {activeTab < steps.length - 1 && <Button type="button" variant="contained"
+                    onClick={() => goToStep(activeTab + 1)}>
+                    مرحلهٔ بعد
+                </Button>}
+            </Stack>}
         </Stack>
     )
 }

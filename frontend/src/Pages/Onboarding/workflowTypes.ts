@@ -6,6 +6,7 @@ export type Application = {
     tier: string; resume_url?: string; name: string; phone: string; office_name?: string; terms_accepted_at?: string
     details: {office_approved?: boolean; job_title?: string; specialties?: string[]; experience_years?: number; job_details?: string; monthly_price?: number; review_note?: string; payment_reference?: string; focus_areas?: string; property_types?: string}
     profile?: Record<string, string | boolean | null>
+    completion_percent?: number
 }
 export type WorkflowState = {
     demo_gateway: GatewayOptions; own: Application[]; incoming: Application[]; reviewed: Application[]; plans: Plan[]; terms: string
