@@ -42,9 +42,10 @@ test('admin can approve the application without entering a receipt first', async
     const approve = await screen.findByRole('button', {name: 'تأیید درخواست'})
     expect(screen.getByText('۱۰۰٪')).toBeVisible()
     expect(approve).toBeEnabled()
+    ;(api.post as jest.Mock).mockResolvedValueOnce({data: {status: 'await_pay'}})
     fireEvent.click(approve)
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining('/7/decision/'), expect.objectContaining({decision: 'approve'})))
-    expect(await screen.findByText('درخواست تأیید شد و متقاضی اکنون می‌تواند پرداخت کند.')).toBeVisible()
+    expect(await screen.findByText(/نقش املاکی پس از تأیید پرداخت فعال می‌شود/)).toBeVisible()
 })
 
 test('expert must confirm the selected office before filling their resume', async () => {

@@ -298,7 +298,8 @@ class ApplicationDecision(APIView):
                     next_status = 'pending'
                 else:
                     applicant.role = User.Role.EXPERT
-                    applicant.save(update_fields=['role'])
+                    applicant.profile_updated_at = now
+                    applicant.save(update_fields=['role', 'profile_updated_at'])
                     profile_fields = ('job_title', 'specialties', 'experience_years', 'job_details')
                     profile = {key: row.details[key] for key in profile_fields if key in row.details}
                     ExpertProfile.objects.update_or_create(user=applicant, defaults=profile)
@@ -337,7 +338,8 @@ class ApplicationDecision(APIView):
                         AgencyExpert.objects.filter(expert=applicant).update(is_active=False)
                         AgencyExpertLink.objects.filter(expert=applicant).delete()
                     applicant.role = User.Role.AGENCY
-                    applicant.save(update_fields=['role'])
+                    applicant.profile_updated_at = now
+                    applicant.save(update_fields=['role', 'profile_updated_at'])
         row.status = next_status
         row.reviewer = reviewer
         row.reviewed_at = now

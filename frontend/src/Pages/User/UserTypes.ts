@@ -30,6 +30,7 @@ export interface CommonUserType {
     managed_session?: boolean
     has_profile: boolean
     date_joined: string
+    profile_updated_at?: string | null
     last_login: string | null
     role_display?: string
     user_type_display?: string

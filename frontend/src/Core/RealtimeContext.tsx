@@ -11,6 +11,8 @@ import {setRole, UserRole} from '../redux/RoleSlice'
 import type {ChatPeer, Conversation, RealtimeEvent} from '../Pages/Chats/types'
 
 type Call = {id: string; conversation: number; peer: ChatPeer; video: boolean; incoming: boolean; status: 'ringing' | 'connecting' | 'active'; offer?: RTCSessionDescriptionInit}
+type RoleNotice = {id: number; title: string}
+const ROLE_CHECK_INTERVAL = 15000
 type RealtimeValue = {connected: boolean; conversations: Conversation[]; lastEvent: RealtimeEvent | null; reload: () => Promise<void>; send: (event: string, data: any) => boolean; startCall: (conversation: Conversation, video?: boolean) => Promise<void>; error: string}
 const Context = createContext<RealtimeValue>({connected: false, conversations: [], lastEvent: null, reload: async () => {}, send: () => false, startCall: async () => {}, error: ''})
 export const useRealtime = () => useContext(Context)
@@ -41,6 +43,72 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
     const disconnectTimer = useRef<ReturnType<typeof setTimeout>>()
     const ice = useRef<Map<string, RTCIceCandidateInit[]>>(new Map())
     const signalHandler = useRef<(event: RealtimeEvent) => Promise<void>>(async () => {})
+    const roleRef = useRef(user.role)
+    roleRef.current = user.role
+    const receiveRoleNotice = useRef<(event: RoleNotice) => void>(() => {})
+
+    useEffect(() => {
+        if (!user.id || user.managed_session) return
+        let disposed = false
+        let checking = false
+        let queued = false
+        let lastNoticeId = 0
+
+        const showRoleNotice = (item: RoleNotice, recovered = false) => {
+            if (!Number.isSafeInteger(item?.id) || item.id <= lastNoticeId || !item.title) return
+            lastNoticeId = item.id
+            setNotice(item.title)
+            if (recovered) setLastEvent({event: 'account.notification', data: {...item, kind: 'role_application'}})
+        }
+
+        const checkRole = async () => {
+            if (checking) {
+                queued = true
+                return
+            }
+            checking = true
+            try {
+                const {data: {data: status}} = await api.get(`${ACCOUNTS_URL}/notifications/?view=role-decisions`)
+                if (disposed || status?.user_id !== user.id) return
+                if (status.latest) showRoleNotice(status.latest, true)
+                if (status.role === roleRef.current || !Object.values(UserRole).includes(status.role)) return
+
+                const {data: {data: profile}} = await api.get(`${ACCOUNTS_URL}/profile/`)
+                if (!disposed && profile?.id === user.id && !profile.managed_session &&
+                    Object.values(UserRole).includes(profile.role) && profile.role !== roleRef.current) {
+                    roleRef.current = profile.role
+                    setUser(profile)
+                    dispatch(setRole(profile.role))
+                }
+            } catch {
+                // Retry a transient failure on the next interval or focus.
+            } finally {
+                checking = false
+                if (queued && !disposed) {
+                    queued = false
+                    void checkRole()
+                }
+            }
+        }
+
+        receiveRoleNotice.current = item => {
+            showRoleNotice(item)
+            void checkRole()
+        }
+        const checkVisible = () => {if (!document.hidden) void checkRole()}
+        checkVisible()
+        const timer = window.setInterval(checkVisible, ROLE_CHECK_INTERVAL)
+        document.addEventListener('visibilitychange', checkVisible)
+        window.addEventListener('focus', checkVisible)
+        return () => {
+            disposed = true
+            receiveRoleNotice.current = () => {}
+            window.clearInterval(timer)
+            document.removeEventListener('visibilitychange', checkVisible)
+            window.removeEventListener('focus', checkVisible)
+        }
+    }, [user.id, user.managed_session, setUser, dispatch])
+
     const updateCall = (value: Call | null) => {callRef.current = value; setCall(value)}
     const reload = useCallback(async () => {
         try {const response = await api.get('chats/'); setConversations(response.data.data); setError('')}
@@ -149,15 +217,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                 else if (parsed.event !== 'chat.pong' && parsed.event !== 'inbox.connected') {
                     setLastEvent(parsed)
                     if (parsed.event === 'account.notification' && parsed.data?.kind === 'role_application') {
-                        setNotice(parsed.data.title)
-                        api.get(`${ACCOUNTS_URL}/profile/`).then(response => {
-                            const profile = response.data.data
-                            if (!disposed && !user.managed_session && profile?.id === user.id &&
-                                !profile.managed_session && Object.values(UserRole).includes(profile.role)) {
-                                setUser(profile)
-                                dispatch(setRole(profile.role))
-                            }
-                        }).catch(() => {})
+                        receiveRoleNotice.current(parsed.data)
                     }
                     if (['chat.message','account.notification'].includes(parsed.event) && document.hidden && typeof Notification!=='undefined' && Notification.permission==='granted') {
                         api.get(`${ACCOUNTS_URL}/preferences/`).then(response=>{
@@ -188,7 +248,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
         reload(); connect()
         const heartbeat = setInterval(() => {send('chat.ping', {})}, 25000)
         return () => {disposed = true; clearTimeout(timer); clearTimeout(refreshTimer); clearInterval(heartbeat); socket.current?.close(); cleanup()}
-    }, [user.id, user.managed_session, setUser, dispatch, reload, send, cleanup, end])
+    }, [user.id, user.managed_session, reload, send, cleanup, end])
     useEffect(() => {
         if (!call || call.status === 'active') return
         const timeout = setTimeout(() => {setNotice('تماس پاسخ داده نشد یا اتصال برقرار نشد.'); end()}, 45000)

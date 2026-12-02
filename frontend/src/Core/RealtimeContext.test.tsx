@@ -60,16 +60,48 @@ test('a role decision shows a live notification and refreshes the approved offic
     Object.defineProperty(window, 'WebSocket', {configurable: true, value: Socket})
     const profile = {id: 1, role: 'agency', office_code: 'approved-office-code'}
     const setUser = jest.fn()
-    ;(api.get as jest.Mock).mockResolvedValue({data: {data: profile}})
+    ;(api.get as jest.Mock).mockImplementation(async (path: string) => ({
+        data: {data: path.includes('view=role-decisions') ? {user_id: 1, role: 'agency'} : profile},
+    }))
     const view = render(<Provider store={store}><CurrentUserContext.Provider value={{user: {id: 1, role: 'user'} as any, setUser}}>
         <RealtimeProvider><div/></RealtimeProvider>
     </CurrentUserContext.Provider></Provider>)
     act(() => ws.onmessage({data: JSON.stringify({
-        event: 'account.notification', data: {kind: 'role_application', title: 'درخواست املاکی تأیید شد'},
+        event: 'account.notification', data: {id: 42, kind: 'role_application', title: 'درخواست املاکی تأیید شد'},
     })}))
     expect(await screen.findByText('درخواست املاکی تأیید شد')).toBeTruthy()
     await waitFor(() => expect(setUser).toHaveBeenCalledWith(profile))
     expect(store.getState().role.role).toBe('agency')
     view.unmount()
     store.dispatch(clearRole())
+})
+
+test('a later approval is recovered on the next check with no WebSocket event', async () => {
+    jest.useFakeTimers()
+    Object.defineProperty(window, 'WebSocket', {configurable: true, value: Socket})
+    const profile = {id: 8, role: 'expert', expert_profile: {agency_name: 'دفتر مقصد'}}
+    const decision = {id: 43, kind: 'role_application', title: 'درخواست همکاری تأیید شد'}
+    const setUser = jest.fn()
+    let approved = false
+    ;(api.get as jest.Mock).mockImplementation(async (path: string) => ({
+        data: {data: path.includes('view=role-decisions')
+            ? {user_id: 8, role: approved ? 'expert' : 'user', latest: approved ? decision : null}
+            : path.endsWith('/profile/') ? profile : []},
+    }))
+    const view = render(<Provider store={store}><CurrentUserContext.Provider value={{user: {id: 8, role: 'user'} as any, setUser}}>
+        <RealtimeProvider><div/></RealtimeProvider>
+    </CurrentUserContext.Provider></Provider>)
+    try {
+        await act(async () => {})
+        expect(setUser).not.toHaveBeenCalled()
+        approved = true
+        await act(async () => {jest.advanceTimersByTime(15000)})
+        expect(screen.getByText('درخواست همکاری تأیید شد')).toBeTruthy()
+        expect(setUser).toHaveBeenCalledWith(profile)
+        expect(store.getState().role.role).toBe('expert')
+    } finally {
+        view.unmount()
+        jest.useRealTimers()
+        store.dispatch(clearRole())
+    }
 })

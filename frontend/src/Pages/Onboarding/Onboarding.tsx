@@ -14,6 +14,7 @@ import CloseRounded from '@mui/icons-material/CloseRounded'
 import CreditCardOutlined from '@mui/icons-material/CreditCardOutlined'
 import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded'
 import {CurrentUserContext} from '../../Core/CurrentUser'
+import {useRealtime} from '../../Core/RealtimeContext'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import api from '../../Core/Request'
 import {selectRole, UserRole} from '../../redux/RoleSlice'
@@ -36,6 +37,7 @@ const Status = ({status}: {status: Application['status']}) => <Chip className={'
 
 export default function Onboarding() {
     const {user, setUser} = useContext(CurrentUserContext)
+    const {lastEvent} = useRealtime()
     const role = useSelector(selectRole)
     const [params] = useSearchParams()
     const entry = params.get('request')
@@ -72,7 +74,9 @@ export default function Onboarding() {
         setBusy(true);setError('');setNotice('')
         try { await action() } catch (reason: any) {setError(fieldErrors(reason.response?.data) || 'ارتباط با سامانه برقرار نشد. دوباره تلاش کنید.')} finally {setBusy(false)}
     }
-    useEffect(() => {void run(load)}, [role])
+    const decisionNotice = lastEvent?.event === 'account.notification' && lastEvent.data?.kind === 'role_application'
+        ? lastEvent.data.id : undefined
+    useEffect(() => {void run(load)}, [role, decisionNotice])
     const selectMode = (next: typeof mode) => {
         setMode(next);setTerms(false)
         const plans = state?.plans || []
@@ -109,9 +113,21 @@ export default function Onboarding() {
         if ((decision === 'fix' || (decision === 'reject' && row.kind === 'office')) && !reviewNote.trim()) {
             setError('علت رد یا توضیح اصلاح را وارد کنید.');return
         }
-        await api.post(applicationsUrl + row.id + '/decision/', {decision, payment_reference: row.details.payment_reference, review_note: reviewNote})
+        const {data: result} = await api.post<Application>(applicationsUrl + row.id + '/decision/', {
+            decision, payment_reference: row.details.payment_reference, review_note: reviewNote,
+        })
         setReviewNote('');await load()
-        setNotice(decision === 'approve' && row.kind !== 'expert' && row.tier !== 'free' ? 'درخواست تأیید شد و متقاضی اکنون می‌تواند پرداخت کند.' : 'نتیجهٔ بررسی ثبت شد.')
+        if (result?.status === 'await_pay') {
+            setNotice(row.kind === 'office'
+                ? 'درخواست تأیید شد و متقاضی اکنون می‌تواند پرداخت کند. نقش املاکی پس از تأیید پرداخت فعال می‌شود.'
+                : 'درخواست تأیید شد و متقاضی اکنون می‌تواند پرداخت کند.')
+        } else if (result?.status === 'pending' && row.kind === 'expert') {
+            setNotice('تأیید دفتر ثبت شد. تغییر نقش در انتظار تأیید مدیر سامانه است.')
+        } else if (result?.status === 'approved' && row.kind !== 'upgrade') {
+            setNotice(row.kind === 'expert' ? 'درخواست تأیید شد و نقش کارشناس فعال شد.' : 'درخواست تأیید شد و نقش املاکی فعال شد.')
+        } else {
+            setNotice('نتیجهٔ بررسی ثبت شد.')
+        }
     })
     const pending = state?.own.some(row => row.status === 'pending' || row.status === 'await_pay')
     const awaiting = state?.own.find(row => row.status === 'await_pay')

@@ -32,6 +32,14 @@ class OfficeOnboardingTests(TestCase):
     def decision(self, application, **data):
         return self.client.post(f'{self.url}{application}/decision/', {'decision': 'approve', **data}, format='json')
 
+    def applicant_session(self):
+        client = APIClient()
+        login = client.post('/api/accounts/login/password/', {
+            'phone': self.user.phone, 'password': 'test-password',
+        }, format='json')
+        self.assertEqual(login.status_code, 200, login.data)
+        return client
+
     def test_office_rotates_its_own_collaboration_code(self):
         original = str(self.subscription.code)
         self.as_user(self.user)
@@ -78,6 +86,7 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.client.get('/accounts/office-lookup/', lookup).status_code, 404)
 
     def test_only_selected_office_can_approve_collaboration(self):
+        session = self.applicant_session()
         self.as_user(self.user)
         code = str(self.subscription.code)
         preview = self.client.get('/accounts/office-lookup/', {'code': code})
@@ -108,11 +117,21 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.user.role, 'expert')
         self.assertTrue(AgencyExpert.objects.filter(agency=self.office, expert=self.user, is_active=True).exists())
         self.assertTrue(AgencyExpertLink.objects.filter(agency=self.office, expert=self.user).exists())
+        profile = session.get('/api/accounts/profile/').data['data']
+        self.assertEqual(profile['role'], 'expert')
+        self.assertEqual(profile['expert_profile']['agency_name'], 'دفتر نمونه')
+        self.assertEqual(profile['expert_profile']['job_title'], resume['job_title'])
+        self.assertIsNotNone(profile['profile_updated_at'])
+        summary = session.get('/api/accounts/notifications/', {'view': 'role-decisions'})
+        self.assertEqual(summary['Cache-Control'], 'private, no-store')
+        self.assertEqual(summary.data['data']['role'], 'expert')
+        self.assertEqual(summary.data['data']['latest']['title'], 'درخواست همکاری تأیید شد')
         self.as_user(self.user)
         results = self.client.get('/accounts/notifications/').data['data']['results']
         self.assertEqual([row['title'] for row in results], ['درخواست همکاری تأیید شد'])
         self.as_user(self.other)
         self.assertEqual(self.client.get('/accounts/notifications/').data['data']['results'], [])
+        self.assertIsNone(self.client.get('/api/accounts/notifications/', {'view': 'role-decisions'}).data['data']['latest'])
 
     def test_expert_rejection_is_a_private_notice_with_reason(self):
         row = RoleApplication.objects.create(applicant=self.user, office=self.office, kind='expert')
@@ -281,6 +300,7 @@ class OfficeOnboardingTests(TestCase):
         self.assertIn(reason, str(self.client.get('/accounts/notifications/').data))
 
     def test_paid_office_stays_ordinary_until_receipt_is_confirmed(self):
+        session = self.applicant_session()
         profile = AgencyProfile.objects.create(manager=self.user, agency_name='دفتر اشتراکی', occupancy_type='owner', office_address='قم')
         row = RoleApplication.objects.create(applicant=self.user, kind='office', tier='diamond', details={'monthly_price': 999_000})
         self.as_user(self.user)
@@ -290,6 +310,9 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.decision(row.pk).data['status'], 'await_pay')
         self.user.refresh_from_db()
         self.assertEqual(self.user.role, 'user')
+        waiting = session.get('/api/accounts/notifications/', {'view': 'role-decisions'}).data['data']
+        self.assertEqual(waiting['role'], 'user')
+        self.assertIn('در انتظار پرداخت', waiting['latest']['title'])
         self.assertFalse(OfficeSubscription.objects.filter(office=self.user).exists())
         self.as_user(self.other)
         self.assertEqual(self.client.post(url, {'payment_reference': 'receipt-office'}).status_code, 404)
@@ -303,6 +326,11 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.decision(row.pk, decision='confirm_payment', payment_reference='receipt-office').status_code, 400)
         self.user.refresh_from_db()
         self.assertEqual(self.user.role, 'agency')
+        refreshed = session.get('/api/accounts/profile/').data['data']
+        self.assertEqual(refreshed['role'], 'agency')
+        self.assertEqual(refreshed['agency_profile']['agency_name'], profile.agency_name)
+        self.assertIsNotNone(refreshed['profile_updated_at'])
+        self.assertTrue(refreshed['office_code'])
         subscription = self.user.office_subscription
         self.assertEqual(subscription.active_tier, 'diamond')
         self.assertEqual(AccountNotification.objects.filter(user=self.user, kind='role_application').count(), 2)
