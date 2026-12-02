@@ -1069,7 +1069,7 @@ class ProfileView(APIView):
             else:
                 subscription = OfficeSubscription.objects.filter(office=user).first()
             office_data = {
-                "office_code": subscription.code if subscription else None,
+                "office_code": subscription.collaboration_code if subscription else None,
                 "office_paused": bool(subscription and subscription.paused_at),
             }
         elif user.role == user.Role.EXPERT:

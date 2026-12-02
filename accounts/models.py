@@ -730,6 +730,10 @@ class OfficeSubscription(models.Model):
     promoted_files = models.ManyToManyField("panel.PropertyRecord", blank=True, related_name="office_promotions")
 
     @property
+    def collaboration_code(self):
+        return f"{self.pk:04d}"
+
+    @property
     def active_tier(self):
         if self.paid_until and self.paid_until > timezone.now():
             return self.tier

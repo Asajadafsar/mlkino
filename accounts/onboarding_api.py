@@ -3,7 +3,7 @@ import secrets
 
 import requests
 from datetime import timedelta
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from django.db import transaction
 from django.http import FileResponse
@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from accounts.middleware import active_impersonation
 from accounts.notices import notify
+from accounts.office_activation import activate_office_role
 from accounts.office_availability import paused_offices
 from accounts.models import AgencyExpert, AgencyProfile, ExpertProfile, OfficePayment, OfficeSubscription, RoleApplication, User
 from panel.models import AgencyExpertLink, PropertyRecord
@@ -80,11 +81,19 @@ def active_offices():
 
 
 def find_office(code):
-    try:
-        key = UUID(str(code).strip())
-    except (ValueError, TypeError):
-        raise NotFound('کد دفتر معتبر نیست.')
-    office = active_offices().filter(office_subscription__code=key).select_related('agency_profile').first()
+    value = str(code).strip()
+    offices = active_offices().select_related('agency_profile')
+    if value.isdecimal() and len(value) <= 19:
+        key = int(value)
+        if not 0 < key <= 2**63 - 1:
+            raise NotFound('کد دفتر معتبر نیست.')
+        office = offices.filter(office_subscription__pk=key).first()
+    else:
+        try:
+            key = UUID(value)
+        except ValueError:
+            raise NotFound('کد دفتر معتبر نیست.')
+        office = offices.filter(office_subscription__code=key).first()
     if not office:
         raise NotFound('دفتر فعالی با این کد پیدا نشد.')
     return office
@@ -138,11 +147,9 @@ class OfficeCode(APIView):
     @transaction.atomic
     def post(self, request):
         if active_impersonation(request._request) or not active_offices().filter(pk=request.user.pk).exists():
-            raise PermissionDenied('فقط مدیر فعال دفتر می‌تواند کد همکاری دفتر خود را تغییر دهد.')
-        sub, _ = OfficeSubscription.objects.select_for_update().get_or_create(office=request.user)
-        sub.code = uuid4()
-        sub.save(update_fields=['code'])
-        return Response({'code': sub.code})
+            raise PermissionDenied('کد همکاری فقط برای مدیر فعال همان دفتر در دسترس است.')
+        sub, _ = OfficeSubscription.objects.get_or_create(office=request.user)
+        return Response({'code': sub.collaboration_code})
 
 
 class OfficeAvailability(APIView):
@@ -166,7 +173,7 @@ class OfficeAvailability(APIView):
             record_activity(request, event='office.availability.changed', target_type='agency', target_id=office.pk,
                             description='دفتر موقتاً تعطیل شد.' if paused else 'دفتر بازگشایی شد.',
                             changes={'office_paused': {'before': not paused, 'after': paused}})
-        return Response({'office_code': sub.code, 'office_paused': paused})
+        return Response({'office_code': sub.collaboration_code, 'office_paused': paused})
 
 
 class Applications(APIView):
@@ -187,7 +194,7 @@ class Applications(APIView):
             profile = getattr(user, 'agency_profile', None)
             subscription = {'office_name': profile.agency_name if profile else user.full_name,
                             'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
-                            'code': sub.code, 'tier': sub.tier, 'active_tier': sub.active_tier, 'paid_until': sub.paid_until,
+                            'code': sub.collaboration_code, 'tier': sub.tier, 'active_tier': sub.active_tier, 'paid_until': sub.paid_until,
                             'promoted_files': list(sub.promoted_files.values_list('id', flat=True)),
                             'ai_available': bool(os.environ.get('OPENAI_API_KEY') and os.environ.get('MLKINO_AD_COPY_MODEL'))}
         return Response({
@@ -278,6 +285,7 @@ class ApplicationDecision(APIView):
         allowed_decisions = {'pending': ('approve', 'reject', 'fix'), 'await_pay': ('confirm_payment', 'reject', 'fix')}
         if decision not in allowed_decisions.get(row.status, ()):
             raise ValidationError('این اقدام با وضعیت درخواست سازگار نیست.')
+        was_awaiting_payment = row.status == 'await_pay'
         applicant = User.objects.select_for_update().get(pk=row.applicant_id)
         now = timezone.now()
         next_status = {'approve':'approved', 'confirm_payment':'approved', 'reject':'rejected', 'fix':'fix'}[decision]
@@ -307,6 +315,10 @@ class ApplicationDecision(APIView):
                     AgencyExpertLink.objects.filter(expert=applicant).exclude(agency_id=row.office_id).delete()
                     AgencyExpertLink.objects.get_or_create(expert=applicant, agency_id=row.office_id)
             elif decision == 'approve' and row.details.get('monthly_price'):
+                if row.kind == 'office':
+                    OfficeSubscription.objects.get_or_create(office=applicant)
+                    activate_office_role(applicant, now)
+                    row.details = {**row.details, 'applicant_role': applicant.role}
                 next_status = 'await_pay'
             else:
                 subscription, _ = OfficeSubscription.objects.select_for_update().get_or_create(office=applicant)
@@ -334,12 +346,7 @@ class ApplicationDecision(APIView):
                         raise ValidationError('این شناسه پرداخت قبلاً ثبت شده است.')
                     subscription.save(update_fields=['tier', 'paid_until'])
                 if row.kind == 'office':
-                    if applicant.role == User.Role.EXPERT:
-                        AgencyExpert.objects.filter(expert=applicant).update(is_active=False)
-                        AgencyExpertLink.objects.filter(expert=applicant).delete()
-                    applicant.role = User.Role.AGENCY
-                    applicant.profile_updated_at = now
-                    applicant.save(update_fields=['role', 'profile_updated_at'])
+                    activate_office_role(applicant, now)
         row.status = next_status
         row.reviewer = reviewer
         row.reviewed_at = now
@@ -347,10 +354,13 @@ class ApplicationDecision(APIView):
         if row.kind == 'office':
             notices = {
                 'approved': ('درخواست املاکی تأیید شد', 'نقش املاکی و امکانات پلن شما اکنون فعال است.'),
-                'await_pay': ('درخواست املاکی تأیید شد؛ در انتظار پرداخت', 'پس از پرداخت و تأیید دریافت وجه، نقش املاکی فعال می‌شود.'),
+                'await_pay': ('نقش املاکی فعال شد؛ اشتراک در انتظار پرداخت است', 'کد دفتر در پیشخوان و پروفایل نمایش داده می‌شود. امکانات پلن انتخابی پس از تأیید پرداخت فعال می‌شود.'),
                 'rejected': ('درخواست املاکی رد شد', row.details.get('review_note', '')),
                 'fix': ('درخواست املاکی نیاز به اصلاح دارد', row.details.get('review_note', '')),
             }
+            if was_awaiting_payment and applicant.role == User.Role.AGENCY:
+                notices['rejected'] = ('پرداخت اشتراک املاکی رد شد', row.details.get('review_note', ''))
+                notices['fix'] = ('پرداخت اشتراک املاکی نیاز به اصلاح دارد', row.details.get('review_note', ''))
         elif row.kind == 'expert':
             notices = {
                 'pending': ('درخواست همکاری به تأیید دفتر رسید', 'نتیجهٔ نهایی پس از بررسی مدیر سامانه اعلام می‌شود.'),
