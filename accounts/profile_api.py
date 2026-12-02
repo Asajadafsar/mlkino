@@ -81,7 +81,26 @@ class NotificationsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         rows=AccountNotification.objects.filter(user=request.user)
-        return response({'unread_count':rows.filter(read_at__isnull=True).count(),'results':[{'id':row.pk,'kind':row.kind,'title':row.title,'body':row.body,'link':row.link,'created_at':row.created_at,'read_at':row.read_at} for row in rows[:100]]})
+        if request.query_params.get('view') == 'role-decisions':
+            latest = rows.filter(kind='role_application', read_at__isnull=True).order_by('-pk').first()
+            result = response({
+                'user_id': request.user.pk,
+                'role': request.user.role,
+                'latest': self.notice_data(latest) if latest else None,
+            })
+        else:
+            result = response({
+                'unread_count': rows.filter(read_at__isnull=True).count(),
+                'results': [self.notice_data(row) for row in rows[:100]],
+            })
+        result['Cache-Control'] = 'private, no-store'
+        return result
+
+    @staticmethod
+    def notice_data(row):
+        return {'id': row.pk, 'kind': row.kind, 'title': row.title, 'body': row.body,
+                'link': row.link, 'created_at': row.created_at, 'read_at': row.read_at}
+
     def patch(self,request):
         qs=AccountNotification.objects.filter(user=request.user,read_at__isnull=True)
         ids=request.data.get('ids')
