@@ -35,8 +35,8 @@ test('reference search opens the filtered list while the compact map shows prope
  await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.some(([url])=>String(url).includes('propertyType=')&&String(url).includes('priceFrom=1234'))).toBe(true))
 })
 test('agency removes extra reports and invalid ranges do not navigate',async()=>{
- show('agency','e02ce569-ce4f-4b6a-9bbb-bd7d708e75eb')
- expect(screen.getByText('e02ce569-ce4f-4b6a-9bbb-bd7d708e75eb')).toBeTruthy()
+ show('agency','0001')
+ expect(screen.getByText('0001')).toBeTruthy()
  expect(screen.getByRole('button',{name:'کپی کد دفتر'})).toBeTruthy()
  expect(screen.queryByRole('heading',{name:'عملکرد دفتر و کارشناسان من'})).toBeNull();fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'500'}});fireEvent.change(screen.getByLabelText('قیمت تا (تومان)'),{target:{value:'100'}});fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}));expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeTruthy();expect(screen.getByTestId('location').textContent).toBe('/')
 })

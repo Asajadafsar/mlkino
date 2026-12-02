@@ -40,19 +40,24 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(login.status_code, 200, login.data)
         return client
 
-    def test_office_rotates_its_own_collaboration_code(self):
+    def test_numbered_code_is_stable_and_legacy_lookup_still_works(self):
         original = str(self.subscription.code)
+        code = self.subscription.collaboration_code
+        self.assertEqual(OfficeSubscription(pk=1).collaboration_code, '0001')
+        self.assertEqual(OfficeSubscription(pk=10000).collaboration_code, '10000')
         self.as_user(self.user)
         self.assertEqual(self.client.post('/accounts/office-code/').status_code, 403)
         self.as_user(self.office)
         response = self.client.post('/accounts/office-code/', {'office_id': self.other.pk})
         self.assertEqual(response.status_code, 200, response.data)
         self.subscription.refresh_from_db()
-        self.assertNotEqual(str(self.subscription.code), original)
+        self.assertEqual(response.data['code'], code)
+        self.assertEqual(str(self.subscription.code), original)
         self.assertFalse(OfficeSubscription.objects.filter(office=self.other).exists())
         self.as_user(self.user)
-        self.assertEqual(self.client.get('/accounts/office-lookup/', {'code': original}).status_code, 404)
-        self.assertEqual(self.client.get('/accounts/office-lookup/', {'code': self.subscription.code}).data['name'], 'دفتر نمونه')
+        fa_code = code.translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))
+        for value in (code, fa_code, original):
+            self.assertEqual(self.client.get('/accounts/office-lookup/', {'code': value}).data['name'], 'دفتر نمونه')
 
     def test_existing_offices_get_stable_codes_and_can_be_found_without_an_office_profile(self):
         second_legacy = User.objects.create_user(phone='09120000105', role='agency')
@@ -63,15 +68,15 @@ class OfficeOnboardingTests(TestCase):
         first_run = StringIO()
         call_command('backfill_office_codes', stdout=first_run)
         self.assertTrue(first_run.getvalue().strip().endswith('2'))
-        code = str(OfficeSubscription.objects.get(office=self.other).code)
-        second_code = str(OfficeSubscription.objects.get(office=second_legacy).code)
-        self.assertNotEqual(second_code, code)
+        code = OfficeSubscription.objects.get(office=self.other).collaboration_code
+        second_code = OfficeSubscription.objects.get(office=second_legacy).collaboration_code
+        self.assertEqual(int(second_code), int(code) + 1)
         second_run = StringIO()
         call_command('backfill_office_codes', stdout=second_run)
         self.assertTrue(second_run.getvalue().strip().endswith('0'))
         self.assertEqual(OfficeSubscription.objects.get(office=self.office).code, self.subscription.code)
-        self.assertEqual(str(OfficeSubscription.objects.get(office=self.other).code), code)
-        self.assertEqual(str(OfficeSubscription.objects.get(office=second_legacy).code), second_code)
+        self.assertEqual(OfficeSubscription.objects.get(office=self.other).collaboration_code, code)
+        self.assertEqual(OfficeSubscription.objects.get(office=second_legacy).collaboration_code, second_code)
         self.assertFalse(OfficeSubscription.objects.filter(office=self.user).exists())
         self.as_user(self.other)
         self.assertEqual(str(self.client.get('/accounts/profile/').data['data']['office_code']), code)
@@ -88,7 +93,7 @@ class OfficeOnboardingTests(TestCase):
     def test_only_selected_office_can_approve_collaboration(self):
         session = self.applicant_session()
         self.as_user(self.user)
-        code = str(self.subscription.code)
+        code = self.subscription.collaboration_code
         preview = self.client.get('/accounts/office-lookup/', {'code': code})
         self.assertEqual(preview.data['name'], 'دفتر نمونه')
         self.assertEqual(preview.data['active_experts'], 0)
@@ -184,7 +189,7 @@ class OfficeOnboardingTests(TestCase):
         self.assertFalse(AgencyExpert.objects.get(expert=self.user).is_active)
         self.as_user(self.user)
         published_code = str(self.client.get('/accounts/profile/').data['data']['office_code'])
-        self.assertEqual(published_code, str(OfficeSubscription.objects.get(office=self.user).code))
+        self.assertEqual(published_code, OfficeSubscription.objects.get(office=self.user).collaboration_code)
         notices = self.client.get('/accounts/notifications/').data['data']['results']
         self.assertEqual(notices[0]['title'], 'درخواست املاکی تأیید شد')
 
@@ -218,11 +223,11 @@ class OfficeOnboardingTests(TestCase):
             self.assertEqual(self.client.get(self.url).data['reviewed'][0]['completion_percent'], 100)
             self.as_user(self.user)
             notice = self.client.get('/accounts/notifications/').data['data']['results'][0]
-            self.assertEqual(notice['title'], 'درخواست املاکی رد شد')
+            self.assertEqual(notice['title'], 'پرداخت اشتراک املاکی رد شد')
             self.assertIn('نتیجه بررسی', notice['body'])
         self.user.refresh_from_db()
-        self.assertEqual(self.user.role, 'user')
-        self.assertFalse(OfficeSubscription.objects.filter(office=self.user).exists())
+        self.assertEqual(self.user.role, 'agency')
+        self.assertEqual(self.user.office_subscription.active_tier, 'free')
 
     def test_paid_upgrade_requires_unique_confirmation_and_expires(self):
         self.as_user(self.office)
@@ -299,7 +304,7 @@ class OfficeOnboardingTests(TestCase):
         self.as_user(self.user)
         self.assertIn(reason, str(self.client.get('/accounts/notifications/').data))
 
-    def test_paid_office_stays_ordinary_until_receipt_is_confirmed(self):
+    def test_paid_office_role_and_code_activate_before_paid_entitlements(self):
         session = self.applicant_session()
         profile = AgencyProfile.objects.create(manager=self.user, agency_name='دفتر اشتراکی', occupancy_type='owner', office_address='قم')
         row = RoleApplication.objects.create(applicant=self.user, kind='office', tier='diamond', details={'monthly_price': 999_000})
@@ -309,17 +314,21 @@ class OfficeOnboardingTests(TestCase):
         self.as_user(self.admin)
         self.assertEqual(self.decision(row.pk).data['status'], 'await_pay')
         self.user.refresh_from_db()
-        self.assertEqual(self.user.role, 'user')
+        self.assertEqual(self.user.role, 'agency')
+        subscription = OfficeSubscription.objects.get(office=self.user)
+        self.assertEqual(subscription.active_tier, 'free')
+        self.assertFalse(OfficePayment.objects.filter(application=row).exists())
+        self.assertEqual(session.get('/api/accounts/profile/').data['data']['office_code'], subscription.collaboration_code)
         waiting = session.get('/api/accounts/notifications/', {'view': 'role-decisions'}).data['data']
-        self.assertEqual(waiting['role'], 'user')
+        self.assertEqual(waiting['role'], 'agency')
         self.assertIn('در انتظار پرداخت', waiting['latest']['title'])
-        self.assertFalse(OfficeSubscription.objects.filter(office=self.user).exists())
         self.as_user(self.other)
         self.assertEqual(self.client.post(url, {'payment_reference': 'receipt-office'}).status_code, 404)
         self.as_user(self.user)
         self.assertEqual(self.client.post(url, {'payment_reference': 'receipt-office'}).status_code, 200)
         self.user.refresh_from_db()
-        self.assertEqual(self.user.role, 'user')
+        self.assertEqual(self.user.role, 'agency')
+        self.assertEqual(OfficeSubscription.objects.get(office=self.user).active_tier, 'free')
         self.as_user(self.admin)
         self.assertEqual(self.decision(row.pk, decision='confirm_payment', payment_reference='wrong').status_code, 400)
         self.assertEqual(self.decision(row.pk, decision='confirm_payment', payment_reference='receipt-office').data['status'], 'approved')
@@ -338,6 +347,30 @@ class OfficeOnboardingTests(TestCase):
         subscription.save(update_fields=['paid_until'])
         self.assertEqual(subscription.active_tier, 'free')
         self.assertEqual(AgencyProfile.objects.get(manager=self.user).id, profile.id)
+
+    def test_backfill_recovers_previous_office_approval_without_charging_or_reapplying(self):
+        row = RoleApplication.objects.create(
+            applicant=self.user, kind='office', tier='pro', status='await_pay',
+            reviewer=self.admin, reviewed_at=timezone.now(), details={
+                'applicant_role': 'user', 'monthly_price': 299_000, 'payment_reference': 'existing-receipt',
+            },
+        )
+        pending = User.objects.create_user(phone='09120000106')
+        RoleApplication.objects.create(applicant=pending, kind='office', tier='pro')
+        for _ in range(2):
+            call_command('backfill_office_codes', stdout=StringIO())
+        self.user.refresh_from_db()
+        row.refresh_from_db()
+        pending.refresh_from_db()
+        self.assertEqual(pending.role, 'user')
+        self.assertEqual(self.user.role, 'agency')
+        self.assertEqual(self.user.office_subscription.active_tier, 'free')
+        self.assertEqual(row.status, 'await_pay')
+        self.assertEqual(row.details['applicant_role'], 'agency')
+        self.assertFalse(OfficePayment.objects.filter(application=row).exists())
+        self.assertEqual(self.user.notifications.filter(kind='role_application').count(), 1)
+        self.as_user(self.admin)
+        self.assertEqual(self.decision(row.pk, decision='confirm_payment', payment_reference='existing-receipt').status_code, 200)
 
     def test_resume_download_is_limited_to_applicant_and_selected_office(self):
         from unittest.mock import patch

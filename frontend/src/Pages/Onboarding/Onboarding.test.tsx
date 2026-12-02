@@ -45,7 +45,7 @@ test('admin can approve the application without entering a receipt first', async
     ;(api.post as jest.Mock).mockResolvedValueOnce({data: {status: 'await_pay'}})
     fireEvent.click(approve)
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining('/7/decision/'), expect.objectContaining({decision: 'approve'})))
-    expect(await screen.findByText(/نقش املاکی پس از تأیید پرداخت فعال می‌شود/)).toBeVisible()
+    expect(await screen.findByText(/نقش املاکی و کد دفتر فعال شد/)).toBeVisible()
 })
 
 test('expert must confirm the selected office before filling their resume', async () => {

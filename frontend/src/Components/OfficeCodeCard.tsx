@@ -44,7 +44,11 @@ export function OfficeCodeCard({readOnly = false}: {readOnly?: boolean}) {
         <Stack direction={{xs: 'column', sm: 'row'}} gap={1} alignItems={{sm: 'center'}} justifyContent="space-between">
             <Stack gap={0.5} minWidth={0}>
                 <Typography fontWeight={700}>کد دفتر املاک</Typography>
-                {code ? <Typography component="bdi" dir="ltr" sx={{textAlign: 'start', overflowWrap: 'anywhere', userSelect: 'all'}}>
+                {code ? <Typography component="bdi" dir="ltr" variant="h4" sx={{
+                    alignSelf: 'flex-start', bgcolor: 'primary.main', color: 'primary.contrastText',
+                    borderRadius: 2, px: 2, py: 0.75, maxWidth: '100%', fontWeight: 800,
+                    fontVariantNumeric: 'tabular-nums', letterSpacing: '0.1em', overflowWrap: 'anywhere', userSelect: 'all',
+                }}>
                     {code}
                 </Typography> : <Typography color="text.secondary">کد دفتر هنوز در دسترس نیست.</Typography>}
             </Stack>
