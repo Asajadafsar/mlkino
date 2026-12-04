@@ -34,6 +34,7 @@ def public_rows():
         assigned_expert_id__in=paused_experts().values('pk'),
     ).annotate(_expert_membership=Exists(membership)).filter(
         Q(assigned_expert__isnull=True) | Q(Exists(pending_handover)) |
+        Q(office_id=F('assigned_expert_id'), office__role='agency', office__is_active=True, office__account_status='active') |
         Q(assigned_expert__role='expert', assigned_expert__is_active=True, assigned_expert__account_status='active')
         & (Q(office__isnull=True) | Q(office_id=F('assigned_expert_id')) | Q(_expert_membership=True))
     ).select_related('assigned_expert', 'office__agency_profile', 'created_by')
@@ -158,7 +159,9 @@ def bookable_office_slots(slots):
     former = ExpertOfficeHandover.objects.filter(
         office_id=OuterRef('property__office_id'), former_expert_id=OuterRef('expert_id'),
     )
-    return slots.exclude(Exists(former))
+    return slots.exclude(Exists(former)).exclude(
+        ~Q(expert_id=F('property__assigned_expert_id')) & Q(property__assigned_expert_id=F('property__office_id')),
+    )
 
 
 class PublicVisitSlotsView(APIView):

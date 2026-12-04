@@ -20,8 +20,9 @@ from rest_framework.views import APIView
 from accounts.middleware import active_impersonation
 from accounts.notices import notify
 from accounts.office_activation import HandoverConflict, activate_office_role
-from accounts.office_availability import paused_offices
-from accounts.models import AgencyExpert, AgencyProfile, ExpertProfile, OfficePayment, OfficeSubscription, RoleApplication, User
+from accounts.office_availability import office_operations_paused, paused_offices
+from accounts.expert_departure import current_office_id, resume_expert_workspace
+from accounts.models import AgencyExpert, AgencyProfile, ExpertProfile, ExpertWorkspaceDeparture, OfficePayment, OfficeSubscription, RoleApplication, User
 from panel.models import AgencyExpertLink, PropertyRecord
 from panel.serializers import AgencyProfileSerializer
 from panel.settings_api import is_superadmin
@@ -194,7 +195,10 @@ class OfficeLookup(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if request.user.role not in (User.Role.USER, User.Role.AGENCY):
+        user = request.user
+        if user.role not in (User.Role.USER, User.Role.AGENCY) and not (
+            user.role == User.Role.EXPERT and office_operations_paused(user)
+        ):
             raise PermissionDenied()
         return Response(office_info(find_office(request.query_params.get('code')), request))
 
@@ -300,6 +304,11 @@ class Applications(APIView):
                              and entitlement(plan, cap['code'], data=plans)],
             } for plan in plans['plans'] if plan['is_active'] and plan['monthly_price'] is not None],
             'terms': TERMS,
+            'can_reuse_expert_profile': bool(
+                (user.role == User.Role.EXPERT and office_operations_paused(user)
+                 or user.role == User.Role.USER and ExpertWorkspaceDeparture.objects.filter(expert=user).exists())
+                and ExpertProfile.objects.filter(user=user).exists()
+            ),
             'office_transition': transition_rules() if user.role == User.Role.EXPERT else None,
             'payment_provider': gateway_configuration().provider,
             'demo_gateway': {key: value for key, value in gateway_options().items() if key != 'payment_instructions'
@@ -315,12 +324,15 @@ class Applications(APIView):
             raise PermissionDenied('ابتدا پروفایل و احراز هویت خود را کامل کنید.')
         kind = request.data.get('kind')
         allowed_roles = {
-            'expert': (User.Role.USER, User.Role.AGENCY),
+            'expert': (User.Role.USER, User.Role.AGENCY, User.Role.EXPERT),
             'office': (User.Role.USER, User.Role.EXPERT),
             'upgrade': (User.Role.AGENCY,),
         }
         if not isinstance(kind, str) or user.role not in allowed_roles.get(kind, ()):
             raise PermissionDenied()
+        paused = user.role == User.Role.EXPERT and office_operations_paused(user)
+        if user.role == User.Role.EXPERT and ((kind == 'expert') != paused):
+            raise PermissionDenied('درخواست جابه‌جایی دفتر فقط در زمان تعلیق دفتر فعلی قابل ثبت است.')
         if RoleApplication.objects.filter(applicant=user, status__in=['pending', 'await_pay']).exists():
             raise ValidationError('درخواست دیگری در انتظار بررسی است.')
         application = RoleApplication(applicant=user, kind=kind)
@@ -330,13 +342,33 @@ class Applications(APIView):
             application.office = find_office(request.data.get('code'))
             if application.office_id == user.pk:
                 raise ValidationError('برای تغییر نقش، دفتر دیگری را انتخاب کنید.')
-            data = request.data.copy()
-            if isinstance(data.get('specialties'), str):
-                data.setlist('specialties', data['specialties'].split('|')) if hasattr(data, 'setlist') else data.update(specialties=data['specialties'].split('|'))
-            resume = ResumeSerializer(data=data)
-            resume.is_valid(raise_exception=True)
-            application.details = dict(resume.validated_data)
-            application.resume = application.details.pop('resume', None)
+            reuse = request.data.get('reuse_profile') in (True, 'true')
+            if reuse:
+                profile = ExpertProfile.objects.filter(user=user).first()
+                if not profile or not (paused or user.role == User.Role.USER
+                                       and ExpertWorkspaceDeparture.objects.filter(expert=user).exists()):
+                    raise ValidationError('رزومهٔ قبلی برای این درخواست قابل استفاده نیست.')
+                fields = ('job_title', 'specialties', 'experience_years', 'job_details')
+                application.details = {field: getattr(profile, field) for field in fields}
+                application.details['reuse_profile'] = True
+                previous_resume = RoleApplication.objects.filter(
+                    applicant=user, kind='expert', status='approved',
+                ).exclude(resume='').values_list('resume', flat=True).first()
+                if previous_resume:
+                    application.resume = previous_resume
+            else:
+                data = request.data.copy()
+                if isinstance(data.get('specialties'), str):
+                    data.setlist('specialties', data['specialties'].split('|')) if hasattr(data, 'setlist') else data.update(specialties=data['specialties'].split('|'))
+                resume = ResumeSerializer(data=data)
+                resume.is_valid(raise_exception=True)
+                application.details = dict(resume.validated_data)
+                application.resume = application.details.pop('resume', None)
+            if paused:
+                source_id = current_office_id(user)
+                if not source_id or source_id == application.office_id:
+                    raise ValidationError('برای جابه‌جایی کد یک دفتر فعال دیگر را وارد کنید.')
+                application.details['paused_source_office'] = source_id
         else:
             tier = request.data.get('tier')
             if not isinstance(tier, str) or tier not in PLANS or PLANS[tier][0] is None or (kind == 'upgrade' and not PLANS[tier][0]):
@@ -374,18 +406,21 @@ class ApplicationDecision(APIView):
     def post(self, request, pk):
         if getattr(request._request, 'impersonation_session', None) or active_impersonation(request):
             raise PermissionDenied()
-        row = RoleApplication.objects.select_for_update().filter(pk=pk).first()
+        row = RoleApplication.objects.filter(pk=pk).first()
         reviewer = request.user
         if not row:
             raise NotFound()
         office_active = reviewer.role == User.Role.AGENCY and active_offices().filter(pk=reviewer.pk).exists()
         if not reviewer.is_active or reviewer.account_status != User.AccountStatus.ACTIVE or not can_review_application(row, reviewer, office_active):
             raise NotFound()
+        applicant = User.objects.select_for_update().get(pk=row.applicant_id)
+        row = RoleApplication.objects.select_for_update().get(pk=pk)
+        if not can_review_application(row, reviewer, office_active):
+            raise NotFound()
         decision = request.data.get('decision')
         if decision not in DECISION_ACTIONS.get(row.status, ()):
             raise ValidationError('این اقدام با وضعیت درخواست سازگار نیست.')
         was_awaiting_payment = row.status == 'await_pay'
-        applicant = User.objects.select_for_update().get(pk=row.applicant_id)
         now = timezone.now()
         next_status = {'approve':'approved', 'confirm_payment':'approved', 'reject':'rejected', 'fix':'fix'}[decision]
         if decision == 'fix' or (decision == 'reject' and (
@@ -409,6 +444,8 @@ class ApplicationDecision(APIView):
                 if not active_offices().filter(pk=row.office_id).exists():
                     raise ValidationError('دفتر مقصد دیگر فعال نیست.')
                 office = User.objects.select_for_update().get(pk=row.office_id)
+                if not active_offices().filter(pk=office.pk).exists():
+                    raise ValidationError('دفتر مقصد دیگر فعال نیست.')
                 require_plan_feature(office, 'experts')
                 if applicant.role == User.Role.AGENCY and not row.details.get('office_approved'):
                     row.details = {**row.details, 'office_approved': True}
@@ -417,12 +454,14 @@ class ApplicationDecision(APIView):
                     require_plan_capacity(office.pk, 'experts_limit', AgencyExpert.objects.filter(
                         agency=office, is_active=True,
                     ).exclude(expert=applicant))
+                    resume_expert_workspace(applicant, office, row)
                     applicant.role = User.Role.EXPERT
                     applicant.profile_updated_at = now
                     applicant.save(update_fields=['role', 'profile_updated_at'])
                     profile_fields = ('job_title', 'specialties', 'experience_years', 'job_details')
                     profile = {key: row.details[key] for key in profile_fields if key in row.details}
-                    ExpertProfile.objects.update_or_create(user=applicant, defaults=profile)
+                    if not row.details.get('reuse_profile'):
+                        ExpertProfile.objects.update_or_create(user=applicant, defaults=profile)
                     AgencyExpert.objects.update_or_create(expert=applicant, defaults={'agency_id': row.office_id, 'is_active': True})
                     AgencyExpertLink.objects.filter(expert=applicant).exclude(agency_id=row.office_id).delete()
                     AgencyExpertLink.objects.get_or_create(expert=applicant, agency_id=row.office_id)

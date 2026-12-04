@@ -5,8 +5,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import AccountPreferences, DeviceSession, AccountNotification, ActivityLog
+from .models import AccountPreferences, DeviceSession, AccountNotification, ActivityLog, User
 from .notices import NOTIFICATION_DEFAULTS, PRIVACY_DEFAULTS
+from .office_availability import office_operations_paused
 from .role_application_notices import DECISION_NOTICE, REVIEW_NOTICE, pending_reviews
 from .sessions import create_device_session, refresh_key
 from .cookies import REFRESH_COOKIE, set_access_cookie, set_token_cookie, get_token_lifetime
@@ -88,6 +89,7 @@ class NotificationsView(APIView):
             result = response({
                 'user_id': request.user.pk,
                 'role': request.user.role,
+                'office_paused': request.user.role == User.Role.EXPERT and office_operations_paused(request.user),
                 'latest': self.notice_data(latest) if latest else None,
                 'review_pending_count': 0 if managed else pending_reviews(request.user),
             })

@@ -24,7 +24,7 @@ def visible(user):
         return qs.filter(Q(office=user)|Q(office__isnull=True,created_by=user)|Q(office__isnull=True,created_by_id__in=experts))
     if user.role=='expert':
         offices=AgencyExpertLink.objects.filter(expert=user).values_list('agency_id',flat=True)
-        return qs.filter((Q(created_by=user)|Q(assigned_expert=user))&(Q(office__isnull=True)|Q(office=user)|Q(office_id__in=offices))|Q(office_id__in=finance))
+        return qs.filter((Q(created_by=user,assigned_expert=None)|Q(assigned_expert=user))&(Q(office__isnull=True)|Q(office=user)|Q(office_id__in=offices))|Q(office_id__in=finance))
     return qs.filter(Q(office_id__in=finance)|Q(parties__user=user)).distinct()
 
 def can_write(user, kind=None):

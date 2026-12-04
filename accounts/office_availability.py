@@ -10,7 +10,9 @@ def paused_offices():
 def paused_experts():
     from panel.models import AgencyExpertLink
 
-    closed_office_ids = paused_offices().values("office_id")
+    closed_office_ids = User.objects.filter(role=User.Role.AGENCY).filter(
+        Q(office_subscription__paused_at__isnull=False) | Q(is_active=False) | ~Q(account_status=User.AccountStatus.ACTIVE),
+    ).values('pk')
     legacy_primary = AgencyExpertLink.objects.filter(expert_id=OuterRef("pk")).order_by("pk")
     return User.objects.filter(role=User.Role.EXPERT).alias(
         legacy_agency_id=Subquery(legacy_primary.values("agency_id")[:1]),

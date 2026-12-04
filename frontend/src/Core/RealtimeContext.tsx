@@ -46,6 +46,8 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
     const signalHandler = useRef<(event: RealtimeEvent) => Promise<void>>(async () => {})
     const roleRef = useRef(user.role)
     roleRef.current = user.role
+    const pauseRef = useRef(Boolean(user.office_paused))
+    pauseRef.current = Boolean(user.office_paused)
     const [reviewSummary, setReviewSummary] = useState<{userId: number; count: number}>()
     const refreshRoleReviewsRef = useRef<() => void>(() => {})
     const refreshRoleReviews = useCallback(() => refreshRoleReviewsRef.current(), [])
@@ -78,12 +80,15 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                 const count = status.review_pending_count
                 setReviewSummary({userId, count: Number.isSafeInteger(count) && count > 0 ? count : 0})
                 if (status.latest) showRoleNotice(status.latest, true)
-                if (status.role === roleRef.current || !Object.values(UserRole).includes(status.role)) return
+                if (!Object.values(UserRole).includes(status.role) ||
+                    (status.role === roleRef.current && Boolean(status.office_paused) === pauseRef.current)) return
 
                 const {data: {data: profile}} = await api.get(`${ACCOUNTS_URL}/profile/`)
                 if (!disposed && profile?.id === userId && !profile.managed_session &&
-                    Object.values(UserRole).includes(profile.role) && profile.role !== roleRef.current) {
+                    Object.values(UserRole).includes(profile.role) &&
+                    (profile.role !== roleRef.current || Boolean(profile.office_paused) !== pauseRef.current)) {
                     roleRef.current = profile.role
+                    pauseRef.current = Boolean(profile.office_paused)
                     setUser(profile)
                     dispatch(setRole(profile.role))
                 }

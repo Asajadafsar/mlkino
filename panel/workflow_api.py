@@ -140,7 +140,9 @@ def referral_scope(user):
     qs=PropertyReferral.objects.select_related('property','expert')
     if is_superadmin(user):return qs
     if user.role=='agency':return qs.filter(Q(property__office=user)|Q(expert_id__in=AgencyExpertLink.objects.filter(agency=user).values('expert_id')))
-    if user.role=='expert':return qs.filter(Q(expert=user)|Q(property__created_by=user))
+    if user.role=='expert':
+        return qs.filter(Q(property_id__in=scope(user).values('pk')) |
+                         Q(expert=user, status='pending', expires_at__gt=timezone.now()))
     return qs.filter(property_id__in=scope(user).values('pk'))
 def referral_json(r):
     data = r.property.data
@@ -392,9 +394,13 @@ class VisitSlotDetailView(APIView):
 def visit_scope(user):
     qs=PropertyVisit.objects.select_related('slot__property__office__agency_profile','visitor','visitor_contact','slot__expert','assigned_expert')
     if is_superadmin(user):return qs
-    if user.role=='expert':return qs.filter(Q(visitor=user)|Q(visitor_contact__user=user)|Q(assignments__expert=user,assignments__status='pending')|Q(assigned_expert=user,status__in=['confirmed','completed'])).distinct()
+    if user.role=='expert':
+        return qs.filter(
+            Q(visitor=user) | Q(visitor_contact__user=user) | Q(slot__property_id__in=scope(user).values('pk')) |
+            Q(assignments__expert=user, assignments__status='pending', assignments__expires_at__gt=timezone.now())
+        ).distinct()
     if user.role=='agency':return qs.filter(Q(visitor=user)|Q(slot__property__office=user))
-    return qs.filter(Q(visitor=user)|Q(visitor_contact__user=user)|Q(slot__property__created_by=user)|Q(slot__property__crm_contacts__user=user)).distinct()
+    return qs.filter(Q(visitor=user)|Q(visitor_contact__user=user)|Q(slot__property_id__in=scope(user).values('pk'))|Q(slot__property__crm_contacts__user=user)).distinct()
 def visit_json(r):
     expert=r.assigned_expert or r.slot.expert;office=getattr(r.slot.property,'office',None);profile=getattr(office,'agency_profile',None) if office else None
     timeline=[{'attempt':a.attempt,'expert_id':a.expert_id,'expert_name':a.expert.full_name or a.expert.phone,'status':a.status,'expires_at':a.expires_at.isoformat(),'created_at':a.created_at.isoformat()} for a in r.assignments.select_related('expert').all()]
@@ -464,7 +470,7 @@ class VisitsView(APIView):
             return envelope(visit_json(PropertyVisit.objects.get(pk=row.pk)))
         if request.data.get('result'):
             if request.user.role=='expert':require_expert_permission(request.user,'can_manage_visits',visit_office_id(row))
-            manager=is_superadmin(request.user) or request.user.role=='agency' and row.slot.property.office_id==request.user.pk or row.assigned_expert_id==request.user.pk
+            manager=is_superadmin(request.user) or request.user.role=='agency' and row.slot.property.office_id==request.user.pk or request.user.role=='expert' and row.assigned_expert_id==request.user.pk
             if not manager or row.status!='confirmed':raise PermissionDenied('ثبت روند فقط برای مسئول بازدید تأییدشده مجاز است.')
             result=request.data.get('result')
             if result not in ('liked','disliked','follow_up'):raise ValidationError('نتیجه بازدید معتبر نیست.')
