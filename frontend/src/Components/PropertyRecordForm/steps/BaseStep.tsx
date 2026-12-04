@@ -7,13 +7,13 @@ import {
     PROPERTY_TYPE_OPTIONS,
     STATUS_OPTIONS,
 } from '../constants'
-import {MultiValueField} from '../components/MultiValueField'
 import {RangeField} from '../components/RangeField'
 import {CustomSelectField, CustomTextField, GridProducer} from '../shared'
 import type {ModeStepProps} from '../types'
-import {asStringArray, toSelectOptions} from '../utils'
+import {toSelectOptions} from '../utils'
 import {SelectOption} from '../../Input/CustomSelectField'
 import DatePickerFilter from '../../Filter/DatePicker'
+import {useRecordFields} from '../RecordFormScope'
 
 // در «رهن و اجاره» علاوه‌بر گزینه‌های عمومی نوع ملک، «تجاری» و «سوله» هم اضافه می‌شود
 
@@ -31,6 +31,7 @@ const mortgageTermsOptions: SelectOption[] = [
 ]
 
 export function BaseStep({property, setProperty, resource, mode, editMode}: ModeStepProps) {
+    const fields = useRecordFields()
     const isMortgageRent = property.contractType === 'رهن و اجاره'
     const propertyTypeOptions = toSelectOptions(PROPERTY_TYPE_OPTIONS)
     // شارژ ماهانه فقط برای «آپارتمان» معنا دارد
@@ -63,10 +64,10 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                 ...(mode === 'request' && isMortgageRent
                     ? [
                           <DatePickerFilter
-                              key="vacateDate"
+                              key="occupancyDate"
                               mode="controlled"
                               item={{label: 'زمان تصرف'}}
-                              value={property.vacateDate ?? null}
+                              value={property.occupancyDate ?? null}
                               onChange={(value) =>
                                   setProperty((prev) => ({
                                       ...prev,
@@ -200,7 +201,7 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                           />,
                       ]),
                 ...(mode === 'file'
-                    ? [<Box key="propertyMap" sx={{gridColumn:'1 / -1',width:'100%'}}><OfficeMap placeLabel="ملک" value={{...property,office_address:property.address}} onChange={next=>setProperty(previous=>({...previous,latitude:next.latitude,longitude:next.longitude}))}/></Box>,
+                    ? [<Box key="propertyMap" sx={{gridColumn:'1 / -1',width:'100%'}}><OfficeMap placeLabel="ملک" title={fields.field('propertyMap')?.label} value={{...property,office_address:property.address}} onChange={next=>setProperty(previous=>({...previous,latitude:next.latitude,longitude:next.longitude}))}/></Box>,
                           <FormControlLabel key="allowOnlineChat" label="گفتگوی آنلاین برای این فایل" control={<Switch
                               checked={property.allowOnlineChat !== false}
                               onChange={(_, checked) => setProperty(previous => ({...previous, allowOnlineChat: checked}))}
@@ -208,8 +209,8 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                           <CustomTextField key="virtualTourUrl" name="virtualTourUrl" setData={setProperty} resource={resource} label="لینک تور مجازی" defaultValue={property.virtualTourUrl||''} />,
                           <CustomTextField key="otherLink" name="otherLink" setData={setProperty} resource={resource} label="لینک تکمیلی مجاز" defaultValue={property.otherLink||''} />,
                           <CustomTextField
-                              key="virtualTourLink"
-                              name="virtualTourLink"
+                              key="eitaa"
+                              name="eitaa"
                               setData={setProperty}
                               resource={resource}
                               label="لینک ایتا"
@@ -217,8 +218,8 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                               change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,eitaa:e.target.value}}))}
                           />,
                           <CustomTextField
-                              key="virtualTourLink"
-                              name="virtualTourLink"
+                              key="telegram"
+                              name="telegram"
                               setData={setProperty}
                               resource={resource}
                               label="لینک تلگرام"
@@ -226,8 +227,8 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                               change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,telegram:e.target.value}}))}
                           />,
                           <CustomTextField
-                              key="virtualTourLink"
-                              name="virtualTourLink"
+                              key="instagram"
+                              name="instagram"
                               setData={setProperty}
                               resource={resource}
                               label="لینک اینستاگرام"

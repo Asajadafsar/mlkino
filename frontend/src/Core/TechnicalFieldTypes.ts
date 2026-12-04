@@ -8,6 +8,8 @@ export const TECHNICAL_FIELD_TYPES = {
     select: 'انتخاب یک گزینه',
     multiselect: 'انتخاب چند گزینه',
     date: 'تاریخ',
+    currency: 'مبلغ به تومان',
+    nationalCode: 'کد ملی ایران',
 }
 
 export type TechnicalFieldKind = keyof typeof TECHNICAL_FIELD_TYPES
@@ -16,6 +18,8 @@ export type TechnicalFieldDefinition = {
     label: string
     type: TechnicalFieldKind
     options: string[]
+    hint?: string
+    unit?: string
 }
 export type TechnicalFieldRules = {hiddenBuiltins: string[]; fields: TechnicalFieldDefinition[]}
 export type TechnicalFieldConfig = Record<string, TechnicalFieldRules>
@@ -25,4 +29,6 @@ export type SavedTechnicalField = {
     label: string
     type: TechnicalFieldKind
     value: TechnicalFieldValue
+    unit?: string
+    section?: string
 }

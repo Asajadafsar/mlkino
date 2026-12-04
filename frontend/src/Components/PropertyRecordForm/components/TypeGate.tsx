@@ -49,10 +49,12 @@ const popIn = keyframes`
 export function TypeGate({
     value,
     title,
+    hint,
     onSelect,
 }: {
     value: string
     title: string
+    hint?: string
     onSelect: (value: string) => void
 }) {
     return (
@@ -64,6 +66,7 @@ export function TypeGate({
             >
                 {title}
             </Typography>
+            {hint && <Typography color="text.secondary">{hint}</Typography>}
 
             <Stack
                 direction={{xs: 'column', sm: 'row'}}

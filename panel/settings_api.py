@@ -21,6 +21,7 @@ from rest_framework.response import Response
 
 from .settings_models import PanelSettings
 from .technical_field_settings import configuration_error
+from .record_form_settings import record_configuration_error
 
 DEFAULTS = json.loads((Path(__file__).parent / "settings_defaults.json").read_text(encoding="utf-8"))
 MAX_IMAGE = 5 * 1024 * 1024
@@ -63,6 +64,8 @@ def http_url(value):
         return False
 
 def validate_value(group, key, value):
+    if (group, key) == ('recordForms', 'config'):
+        return record_configuration_error(value)
     if (group, key) == ('technicalFields', 'config'):
         return configuration_error(value)
     if (group,key)==("general","language") and value not in ("fa","fa-IR"):return "زبان پنل باید فارسی باشد."
@@ -250,7 +253,7 @@ class PanelAppearanceView(APIView):
         obj=PanelSettings.objects.filter(pk=1).first()
         result=copy.deepcopy(DEFAULTS)
         if obj and isinstance(obj.data,dict):
-            for group in ('general','branding','theme','seo','features','fields','technicalFields'):
+            for group in ('general','branding','theme','seo','features','fields','technicalFields','recordForms'):
                 if isinstance(obj.data.get(group),dict):result[group].update({key:value for key,value in obj.data[group].items() if key in result[group]})
         inherit_fields(result, obj.data if obj else {})
-        return envelope(data={key:result[key] for key in ('general','branding','theme','seo','features','fields','technicalFields')})
+        return envelope(data={key:result[key] for key in ('general','branding','theme','seo','features','fields','technicalFields','recordForms')})

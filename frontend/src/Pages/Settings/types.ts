@@ -1,3 +1,4 @@
+import type {RecordFormConfig} from '../../Core/RecordFormTypes'
 import type { Dispatch, SetStateAction } from 'react'
 import type {TechnicalFieldConfig} from '../../Core/TechnicalFieldTypes'
 
@@ -48,6 +49,7 @@ export interface PanelSettingsState {
         whatsapp: string
     }
     fields: Record<string, boolean>
+    recordForms: {config: RecordFormConfig}
     technicalFields: {config: TechnicalFieldConfig}
     features: Record<string, boolean>
 }

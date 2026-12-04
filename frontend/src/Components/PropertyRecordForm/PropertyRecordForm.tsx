@@ -1,4 +1,9 @@
 import {FieldScope} from './FieldScope'
+import {RecordFormScope} from './RecordFormScope'
+import {usePanelSettings} from '../../Core/PanelSettingsContext'
+import {resolveRecordRules} from '../../Core/RecordFormTypes'
+import type {FormSection} from '../../Core/RecordFormTypes'
+import CustomTechnicalFields from './steps/CustomTechnicalFields'
 import {useRef, useState} from 'react'
 import {Box, Button, Stack, Tab, Tabs, Typography} from '@mui/material'
 import type {Dispatch, SetStateAction} from 'react'
@@ -32,6 +37,14 @@ export function PropertyRecordForm({
     const stepContent = useRef<HTMLDivElement>(null)
 
     const steps = STEPS_BY_MODE[mode]
+    const {settings} = usePanelSettings()
+    const rules = mode !== 'ad' && property
+        ? resolveRecordRules(settings.recordForms?.config || {}, settings.technicalFields?.config || {}, mode, property.propertyType)
+        : null
+    const section: FormSection = (mode === 'request'
+        ? ['base', 'financial', 'technical', 'applicant', 'description'] as const
+        : ['base', 'financial', 'technical', 'description'] as const)[activeTab] || 'base'
+    const contract = rules?.builtins.contractType
 
     const goToStep = (step: number) => {
         setActiveTab(step)
@@ -50,12 +63,13 @@ export function PropertyRecordForm({
         return (
             <TypeGate
                 value={property.contractType}
+                hint={contract?.hint}
                 title={
-                    mode === 'request'
+                    contract?.label?.trim() || (mode === 'request'
                         ? 'نوع درخواست را انتخاب کنید'
                         : mode === 'ad'
                         ? 'نوع معامله دیوارکوب را انتخاب کنید'
-                        : 'نوع فایل را انتخاب کنید'
+                        : 'نوع فایل را انتخاب کنید')
                 }
                 onSelect={(value) => {
                     setProperty((prev) => ({...prev, contractType: value}))
@@ -158,7 +172,13 @@ export function PropertyRecordForm({
                     pt: 1.5,
                 }}
             >
-                <FieldScope.Provider value={mode==='ad'?mode:`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}>{renderStepContent()}</FieldScope.Provider>
+                <FieldScope.Provider value={mode==='ad'?mode:`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}>
+                    <RecordFormScope.Provider value={mode !== 'ad' && rules ? {kind: mode, builtins: rules.builtins} : null}>
+                        {renderStepContent()}
+                        {rules && <CustomTechnicalFields
+                            fields={rules.fields.filter(field => field.section === section)} {...stepProps}/>}
+                    </RecordFormScope.Provider>
+                </FieldScope.Provider>
             </Box>
         </Stack>
     )

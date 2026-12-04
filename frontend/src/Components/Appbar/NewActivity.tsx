@@ -1,6 +1,7 @@
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
 import ArrowBackIosRoundedIcon from '@mui/icons-material/ArrowBackIosRounded'
+import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import HomeIcon from '@mui/icons-material/Home'
 
 import {
@@ -25,11 +26,17 @@ const addOptions = [
         link: 'users/create',
         icon: <PersonAddAltRoundedIcon />,
     },
-        {
+    {
         title: 'ثبت فایل',
         description: 'ایجاد فایل جدید',
         link: 'files/create',
-        icon: <HomeIcon  />,
+        icon: <HomeIcon />,
+    },
+    {
+        title: 'ثبت درخواست',
+        description: 'ایجاد درخواست جست‌وجوی ملک',
+        link: 'requests/create',
+        icon: <AssignmentOutlinedIcon />,
     },
 ]
 

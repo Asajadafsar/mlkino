@@ -1,7 +1,10 @@
 import re
 from math import isfinite
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+
+from accounts.validators import validate_iranian_national_code
 
 from .property_technical import TYPE_FIELDS
 
@@ -9,7 +12,7 @@ PROPERTY_TYPES = {
     'آپارتمان', 'باغ ویلا', 'ساختمان کلنگی', 'ساختمان ویلایی', 'تجاری',
     'اداری', 'ساختمان یکجا', 'زمین', 'صنعتی', 'پیش فروش',
 }
-KINDS = {'text', 'textarea', 'integer', 'decimal', 'range', 'boolean', 'select', 'multiselect', 'date'}
+KINDS = {'text', 'textarea', 'integer', 'decimal', 'range', 'boolean', 'select', 'multiselect', 'date', 'currency', 'nationalCode'}
 CHOICE_KINDS = {'select', 'multiselect'}
 BUILTINS = (set().union(*TYPE_FIELDS.values()) - {'floorPrices', 'priceMode'}) | {
     'documentType', 'roomCount', 'occupancyStatus', 'bathroom', 'buildYear', 'heating',
@@ -80,6 +83,20 @@ def clean_value(definition, raw):
         return serializers.CharField(max_length=250 if kind == 'text' else 2000, allow_blank=True).run_validation(raw) or None
     if kind in ('integer', 'decimal'):
         return number_value(raw, integer=kind == 'integer')
+    if kind == 'currency':
+        if type(raw) not in (str, int):
+            raise serializers.ValidationError('مبلغ را به تومان و بدون اعشار وارد کنید.')
+        amount = str(raw).strip().translate(DIGITS).replace(',', '').replace('٬', '')
+        if not re.fullmatch(r'[0-9]{1,17}', amount) or int(amount) > 2**53 - 1:
+            raise serializers.ValidationError('مبلغ را به تومان و بدون اعشار وارد کنید.')
+        return int(amount)
+    if kind == 'nationalCode':
+        if not isinstance(raw, str):
+            raise serializers.ValidationError('کد ملی باید ۱۰ رقم عددی باشد.')
+        try:
+            return validate_iranian_national_code(raw)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages) from error
     if kind == 'boolean':
         if type(raw) is not bool:
             raise serializers.ValidationError('بله یا خیر را انتخاب کنید.')
@@ -101,17 +118,10 @@ def clean_value(definition, raw):
     return list(dict.fromkeys(values))
 
 
-def technical_rules(property_type):
-    from .settings_models import PanelSettings
-
-    settings = PanelSettings.objects.filter(pk=1).values_list('data', flat=True).first() or {}
-    return settings.get('technicalFields', {}).get('config', {}).get(property_type, {})
-
-
 def apply_custom_technical_values(property_type, supplied, stored, rules):
     fields = {field['id']: field for field in rules.get('fields', [])}
     if not isinstance(supplied, dict) or set(supplied) - fields.keys():
-        raise serializers.ValidationError({'technicalCustomInput': 'تعریف فیلدهای فنی تغییر کرده است. فرم را دوباره بارگیری کنید.'})
+        raise serializers.ValidationError({'technicalCustomInput': 'تعریف فیلدهای فرم تغییر کرده است. فرم را دوباره بارگیری کنید.'})
     result = dict(stored) if isinstance(stored, dict) else {}
     for key, raw in supplied.items():
         definition = fields[key]
@@ -123,6 +133,9 @@ def apply_custom_technical_values(property_type, supplied, stored, rules):
         if value is None:
             result.pop(key, None)
         else:
-            result[key] = {'propertyType': property_type, 'type': definition['type'],
+            result[key] = {'propertyType': '*' if definition.get('shared') else property_type, 'type': definition['type'],
                            'label': definition['label'].strip(), 'value': value}
+            if 'section' in definition:
+                result[key]['section'] = definition['section']
+                result[key]['unit'] = definition['unit'].strip()
     return result
