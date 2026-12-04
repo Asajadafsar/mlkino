@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import type {SavedTechnicalField, TechnicalFieldValue} from '../../Core/TechnicalFieldTypes'
 
 export type RecordMode = 'file' | 'request' | 'ad'
 export type PropertyType = {
@@ -25,6 +26,8 @@ export type PropertyType = {
     longitude?: number|null
     workPhone?: string
     technical?: Record<string, string | boolean | number | string[] | (number | null)[] | {area: number; count: number}[]>
+    technicalCustom?: Record<string, SavedTechnicalField>
+    technicalCustomInput?: Record<string, Record<string, TechnicalFieldValue>>
     documentTypeOther?: string
     allowOnlineChat?: boolean
     virtualTourUrl?: string

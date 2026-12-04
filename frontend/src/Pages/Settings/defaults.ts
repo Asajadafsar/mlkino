@@ -3,6 +3,7 @@ import fieldOptions from './fieldOptions.json'
 import type {PanelSettingsState} from './types'
 
 export const SETTINGS_DEFAULTS: PanelSettingsState = {
+    technicalFields: {config: {}},
     general: {
         panelName: 'ملکینو',
         shortName: 'ملکینو',

@@ -1,5 +1,7 @@
 import {latinDigits} from '../../../Core/PersianDate'
 import {numberToPersianWords} from '../../../Core/numberToPersianWords'
+import {formatDate} from '../../../Core/FormatDate'
+import type {TechnicalFieldValue, SavedTechnicalField} from '../../../Core/TechnicalFieldTypes'
 import {Button, Checkbox, FormControlLabel, FormGroup, FormLabel, MenuItem, Stack, TextField} from '@mui/material'
 import DatePickerFilter from '../../Filter/DatePicker'
 import {BASE_DOCUMENT_TYPES, COOLING_OPTIONS, DIRECTION_OPTIONS, HEATING_OPTIONS} from '../constants'
@@ -84,6 +86,32 @@ export const propertyTechnicalFields = (type: string) => specs[type] || []
 const rootFields = ['direction', 'totalFloor', 'roomCount', 'facade', 'heating', 'cooling']
 const climate = ['باغ ویلا', 'ساختمان کلنگی', 'ساختمان ویلایی', 'تجاری', 'اداری']
 
+export function fileTechnicalBuiltins(type: string): Array<[string, string]> {
+    if (type === 'آپارتمان') return [
+        ['documentType', 'نوع سند'], ['roomCount', 'تعداد خواب'], ['occupancyStatus', 'وضعیت اشغال'],
+        ['bathroom', 'حمام'], ['buildYear', 'سال ساخت'], ['heating', 'گرمایش'], ['cooling', 'سرمایش'],
+        ['flooring', 'کف‌پوش'], ['facade', 'نما'], ['direction', 'جهت'], ['totalFloor', 'تعداد کل طبقات'],
+        ['floor', 'شماره طبقه'], ['amenities', 'امکانات'],
+    ]
+    const fields: Array<[string, string]> = [['documentType', 'نوع سند'], ...(specs[type] || []).map(([key, label]): [string, string] => [key, label])]
+    if (climate.includes(type)) fields.push(['heating', 'گرمایش'], ['cooling', 'سرمایش'])
+    if (specs[type]) fields.push(['utilities', 'انشعابات'])
+    if (type === 'پیش فروش') fields.push(['deliveryDate', 'زمان تحویل'])
+    if (type === 'ساختمان یکجا') fields.push(['unitAreas', 'متراژ واحدها'])
+    return fields
+}
+
+function savedTechnicalValue(field: SavedTechnicalField) {
+    const value: TechnicalFieldValue = field.value
+    const display = (number: string | number) => typeof number === 'number' ? number.toLocaleString('fa-IR') : number
+    if (typeof value === 'boolean') return value ? 'بله' : 'خیر'
+    if (Array.isArray(value)) return value.join('، ')
+    if (typeof value === 'object') {
+        return [value.min != null ? `از ${display(value.min)}` : '', value.max != null ? `تا ${display(value.max)}` : ''].filter(Boolean).join(' ')
+    }
+    return field.type === 'date' ? formatDate(String(value)) : display(value)
+}
+
 export function recordedTechnicalFields(property: Partial<PropertyType>) {
     const details = property.technical || {}
     const number = (value: number) => value.toLocaleString('fa-IR')
@@ -108,10 +136,14 @@ export function recordedTechnicalFields(property: Partial<PropertyType>) {
     prices.forEach((price, index) => {
         if (price) fields.push({label: `قیمت طبقهٔ ${number(index + 1)}`, value: `${number(price)} تومان`})
     })
+    for (const entry of Object.values(property.technicalCustom || {})) {
+        if (entry.propertyType === property.propertyType) fields.push({label: entry.label, value: savedTechnicalValue(entry)})
+    }
     return fields
 }
 
-export function FileTechnicalFields({property, setProperty, request = false}: Pick<ModeStepProps, 'property' | 'setProperty'> & {request?: boolean}) {
+export function FileTechnicalFields({property, setProperty, request = false, hidden = new Set<string>()}:
+    Pick<ModeStepProps, 'property' | 'setProperty'> & {request?: boolean; hidden?: Set<string>}) {
     const persian = (value: unknown) => String(value).replace(/[0-9]/g, digit => String.fromCharCode(1776 + Number(digit)))
     const integer = (value: string) => latinDigits(value)
     const type = property.propertyType
@@ -128,8 +160,8 @@ export function FileTechnicalFields({property, setProperty, request = false}: Pi
     const prices = (details.floorPrices || []) as (number | null)[]
     const floorCount = Math.min(100, Math.max(0, Math.floor(Number(property.totalFloor) || 0)))
     return <Stack gap={2}>
-        <DocumentFields property={property} setProperty={setProperty}/>
-        {fields.map(([key, label, kind, options]) => {
+        {!hidden.has('documentType') && <DocumentFields property={property} setProperty={setProperty}/>}
+        {fields.filter(([key]) => !hidden.has(key)).map(([key, label, kind, options]) => {
             const root = rootFields.includes(key)
             const value = (root ? property[key as keyof PropertyType] : details[key]) ?? ''
             const choices = kind === 'boolean' ? ['true', 'false'] : options
@@ -151,29 +183,29 @@ export function FileTechnicalFields({property, setProperty, request = false}: Pi
                 </MenuItem>)}
             </TextField>
         })}
-        {specs[type] && <FormGroup row>
+        {specs[type] && !hidden.has('utilities') && <FormGroup row>
             <FormLabel component="legend" sx={{width: '100%'}}>انشعابات</FormLabel>
             {(villa ? utilityOptions.slice(0, 3) : utilityOptions).map(option =>
                 <FormControlLabel key={option} label={option} control={<Checkbox checked={utilities.includes(option)}
                     onChange={(_, checked) => update('utilities', checked ? [...utilities, option] : utilities.filter(value => value !== option))}/>}/>)}
         </FormGroup>}
-        {type === 'پیش فروش' && <DatePickerFilter mode="controlled" item={{label: 'زمان تحویل'}}
+        {type === 'پیش فروش' && !hidden.has('deliveryDate') && <DatePickerFilter mode="controlled" item={{label: 'زمان تحویل'}}
             value={typeof details.deliveryDate === 'string' ? details.deliveryDate : null}
             onChange={value => update('deliveryDate', value || '')}/>}
         {wholeBuilding && <>
-            {!request && property.contractType === 'فروش' && <TextField fullWidth select label="روش ثبت قیمت ساختمان"
+            {!request && property.contractType === 'فروش' && (!hidden.has('totalFloor') || floorCount > 0) && <TextField fullWidth select label="روش ثبت قیمت ساختمان"
                 value={details.priceMode || 'total'} onChange={event => update('priceMode', event.target.value)}>
                 <MenuItem value="total">قیمت کل (در اطلاعات مالی)</MenuItem>
                 <MenuItem value="floor">قیمت هر طبقه</MenuItem>
             </TextField>}
-            {unitAreas.map((row, index) => <Stack key={index} direction={{xs: 'column', sm: 'row'}} gap={1}>
+            {!hidden.has('unitAreas') && unitAreas.map((row, index) => <Stack key={index} direction={{xs: 'column', sm: 'row'}} gap={1}>
                 <TextField fullWidth label={`متراژ گروه ${index + 1}`} type="number" value={row.area || ''}
                     onChange={event => update('unitAreas', unitAreas.map((item, i) => i === index ? {...item, area: Number(event.target.value)} : item))}/>
                 <TextField fullWidth label={`تعداد واحد این متراژ ${index + 1}`} type="number" value={row.count || ''}
                     onChange={event => update('unitAreas', unitAreas.map((item, i) => i === index ? {...item, count: Number(event.target.value)} : item))}/>
                 <Button onClick={() => update('unitAreas', unitAreas.filter((_, i) => i !== index))}>حذف</Button>
             </Stack>)}
-            <Button disabled={unitAreas.length >= 100} onClick={() => update('unitAreas', [...unitAreas, {area: 0, count: 1}])}>افزودن گروه متراژ واحدها</Button>
+            {!hidden.has('unitAreas') && <Button disabled={unitAreas.length >= 100} onClick={() => update('unitAreas', [...unitAreas, {area: 0, count: 1}])}>افزودن گروه متراژ واحدها</Button>}
             {!request && (property.contractType !== 'فروش' || details.priceMode === 'floor') && Array.from({length: floorCount}, (_, index) => <TextField key={index}
                 fullWidth label={`قیمت طبقهٔ ${(index + 1).toLocaleString('fa-IR')} (تومان)`}
                 type="number" value={prices[index] ?? ''} inputProps={{min: 1, step: 1}}

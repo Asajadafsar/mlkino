@@ -55,6 +55,19 @@ install -d -o root -g root -m 0755 "$helpers"
 install -o root -g root -m 0644 "$tools/check_dependencies.py" "$checker"
 runuser -u mlkino -g www-data -- "$venv/bin/python" -I "$checker" "$active" "$work/src"
 
+# Check with the actual application credentials before building the release.
+install -o root -g root -m 0644 "$tools/migrate.py" "$helpers/mlkino-migrate"
+if ! python3 "$tools/deploy.py" --check-database; then
+  timeout 10s runuser -u postgres -- /usr/bin/psql -X --no-password +    --host=/var/run/postgresql --port=5432 --dbname=postgres --command="
+      SELECT current_setting('max_connections') AS max_connections,
+             current_setting('superuser_reserved_connections') AS superuser_reserved;
+      SELECT datname, usename, application_name, state, count(*) AS sessions
+      FROM pg_stat_activity WHERE backend_type = 'client backend'
+      GROUP BY datname, usename, application_name, state ORDER BY sessions DESC;
+    " || true
+  exit 1
+fi
+
 # Application resumes live outside Nginx's public media tree.
 private_resumes=/var/lib/mlkino/private-resumes
 test ! -L "$private_resumes"
@@ -85,7 +98,6 @@ python3 "$tools/provision_sms.py" --active-release "$active"
 
 install -d -o root -g root -m 0700 /var/backups/mlkino/.ci
 install -o root -g root -m 0755 "$tools/deploy.py" "$controller"
-install -o root -g root -m 0644 "$tools/migrate.py" "$helpers/mlkino-migrate"
 if ! runuser -u nobody -- cat "$build/artifact/release.tar.gz" | "$controller"; then
   if [[ "$(readlink -e "$base/current")" == "$active" ]] && ! cmp -s "$work/mlkino.env.before" /etc/mlkino/mlkino.env; then
     restored=$(mktemp /etc/mlkino/.mlkino.env.restore.XXXXXX)
