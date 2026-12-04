@@ -112,12 +112,44 @@ def coordinates(place, exact_allowed):
     return {'latitude': location['latitude'], 'longitude': location['longitude'], 'precision': 'city'}
 
 
+def search_location(user):
+    if user.role not in ('agency', 'expert'):
+        return {}
+    if user.role == 'agency':
+        place = office_place(user)
+    else:
+        link = AgencyExpertLink.objects.filter(expert=user).select_related('agency__agency_profile').order_by('id').first()
+        place = office_place(link.agency) if link else {}
+    if not (place.get('province') and place.get('city')):
+        place = {'province': user.province or '', 'city': user.city or ''}
+    return {key: place.get(key, '') for key in ('province', 'city')}
+
+
+def record_sort_value(row, order):
+    if order == 'price':
+        field = 'mortgagePrice' if row.data.get('contractType') == 'رهن و اجاره' else 'totalPrice'
+    else:
+        field = 'area'
+    return number(row.data.get(field) or row.data.get(field + 'To') or row.data.get(field + 'From'))
+
+
+def order_records(records, order):
+    if order in ('newest', 'oldest'):
+        return sorted(records, key=lambda row: (row.created_at, row.pk), reverse=order == 'newest')
+    name, direction = order.split('_', 1)
+    def sort_key(row):
+        value = record_sort_value(row, name)
+        return value is None, -(value or 0) if direction == 'desc' else value or 0
+    return sorted(records, key=sort_key)
+
+
 class DashboardEstateView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         user=request.user;today=timezone.localdate();start=today-timedelta(days=29);previous=start-timedelta(days=30)
         records=list(scope(user).select_related('created_by','office__agency_profile'));activities=list(visible(user).select_related('created_by','property','property__office'));people=get_user_model().objects.filter(role__in=['agency','expert','user']).select_related('agency_profile')
-        if not is_superadmin(user):
+        admin = is_superadmin(user)
+        if not admin:
             ids={user.pk}
             if user.role=='agency':ids.update(AgencyExpertLink.objects.filter(agency=user).values_list('expert_id',flat=True))
             people=people.filter(pk__in=ids)
@@ -143,6 +175,19 @@ class DashboardEstateView(APIView):
             add({'agency':'agencies','expert':'experts','user':'customers'}[row.role],row.date_joined)
             if row.role=='agency' and row.is_active and row.account_status=='active':add('active_agencies',row.date_joined)
         q=request.query_params.dict()
+        browsing = q.get('browse') == '1'
+        public_browse = browsing and not admin and user.role not in ('agency', 'expert')
+        default_location = search_location(user) if not admin else {}
+        if browsing and q.get('advanced') == '1' and default_location:
+            q.update(default_location)
+            q.pop('county', None)
+            q.pop('neighborhood', None)
+        if browsing and q.get('contractType') in ('پیش‌فروش', 'پیش فروش'):
+            q.pop('contractType')
+            q['propertyType'] = 'پیش فروش'
+        order = q.get('sort') or 'newest'
+        if order not in ('newest', 'oldest', 'price_asc', 'price_desc', 'area_asc', 'area_desc'):
+            return envelope(message='ترتیب نمایش معتبر نیست.', code=400)
         for key in ('priceFrom','priceTo','areaFrom','areaTo'):
             raw=q.get(key)
             if raw in (None,''):
@@ -160,8 +205,24 @@ class DashboardEstateView(APIView):
             return envelope(message='شناسه دفتر یا کارشناس معتبر نیست.', code=400)
         files, rows = [], []
         layers = set(q.get('map_layers', 'files').split('|')) & {'files', 'requests', 'contracts', 'agencies', 'experts', 'users'}
-        if not is_superadmin(user):
+        if not admin:
             layers -= {'users'} if user.role == 'agency' else {'agencies', 'experts', 'users'}
+        if browsing:
+            from accounts.office_entitlements import user_plan_features
+            from .settings_runtime import system_settings
+            features = system_settings().get('features', {})
+            access = user_plan_features(user)
+            if user.role == 'expert':
+                from .workflow_services import expert_permissions
+                rights = expert_permissions(user)
+                for key in ('files', 'requests'):
+                    if not rights.get('can_manage_' + key, True):
+                        layers.discard(key)
+            for layer in ('files', 'requests', 'contracts'):
+                if features.get(layer) is False or access.get(layer) is False:
+                    layers.discard(layer)
+            if public_browse:
+                layers &= {'files', 'requests'}
         presence = q.get('presence', 'all')
         if presence not in ('all', 'online', 'offline'):
             return envelope(message='وضعیت حضور معتبر نیست.', code=400)
@@ -171,8 +232,15 @@ class DashboardEstateView(APIView):
         presence_counts = {'online': 0, 'offline': 0}
         offices = get_user_model().objects.filter(role='agency', is_active=True, account_status='active',
                                                  agency_profile__isnull=False).select_related('agency_profile')
+        active_experts = people.filter(role='expert', is_active=True, account_status='active')
+        online_experts = None
+        if browsing and user.role == 'agency':
+            from accounts.office_availability import paused_experts
+            online_experts = active_experts.filter(pk__in=online_ids).exclude(
+                pk__in=paused_experts().values('pk'),
+            ).exclude(agency_membership__is_active=False).count()
         office_options = [{'id': str(office.pk), 'name': office.agency_profile.agency_name}
-                          for office in offices if matches(office_place(office), q, estate=False)]
+                          for office in offices if (admin or not browsing) and matches(office_place(office), q, estate=False)]
 
         def append(kind, pk, title, place, exact=False, **extra):
             if kind not in layers:
@@ -184,18 +252,31 @@ class DashboardEstateView(APIView):
                 rows[-1]['online_count'] = int(extra['online'])
                 rows[-1]['online'] = int(extra['online'])
 
-        for row in records:
+        map_records = records
+        if public_browse:
+            from .public_api import SAFE_FIELDS, public_rows
+            kinds = [kind for kind in ('file', 'request') if kind + 's' in layers]
+            map_records = list(public_rows().filter(kind__in=kinds))
+        if browsing:
+            map_records = order_records(map_records, order)
+        for row in map_records:
             if row.archived_at or office_id and str(row.office_id) != office_id or expert_id and (row.created_by.role != 'expert' or str(row.created_by_id) != expert_id):
                 continue
-            place = {**row.data, 'id': row.pk, 'creatorRole': row.created_by.role}
+            if browsing and row.kind + 's' not in layers:
+                continue
+            fields = {key: value for key, value in row.data.items() if key in SAFE_FIELDS} if public_browse else row.data
+            place = {**fields, 'id': row.pk, 'creatorRole': row.created_by.role}
             if not matches(place, q):
                 continue
             if row.kind == 'file':
                 files.append(row)
             append('files' if row.kind == 'file' else 'requests', row.pk,
                    row.data.get('title') or row.data.get('propertyType') or 'ملک', place,
-                   exact=row.kind == 'file' and (row.publication_state == 'published' or row.created_by_id == user.pk or user.role == 'agency'),
-                   propertyType=row.data.get('propertyType'), area=row.data.get('area'), contractType=row.data.get('contractType'), totalPrice=row.data.get('totalPrice'), mortgagePrice=row.data.get('mortgagePrice'),
+                   exact=row.kind == 'file' and (row.publication_state == 'published' or row.created_by_id == user.pk or user.role == 'agency' or admin),
+                   public=public_browse,
+                   propertyType=place.get('propertyType'), area=place.get('area') or place.get('areaTo'),
+                   contractType=place.get('contractType'), totalPrice=place.get('totalPrice') or place.get('totalPriceTo'),
+                   mortgagePrice=place.get('mortgagePrice') or place.get('mortgagePriceTo'),
                    office=(getattr(getattr(row.office, 'agency_profile', None), 'agency_name', '') if row.office else ''))
         for row in activities:
             if expert_id and (row.created_by.role != 'expert' or str(row.created_by_id) != expert_id):
@@ -228,10 +309,16 @@ class DashboardEstateView(APIView):
                 continue
             title = getattr(person.agency_profile, 'agency_name', '') if kind == 'agencies' and hasattr(person, 'agency_profile') else person.full_name
             append(kind, person.pk, title or 'بدون نام', place, exact=kind == 'agencies', online=online)
-        if q.get('paginate') == '1' and (not q.get('page', '1').isdigit() or int(q.get('page', '1')) < 1):
+        paginated = q.get('paginate') == '1'
+        raw_page = q.get('page', '1')
+        if paginated and (not raw_page.isascii() or not raw_page.isdigit() or len(raw_page) > 9 or int(raw_page) < 1):
             return envelope(message='شماره صفحه معتبر نیست.', code=400)
+        page = int(raw_page) if paginated else 1
+        page_size = 100
+        offset = (page - 1) * page_size
         matching = len(rows)
-        points = [row for row in rows if 'latitude' in row][:500]
+        page_rows = rows[offset:offset + page_size] if paginated else rows[:500]
+        points = [row for row in (page_rows if browsing and paginated else rows) if 'latitude' in row][:500]
         if q.get('detail') != '1':
             aggregates = {}
             for point in points:
@@ -247,10 +334,13 @@ class DashboardEstateView(APIView):
                     status = 'online' if point['online'] else 'offline'
                     group[status] = group.get(status, 0) + 1
             points = list(aggregates.values())
-        map_data = {'rows': rows[max(0, int(q.get('page', 1))-1)*100:max(0, int(q.get('page', 1))-1)*100+100] if q.get('paginate') == '1' else rows[:500], 'points': points, 'matching_items': matching, 'mapped_items': sum(point['count'] for point in points),
-                    'matching_files': len(files), 'mapped_files': sum(row.get('files', 0) for row in points),
-                    'offices': office_options, 'page_size': 100, 'page': int(q.get('page', 1)) if q.get('paginate') == '1' else 1, 'has_more': int(q.get('page', 1))*100 < matching if q.get('paginate') == '1' else matching > 500}
-        if q.get('demo') == '1':
+        map_data = {
+            'rows': page_rows, 'points': points, 'matching_items': matching,
+            'mapped_items': sum(point['count'] for point in points), 'matching_files': len(files),
+            'mapped_files': sum(row.get('files', 0) for row in points), 'offices': office_options,
+            'page_size': page_size, 'page': page, 'has_more': matching > (offset + page_size if paginated else 500),
+        }
+        if q.get('demo') == '1' and not browsing:
             from .dashboard_demo import dashboard_demo
             map_data = dashboard_demo(q, layers, matches, presence)
         recent_requests=[serialize(r) for r in records if r.kind=='request'][:3]
@@ -261,4 +351,4 @@ class DashboardEstateView(APIView):
         nowrows=[r for r in market if timezone.localdate(r.created_at)>=start];oldrows=[r for r in market if previous<=timezone.localdate(r.created_at)<start];current=mean(nowrows);old=mean(oldrows)
         index={'city':market_city,'sample_size':len(market),'price_per_meter':mean(market),'mean_listing_age_days':round(sum(max(0,(today-timezone.localdate(r.created_at)).days) for r in market)/len(market)) if market else None,'change_percent':round((current-old)/old*100,1) if current is not None and old else None}
         counts['presence']={'total':sum(presence_counts.values()),'recent':presence_counts['online'],'previous':presence_counts['offline']}
-        return envelope({'counts':counts,**map_data,'map_precision': 'record' if any(p.get('precision') == 'record' for p in map_data['points']) else 'city','period_days':30,'trend':[{'date':date,'count':count} for date,count in trend.items()],'distribution':[{'label':label,'count':count} for label,count in distribution.most_common()],'comparison':[{'label':label,'count':count} for label,count in regions.most_common(4)],'recent_requests':recent_requests,'recent_contracts':recent_contracts,'market_index':index})
+        return envelope({'counts':counts,**map_data,'map_precision': 'record' if any(p.get('precision') == 'record' for p in map_data['points']) else 'city','period_days':30,'trend':[{'date':date,'count':count} for date,count in trend.items()],'distribution':[{'label':label,'count':count} for label,count in distribution.most_common()],'comparison':[{'label':label,'count':count} for label,count in regions.most_common(4)],'recent_requests':recent_requests,'recent_contracts':recent_contracts,'market_index':index, 'search_location':default_location, 'online_experts':online_experts})

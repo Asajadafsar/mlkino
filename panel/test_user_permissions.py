@@ -12,6 +12,15 @@ User = get_user_model()
 
 
 class UserManagementScopeTests(TestCase):
+    def test_user_directory_returns_the_profile_avatar(self):
+        self.expert.avatar = 'avatars/fixture.webp'
+        self.expert.save(update_fields=['avatar'])
+        self.client.force_authenticate(self.admin)
+        result = self.client.get('/panel/users/', {'group': 'expert'})
+        self.assertEqual(result.status_code, 200, result.data)
+        row = next(item for item in result.data['data']['results'] if item['id'] == self.expert.pk)
+        self.assertTrue(row['avatar'].endswith('/avatars/fixture.webp'))
+
     def setUp(self):
         self.admin = User.objects.create_superuser('09123333000', 'root-password')
         self.agency = User.objects.create_user('09123333001', role='agency')

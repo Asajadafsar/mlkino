@@ -350,3 +350,8 @@
 .onboarding-page .MuiOutlinedInput-root.MuiInputBase-multiline { padding: 8px 10px; }
 .onboarding-page .MuiInputBase-inputMultiline { padding: 0; }
 .workflow-resume-form { gap: 10px; }
+
+.mobile-application-body { padding: clamp(8px, 3vw, 20px); }
+.mobile-application-body > .workflow-panel { width: 100%; min-width: 0; margin-block: 8px; }
+.mobile-application-body .workflow-panel-body { min-width: 0; }
+.onboarding-page.mobile-application-body { width: 100%; max-width: none; }

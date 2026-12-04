@@ -312,3 +312,7 @@
   .dash-explorer-full { padding-inline: 8px; }
   .dash-explorer-full .dashboard-live-map { touch-action: none; }
 }
+
+.dash-search-action { padding: 14px; }
+.dash-explorer-online { margin-block: 4px 10px; }
+.dash-explorer-sort { min-width: 130px; }
