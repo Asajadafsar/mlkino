@@ -1,5 +1,5 @@
 from .plan_catalog import PlanCatalogView
-from .onboarding_api import Applications, ApplicationDecision, ApplicationPayment, ApplicationResume, OfficeAvailability, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
+from .onboarding_api import Applications, ApplicationDecision, ApplicationDocument, ApplicationPayment, OfficeAvailability, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
 from .private_media import PrivateDocumentView
 from django.urls import path
 from .profile_api import PreferencesView, SessionsView, NotificationsView, OwnActivityView
@@ -17,7 +17,8 @@ urlpatterns = [
     path("role-applications/", Applications.as_view()),
     path("role-applications/<int:pk>/decision/", ApplicationDecision.as_view()),
     path("role-applications/<int:pk>/payment/", ApplicationPayment.as_view()),
-    path("role-applications/<int:pk>/resume/", ApplicationResume.as_view()),
+    path("role-applications/<int:pk>/resume/", ApplicationDocument.as_view(), name="application-resume"),
+    path("role-applications/<int:pk>/documents/<str:kind>/", ApplicationDocument.as_view(), name="application-document"),
     path("office-code/", OfficeCode.as_view()),
     path("office-availability/", OfficeAvailability.as_view()),
     path("office-lookup/", OfficeLookup.as_view()),

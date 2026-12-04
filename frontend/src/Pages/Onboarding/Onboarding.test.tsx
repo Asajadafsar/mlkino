@@ -38,7 +38,7 @@ test('applicant sees payment instructions only in the approved payment stage', a
 })
 
 test('admin can approve the application without entering a receipt first', async () => {
-    show('superadmin', {...base, incoming: [{...request, status: 'pending', completion_percent: 100}]})
+    show('superadmin', {...base, incoming: [{...request, status: 'pending', completion_percent: 100, review_actions: ['approve', 'reject', 'fix']}]})
     const approve = await screen.findByRole('button', {name: 'تأیید درخواست'})
     expect(screen.getByText('۱۰۰٪')).toBeVisible()
     expect(approve).toBeEnabled()
@@ -66,8 +66,8 @@ test('expert must confirm the selected office before filling their resume', asyn
 
 test('office review list supports searching applicants and opening their detail card', async () => {
     show('agency', {...base, incoming: [
-        {...request, kind: 'expert', status: 'pending', name: 'علی رضایی'},
-        {...request, id: 8, kind: 'expert', status: 'pending', name: 'مریم شریفی'},
+        {...request, kind: 'expert', status: 'pending', name: 'علی رضایی', review_actions: ['approve', 'reject', 'fix']},
+        {...request, id: 8, kind: 'expert', status: 'pending', name: 'مریم شریفی', review_actions: ['approve', 'reject', 'fix']},
     ]})
     await screen.findByRole('button', {name: 'مشاهده درخواست علی رضایی'})
     fireEvent.change(screen.getByLabelText('جستجو در درخواست‌ها'), {target: {value: 'مریم'}})
@@ -140,4 +140,27 @@ test('agency sees completed requests in the list without approval actions on a c
     fireEvent.click(await screen.findByRole('button', {name: 'مشاهده درخواست کارشناس تأییدشده'}))
     expect(screen.queryByRole('button', {name: 'تأیید همکاری'})).not.toBeInTheDocument()
     expect(screen.getByRole('button', {name: 'مشاهده رزومه کامل'})).toBeEnabled()
+})
+
+test('office documents open inside the review panel and decision options remain available', async () => {
+    const createUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const revokeUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
+    Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: jest.fn(() => 'blob:license')})
+    Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: jest.fn()})
+    try {
+        const url = '/api/accounts/role-applications/7/documents/license/'
+        show('superadmin', {...base, incoming: [{...request, status: 'pending', review_actions: ['approve', 'reject', 'fix'],
+            documents: {logo: '/api/accounts/role-applications/7/documents/logo/', license: url}}]})
+        const open = await screen.findByRole('button', {name: 'مشاهدهٔ پروانه کسب'})
+        ;(api.get as jest.Mock).mockResolvedValueOnce({data: new Blob(['image'], {type: 'image/webp'})})
+        fireEvent.click(open)
+        const dialog = await screen.findByRole('dialog')
+        expect(within(dialog).getByRole('img', {name: 'پروانه کسب'})).toHaveAttribute('src', 'blob:license')
+        fireEvent.click(within(dialog).getByRole('button', {name: 'بستن'}))
+        expect(api.get).toHaveBeenCalledWith(url, expect.objectContaining({responseType: 'blob'}))
+        expect(screen.getByRole('button', {name: 'تأیید درخواست'})).toBeEnabled()
+    } finally {
+        if (createUrl) Object.defineProperty(URL, 'createObjectURL', createUrl)
+        if (revokeUrl) Object.defineProperty(URL, 'revokeObjectURL', revokeUrl)
+    }
 })
