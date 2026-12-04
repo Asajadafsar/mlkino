@@ -835,3 +835,35 @@ class PaymentGatewayConfiguration(models.Model):
     singleton_id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     provider = models.CharField(max_length=12, default='manual')
     encrypted_merchant = models.TextField(blank=True)
+
+
+class ProfessionalProfileChange(models.Model):
+    applicant = models.ForeignKey(User, on_delete=models.PROTECT, related_name='professional_profile_changes')
+    role = models.CharField(max_length=20, choices=User.Role.choices)
+    changes = models.JSONField(default=dict)
+    logo = models.FileField(storage=PrivateResumeStorage(), upload_to='profile-edits/logos/', blank=True)
+    document = models.FileField(storage=PrivateResumeStorage(), upload_to='profile-edits/documents/', blank=True)
+    status = models.CharField(max_length=10, choices=RoleApplication.Status.choices, default=RoleApplication.Status.PENDING)
+    reason = models.TextField(blank=True)
+    reviewer = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ['-id']
+        constraints = [
+            models.UniqueConstraint(fields=['applicant'], condition=Q(status='pending'), name='one_pending_professional_edit'),
+        ]
+
+
+class ExpertWorkspaceDeparture(models.Model):
+    expert = models.ForeignKey(User, on_delete=models.PROTECT, related_name='workspace_departures')
+    office = models.ForeignKey(User, on_delete=models.PROTECT, related_name='departed_experts')
+    handover = models.OneToOneField(ExpertOfficeHandover, on_delete=models.PROTECT, null=True, related_name='departure')
+    destination = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name='+')
+    title = models.CharField(max_length=120, blank=True)
+    records = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-id']

@@ -19,6 +19,7 @@ import {useRealtime} from '../../Core/RealtimeContext'
 import {AccountHero} from '../../Components/AccountWorkspace/AccountHero'
 import {OfficeCodeCard} from '../../Components/OfficeCodeCard'
 import {ProfileDetailsForm,ProfileIdentityHero} from './ProfileDetailsForm'
+import ProfessionalProfile from './ProfessionalProfile'
 import PasswordOtpFlow from '../Auth/ChangePassword/PasswordOtpFlow'
 
 const sections=[{id:'profile',label:'اطلاعات شخصی',icon:<PersonOutlineRoundedIcon/>},{id:'security',label:'امنیت و ورود',icon:<ShieldOutlinedIcon/>},{id:'notifications',label:'اطلاع‌رسانی‌ها',icon:<NotificationsNoneRoundedIcon/>},{id:'password',label:'تغییر رمز عبور',icon:<LockOutlinedIcon/>},{id:'sessions',label:'دستگاه‌های متصل',icon:<DevicesOutlinedIcon/>},{id:'privacy',label:'حریم خصوصی',icon:<VisibilityOutlinedIcon/>},{id:'activity',label:'سوابق فعالیت',icon:<HistoryRoundedIcon/>}]
@@ -30,7 +31,12 @@ export default function Profile(){
  const {user,setUser}=useContext(CurrentUserContext),{session}=useSelector(selectImpersonation),{lastEvent}=useRealtime()
  const userAtLoad=useRef(user)
  const readonly=Boolean(session?.active)
- const [params,setParams]=useSearchParams(),tab=sections.some(section=>section.id===params.get('tab'))?params.get('tab')!:'profile'
+ const professional = ['agency', 'expert', 'superadmin'].includes(user.role)
+ const profileSections = professional ? [sections[0], {
+  id: 'professional', label: user.role === 'superadmin' ? 'درخواست‌های ویرایش پروفایل' : user.role === 'agency' ? 'پروفایل دفتر املاک' : 'پروفایل کارشناسی',
+  icon: <PersonOutlineRoundedIcon/>,
+ }, ...sections.slice(1)] : sections
+ const [params,setParams]=useSearchParams(),tab=profileSections.some(section=>section.id===params.get('tab'))?params.get('tab')!:'profile'
  const [profile,setProfile]=useState<any>(user),[initial,setInitial]=useState<any>(user),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('')
  const [preferences,setPreferences]=useState<any>(null),[devices,setDevices]=useState<any[]>([]),[notices,setNotices]=useState<any[]>([]),[activities,setActivities]=useState<any[]>([]),[sectionBusy,setSectionBusy]=useState(false)
  const loadSection=useCallback(async()=>{
@@ -64,7 +70,7 @@ export default function Profile(){
   setPreferences((previous:any)=>({...previous,[group]:{...previous[group],[key]:value}}))
  }
  const revoke=(id?:string)=>run(async()=>{await api.delete(`${ACCOUNTS_URL}/sessions/${id?id+'/':''}`);const data=await request('sessions');setDevices(data.results);setMessage('نشست انتخاب‌شده بسته شد.')})
- const heading=sections.find(section=>section.id===tab)!
+ const heading=profileSections.find(section=>section.id===tab)!
  return <Box className="account-workspace profile-workspace"><AccountHero profile/><Box className="account-layout profile-layout" sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'minmax(0,1fr) 235px'},gap:2.5,alignItems:'start'}}>
   <Stack className="account-main profile-main" spacing={2.5} sx={{minWidth:0,order:{xs:2,lg:1}}}>
    <div className="profile-identity-strip"><ProfileIdentityHero value={profile} title={profile.full_name||[profile.first_name,profile.last_name].filter(Boolean).join(' ')||'حساب کاربری'} description={({superadmin:'مدیر سیستم',agency:'مدیر دفتر املاک',expert:'کارشناس املاک',user:'کاربر'} as Record<string,string>)[user.role]||'حساب کاربری'} onChange={!readonly&&tab==='profile'?setProfile:undefined}/><div className="profile-date-stat"><span>تاریخ عضویت</span><strong>{formatDate(profile.date_joined)}</strong></div><div className="profile-date-stat"><span>آخرین به‌روزرسانی</span><strong>{formatDate(user.profile_updated_at||profile.profile_updated_at||profile.date_joined)}</strong></div></div>
@@ -76,6 +82,7 @@ export default function Profile(){
     <Box sx={{p:{xs:2,md:3}}}>
      {(loading||sectionBusy)&&<Stack alignItems="center" sx={{py:3}}><CircularProgress size={26}/></Stack>}
      {tab==='profile'&&!loading&&<Box component="fieldset" disabled={readonly||saving} sx={{border:0,p:0,m:0,minWidth:0}}><ProfileDetailsForm value={profile} onChange={setProfile} mode="self"/><div className="profile-save-actions"><Button variant="contained" disabled={saving||loading||readonly} onClick={saveProfile}>{saving?'در حال ذخیره…':'ذخیره تغییرات'}</Button><Button variant="outlined" disabled={saving||readonly} onClick={()=>setProfile(initial)}>انصراف از تغییرات</Button></div></Box>}
+     {tab==='professional' && !readonly && <ProfessionalProfile role={user.role} linkedId={Number(params.get('change')) || undefined}/>}
      {tab==='security'&&!sectionBusy&&<Grid container spacing={2}><Grid item xs={12} md={6}><Paper variant="outlined" sx={{p:3,borderRadius:4}}><ShieldOutlinedIcon color="primary"/><Typography fontWeight={700} sx={{mt:1}}>امنیت رمز عبور</Typography><Typography color="text.secondary" sx={{my:1}}>برای حفظ امنیت حساب، رمز خود را فقط از همین بخش تغییر دهید. پس از تغییر رمز، نشست‌های قدیمی بسته می‌شوند.</Typography><Button onClick={()=>setParams({tab:'password'})}>تغییر رمز عبور</Button></Paper></Grid><Grid item xs={12} md={6}><Paper variant="outlined" sx={{p:3,borderRadius:4}}><DevicesOutlinedIcon color="primary"/><Typography fontWeight={700} sx={{mt:1}}>{devices.length.toLocaleString('fa-IR')} نشست فعال</Typography><Typography color="text.secondary" sx={{my:1}}>دستگاه‌های واردشده را بررسی کنید و نشست‌های دیگر را ببندید.</Typography><Button onClick={()=>setParams({tab:'sessions'})}>مدیریت دستگاه‌ها</Button></Paper></Grid></Grid>}
      {tab==='password'&&<Box sx={{maxWidth:560}}><PasswordOtpFlow authenticated phone={user.phone} onComplete={()=>navigate('/login',{replace:true,state:{passwordReset:true}})}/></Box>}
      {tab==='sessions'&&!sectionBusy&&<Stack spacing={2}><Stack direction="row" justifyContent="space-between"><Typography color="text.secondary">فقط نشست‌های حساب شما در این بخش نمایش داده می‌شوند.</Typography><Button color="error" disabled={saving||readonly} onClick={()=>revoke()}>بستن نشست‌های دیگر</Button></Stack>{devices.length?devices.map(device=><Paper variant="outlined" key={device.id} sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" gap={2}><Stack direction="row" gap={1.5}><DevicesOutlinedIcon color="primary"/><Box><Typography fontWeight={700}>{/Mobile|Android|iPhone/i.test(device.user_agent)?'تلفن همراه':'رایانه'} · {/Firefox/i.test(device.user_agent)?'Firefox':/Chrome/i.test(device.user_agent)?'Chrome':/Safari/i.test(device.user_agent)?'Safari':'مرورگر'}</Typography><Typography variant="caption" color="text.secondary" sx={{display:'block'}}>آخرین فعالیت: {formatDate(device.last_seen)}</Typography><Typography variant="caption" color="text.secondary" dir="ltr">IP: {device.ip_address||'—'}</Typography></Box></Stack>{device.current?<Chip size="small" label="همین دستگاه" color="success" variant="outlined"/>:<Button color="error" disabled={saving} onClick={()=>revoke(device.id)}>بستن نشست</Button>}</Stack></Paper>):<Alert severity="info">نشست قابل مدیریتی یافت نشد. یک بار دوباره وارد حساب شوید.</Alert>}</Stack>}
@@ -85,6 +92,6 @@ export default function Profile(){
    </Paper>
    {tab==='profile'&&!loading&&<Alert severity={profile.national_code_verified?'success':'info'}>{profile.national_code_verified?'هویت حساب شما تأیید شده است.':'وضعیت تأیید شماره تماس و هویت در فرم بالا نمایش داده می‌شود.'}</Alert>}
   </Stack>
-  <Paper className="account-nav profile-nav" variant="outlined" sx={{p:1.5,borderRadius:4,position:{lg:'sticky'},top:105,order:{xs:1,lg:2}}}><Typography fontWeight={700} textAlign="center" sx={{py:2}}>تنظیمات حساب کاربری</Typography><Box sx={{display:{xs:'flex',lg:'block'},overflowX:'auto'}}>{sections.map(section=><ListItemButton key={section.id} disabled={readonly&&section.id!=='profile'} selected={tab===section.id} onClick={()=>{setParams({tab:section.id});setMessage('');setError('')}} sx={{borderRadius:3,mb:1,minWidth:{xs:155,lg:0},'&.Mui-selected':{bgcolor:'primary.main',color:'#fff'}}}><ListItemIcon sx={{minWidth:34,color:tab===section.id?'#fff':'text.secondary'}}>{section.icon}</ListItemIcon><Typography fontSize={13} whiteSpace="nowrap">{section.label}</Typography></ListItemButton>)}</Box></Paper>
+  <Paper className="account-nav profile-nav" variant="outlined" sx={{p:1.5,borderRadius:4,position:{lg:'sticky'},top:105,order:{xs:1,lg:2}}}><Typography fontWeight={700} textAlign="center" sx={{py:2}}>تنظیمات حساب کاربری</Typography><Box sx={{display:{xs:'flex',lg:'block'},overflowX:'auto'}}>{profileSections.map(section=><ListItemButton key={section.id} disabled={readonly&&section.id!=='profile'} selected={tab===section.id} onClick={()=>{setParams({tab:section.id});setMessage('');setError('')}} sx={{borderRadius:3,mb:1,minWidth:{xs:155,lg:0},'&.Mui-selected':{bgcolor:'primary.main',color:'#fff'}}}><ListItemIcon sx={{minWidth:34,color:tab===section.id?'#fff':'text.secondary'}}>{section.icon}</ListItemIcon><Typography fontSize={13} whiteSpace="nowrap">{section.label}</Typography></ListItemButton>)}</Box></Paper>
  </Box></Box>
 }

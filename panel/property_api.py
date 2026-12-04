@@ -53,12 +53,12 @@ def scope(user):
     if user.role not in ('agency','expert'):
         from .models import WorkflowEvent
         submitted=WorkflowEvent.objects.filter(actor=user,event='property.owner.submitted').values('property_id')
-        return qs.filter(created_by=user).filter((Q(kind='request')&(Q(data__selfServiceRequest=True)|Q(data__selfServiceRequest__isnull=True)))|Q(data__ownerSubmission=True)|Q(pk__in=submitted))
+        return qs.filter(created_by=user).filter((Q(kind='request')&(Q(data__selfServiceRequest=True)|Q(data__selfServiceRequest__isnull=True, office__isnull=True)))|Q(data__ownerSubmission=True)|Q(pk__in=submitted))
     if user.role=='agency':
         experts=AgencyExpertLink.objects.filter(agency=user).values('expert_id')
         return qs.filter(Q(office=user)|Q(office__isnull=True,created_by=user)|Q(office__isnull=True,created_by_id__in=experts))
     offices=AgencyExpertLink.objects.filter(expert=user).values_list('agency_id',flat=True)
-    return qs.filter(Q(created_by=user)|Q(assigned_expert=user)).filter(Q(office__isnull=True)|Q(office=user)|Q(office_id__in=offices))
+    return qs.filter(Q(created_by=user, assigned_expert=None)|Q(assigned_expert=user)).filter(Q(office__isnull=True)|Q(office=user)|Q(office_id__in=offices))
 
 def property_responsible_user(row):
     contact = row.assigned_expert or row.created_by

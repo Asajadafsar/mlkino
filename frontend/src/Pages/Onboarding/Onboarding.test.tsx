@@ -246,3 +246,16 @@ test('the applicant can read the stored rejection reason in request history', as
         '/role-applications?application=7')
     expect(await screen.findByText('علت رد: مدارک ناقص است.')).toBeVisible()
 })
+
+test('office subscription identifies the office role and hides conversion to office', async () => {
+    show('agency', base)
+    expect(await screen.findByText('حساب املاکی')).toBeVisible()
+    expect(screen.queryByRole('button', {name: 'درخواست املاکی'})).not.toBeInTheDocument()
+    expect(screen.getByRole('link', {name: 'ویرایش پروفایل دفتر'})).toHaveAttribute('href', '/profile?tab=professional')
+})
+
+test('an active expert sees office conversion and does not see a move to another office', async () => {
+    show('expert', base)
+    expect(await screen.findByRole('button', {name: 'درخواست املاکی'})).toBeEnabled()
+    expect(screen.queryByRole('button', {name: 'درخواست کارشناسی'})).not.toBeInTheDocument()
+})

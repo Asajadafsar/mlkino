@@ -2,6 +2,8 @@ from .plan_catalog import PlanCatalogView
 from .onboarding_api import Applications, ApplicationDecision, ApplicationDocument, ApplicationPayment, OfficeAvailability, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
 from .private_media import PrivateDocumentView
 from .office_handover_api import OfficeHandovers
+from .expert_departure_api import ExpertAccess
+from .professional_profile_api import ProfessionalProfileChanges, ProfessionalProfileDecision, ProfessionalProfileFile
 from .office_transition_rules import TransitionRulesSettings
 from .zibal import StartZibalCheckout, ZibalCallback
 from django.urls import path
@@ -22,6 +24,10 @@ urlpatterns = [
     path("role-applications/<int:pk>/payment/", ApplicationPayment.as_view()),
     path("role-applications/<int:pk>/resume/", ApplicationDocument.as_view(), name="application-resume"),
     path("role-applications/<int:pk>/documents/<str:kind>/", ApplicationDocument.as_view(), name="application-document"),
+    path("office-experts/<int:pk>/access/", ExpertAccess.as_view()),
+    path("professional-profile/", ProfessionalProfileChanges.as_view()),
+    path("professional-profile/<int:pk>/decision/", ProfessionalProfileDecision.as_view()),
+    path("professional-profile/<int:pk>/files/<str:kind>/", ProfessionalProfileFile.as_view(), name="professional-profile-file"),
     path("office-handovers/", OfficeHandovers.as_view()),
     path("office-handovers/<int:pk>/", OfficeHandovers.as_view()),
     path("office-code/", OfficeCode.as_view()),

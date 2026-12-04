@@ -20,12 +20,20 @@ PAUSE_EXCEPTIONS = (
 
 
 def check_office_operations(request, user):
-    if request.method in ('GET', 'HEAD', 'OPTIONS'):
-        return
     path = request.path.removeprefix('/api') if request.path.startswith('/api/') else request.path
-    if path.startswith(('/panel/', '/accounts/')) and not path.startswith(PAUSE_EXCEPTIONS):
-        if office_operations_paused(user):
-            raise PermissionDenied('دفتر املاک موقتاً تعطیل است. عملیات کاری پس از بازگشایی دفتر دوباره در دسترس است.')
+    safe = request.method in ('GET', 'HEAD', 'OPTIONS')
+    if not path.startswith(('/panel/', '/accounts/')) or path.startswith(PAUSE_EXCEPTIONS):
+        return
+    if safe and (user.role != user.Role.EXPERT or not path.startswith('/panel/') or path.startswith(
+        ('/panel/public/', '/panel/locations/', '/panel/appearance/', '/panel/settings/', '/panel/impersonation/status/'),
+    )):
+        return
+    if not office_operations_paused(user):
+        return
+    if user.role == user.Role.EXPERT and request.method == 'POST' and path == '/accounts/role-applications/':
+        # The application endpoint independently enforces the suspended-office rule.
+        return
+    raise PermissionDenied('دفتر املاک موقتاً تعطیل است. برای همکاری در دفتر دیگر از بخش ارتقای حساب اقدام کنید.')
 
 
 def can_manage_expert_session(actor, target):

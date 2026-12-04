@@ -15,6 +15,7 @@ export type Application = {
     zibal_checkout?: {review_required: boolean; track_id?: string; retry_verification_url?: string}
 }
 export type WorkflowState = {
+    can_reuse_expert_profile?: boolean
     office_transition?: {rules: string[]; version: string} | null
     payment_provider?: 'manual' | 'zibal'
     demo_gateway: GatewayOptions; own: Application[]; incoming: Application[]; reviewed: Application[]; plans: Plan[]; terms: string

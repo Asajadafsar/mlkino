@@ -9,13 +9,17 @@ from accounts.office_activation import HandoverConflict, activate_office_role
 
 @transaction.atomic
 def activate_previously_approved_office(application_id):
-    row = RoleApplication.objects.select_for_update().filter(
+    pending = RoleApplication.objects.filter(
         pk=application_id, kind=RoleApplication.Kind.OFFICE,
         status=RoleApplication.Status.AWAIT_PAY, reviewed_at__isnull=False,
-    ).first()
+    )
+    applicant_id = pending.values_list('applicant_id', flat=True).first()
+    if not applicant_id:
+        return False
+    applicant = User.objects.select_for_update().get(pk=applicant_id)
+    row = pending.select_for_update().first()
     if not row:
         return False
-    applicant = User.objects.select_for_update().get(pk=row.applicant_id)
     if (applicant.role not in (User.Role.USER, User.Role.EXPERT)
             or applicant.role != row.details.get('applicant_role', User.Role.USER)
             or not applicant.is_active or applicant.account_status != User.AccountStatus.ACTIVE):

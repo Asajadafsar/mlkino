@@ -16,7 +16,7 @@ import type {RootState} from '../../redux/store'
 import {ImpersonationBanner} from '../../Components/Impersonation/ImpersonationBanner'
 import Box from '@mui/material/Box'
 import {useEffect, useState} from 'react'
-import {Navigate, Route, Routes, useLocation, useNavigate} from 'react-router-dom'
+import {Link, Navigate, Route, Routes, useLocation, useNavigate} from 'react-router-dom'
 import MainLayout from '../../Components/MainLayout'
 
 import DashboardLayout from '../Dashboard/DashboardLayout'
@@ -245,11 +245,16 @@ export function Home(props) {
             >
                 <ImpersonationBanner />
                 {user.role === UserRole.EXPERT && user.office_paused &&
-                    <Alert severity="warning">دفتر املاک شما موقتاً تعطیل است. عملیات کاری پس از بازگشایی دفتر دوباره در دسترس است.</Alert>}
+                    <Alert severity="warning" action={<Button component={Link} to="/role-applications?request=expert">ورود کد دفتر جدید</Button>}>
+                        دفتر فعلی بسته است. پس از تأیید همکاری در دفتر مقصد، پرونده‌های کارشناسی در دسترس قرار می‌گیرند.
+                    </Alert>}
                 <Box
                     sx={{minWidth: 0}}
                 >
-                    <Suspense fallback={<Stack alignItems="center" p={5}><CircularProgress aria-label="بارگذاری صفحه"/></Stack>}><Routes>
+                    {user.role === UserRole.EXPERT && user.office_paused &&
+                        !['/role-applications', '/users/expert/collaboration', '/my-announcements', '/profile'].includes(location.pathname)
+                        ? <Button sx={{mt: 2}} component={Link} to="/role-applications?request=expert">درخواست همکاری با دفتر جدید</Button>
+                        : <Suspense fallback={<Stack alignItems="center" p={5}><CircularProgress aria-label="بارگذاری صفحه"/></Stack>}><Routes>
                         <Route path="my-announcements" element={<Navigate to="/profile?tab=notifications" replace/>}/>
                         <Route path="role-applications" element={<Onboarding/>}/>
                         <Route path="users/expert/collaboration" element={<Onboarding/>}/>
@@ -436,7 +441,7 @@ export function Home(props) {
                         />
                         <Route path="tasks" element={<TasksList />} />
                         <Route path="tasks/:id" element={<TasksEdit />} />
-                    <Route path="*" element={<Alert severity="info" action={<Button onClick={()=>navigate('/dashboard')}>پیشخوان</Button>}>صفحه موردنظر پیدا نشد. مسیر را بررسی کنید.</Alert>}/></Routes></Suspense>
+                    <Route path="*" element={<Alert severity="info" action={<Button onClick={()=>navigate('/dashboard')}>پیشخوان</Button>}>صفحه موردنظر پیدا نشد. مسیر را بررسی کنید.</Alert>}/></Routes></Suspense>}
                 </Box>
             </Box>
         </FeatureRouteGuard></MainLayout></RealtimeProvider></FavoritesProvider></PanelSettingsProvider>
