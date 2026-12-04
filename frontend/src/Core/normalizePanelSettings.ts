@@ -11,6 +11,7 @@ export function normalizePanelSettings(value:unknown):PanelSettingsState {
   for(const [key,fallback] of Object.entries(defaults))if(typeof source[key]===typeof fallback)merged[group][key]=source[key]
   if(group==='features'||group==='fields')for(const [key,entry] of Object.entries(source))if(typeof entry==='boolean')merged[group][key]=entry
  }
+ if(!object(merged.recordForms.config))merged.recordForms.config={}
  if(!object(merged.technicalFields.config))merged.technicalFields.config={}
  merged.general.language='fa-IR';merged.general.dateFormat='YYYY/MM/DD'
  try{new Intl.DateTimeFormat('fa-IR',{timeZone:merged.general.timezone}).format()}catch{merged.general.timezone='Asia/Tehran'}

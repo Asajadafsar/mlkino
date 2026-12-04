@@ -1,11 +1,14 @@
-import {useContext} from 'react'
-import {usePanelSettings} from '../../../Core/PanelSettingsContext'
-import {FieldScope,fieldVisible} from '../FieldScope'
+import {Typography} from '@mui/material'
+import {useRecordFields} from '../RecordFormScope'
 import {CustomImagesField} from '../shared'
 import type {StepProps} from '../types'
 
 export function ImagesStep({property,setProperty}: Pick<StepProps, 'property' | 'setProperty'>) {
-    const {settings}=usePanelSettings();const scope=useContext(FieldScope)
-    if(!fieldVisible(settings.fields,scope,'images'))return null
-    return <CustomImagesField key="images" name="images" images={property.images} setData={setProperty} label="تصاویر" />
+    const fields = useRecordFields()
+    if (!fields.visible('images')) return null
+    const hint = fields.hint('images')
+    return <>
+        <CustomImagesField name="images" images={property.images} setData={setProperty} label={fields.label('images', 'تصاویر')}/>
+        {hint && <Typography variant="caption" color="text.secondary">{hint}</Typography>}
+    </>
 }

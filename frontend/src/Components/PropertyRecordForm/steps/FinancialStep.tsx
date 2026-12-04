@@ -1,3 +1,4 @@
+import {useRecordFields} from '../RecordFormScope'
 import {useEffect, useRef, useState} from 'react'
 import {InputAdornment} from '@mui/material'
 
@@ -105,7 +106,8 @@ export function FinancialStep({property, setProperty, resource, mode}: ModeStepP
     const isMortgageRentFile = property.contractType === 'رهن و اجاره' && mode === 'file'
     const budgetType: BudgetType = (property.budgetType as BudgetType) || 'رهن و اجاره'
     const showMortgagePrice = !isMortgageRentFile || budgetType !== 'اجاره کامل'
-    const priceByFloor = mode === 'file' && property.propertyType === 'ساختمان یکجا' && property.technical?.priceMode === 'floor'
+    const presentation = useRecordFields()
+    const priceByFloor = presentation.visible('priceMode') && presentation.visible('floorPrices') && mode === 'file' && property.propertyType === 'ساختمان یکجا' && property.technical?.priceMode === 'floor'
     const showMonthlyRent = !isMortgageRentFile || budgetType !== 'رهن کامل'
 
     return (

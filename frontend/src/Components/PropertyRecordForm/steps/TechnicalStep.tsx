@@ -1,7 +1,7 @@
+import {Typography} from '@mui/material'
 import {DocumentFields, FileTechnicalFields} from './FileTechnicalFields'
 import CustomTechnicalFields from './CustomTechnicalFields'
-import {useContext} from 'react'
-import {FieldScope,fieldVisible} from '../FieldScope'
+import {useRecordFields} from '../RecordFormScope'
 import {FloorChoices} from '../components/CheckboxChoices'
 import {usePanelSettings} from '../../../Core/PanelSettingsContext'
 import {
@@ -15,16 +15,15 @@ import {
     OCCUPANCY_OPTIONS,
 } from '../constants'
 import {AmenitiesGrid} from '../components/AmenitiesGrid'
-import {RangeField} from '../components/RangeField'
 import {CustomSelectField, CustomTextField, GridProducer} from '../shared'
 import type {ModeStepProps} from '../types'
 import {toSelectOptions} from '../utils'
 
 export function TechnicalStep({property, setProperty, resource, mode}: ModeStepProps) {
     const isLand=['زمین','زمین و کلنگی','کشاورزی'].includes(property.propertyType)
-    const fieldScope=useContext(FieldScope)
+    const presentation = useRecordFields()
     const {settings}=usePanelSettings()
-    const rules = mode === 'file' ? settings.technicalFields?.config?.[property.propertyType] : undefined
+    const rules = !presentation.form && mode === 'file' ? settings.technicalFields?.config?.[property.propertyType] : undefined
     const hidden = new Set(rules?.hiddenBuiltins)
     const custom = <CustomTechnicalFields fields={rules?.fields || []} property={property} setProperty={setProperty}/>
     if (mode === 'file' && property.propertyType !== 'آپارتمان') {
@@ -142,7 +141,7 @@ export function TechnicalStep({property, setProperty, resource, mode}: ModeStepP
                         options={toSelectOptions(DIRECTION_OPTIONS)}
                     />,
                     mode === 'request' ? (
-                        <FloorChoices key="floorPreferences" value={property.floorPreferences || []} onChange={next=>setProperty(prev=>({...prev,floorPreferences:next}))}/>
+                        <FloorChoices key="floorPreferences" label="طبقات موردنظر" value={property.floorPreferences || []} onChange={next=>setProperty(prev=>({...prev,floorPreferences:next}))}/>
                     ) : (
                         <CustomTextField
                             key="totalFloor"
@@ -171,7 +170,10 @@ export function TechnicalStep({property, setProperty, resource, mode}: ModeStepP
                 ].filter(element=>!hidden.has(String(element.key)) && (!isLand||!['roomCount','occupancyStatus','bathroom','heating','cooling','flooring','facade','totalFloor','floor','floorPreferences'].includes(String(element.key))))}
             />
 
-            {!hidden.has('amenities') && fieldVisible(settings.fields,fieldScope,'amenities') && <AmenitiesGrid
+            {!hidden.has('amenities') && presentation.visible('amenities') && <>
+                {presentation.field('amenities')?.label && <Typography>{presentation.label('amenities', 'امکانات')}</Typography>}
+                {presentation.hint('amenities') && <Typography variant="caption">{presentation.hint('amenities')}</Typography>}
+                <AmenitiesGrid
                 value={property.amenities}
                 onChange={(next) =>
                     setProperty((prev) => ({
@@ -181,7 +183,7 @@ export function TechnicalStep({property, setProperty, resource, mode}: ModeStepP
                 }
                 // در «آگهی» لیست نقاط قوت تبلیغاتی، جدا از امکانات فنی ساختمان است
                 options={mode === 'ad' ? AD_AMENITIES_OPTIONS : undefined}
-            />}
+            /></>}
             {custom}
         </>
     )

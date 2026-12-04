@@ -13,12 +13,13 @@ from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import PropertyRecord, AgencyExpertLink
 from .property_technical import clean_technical
-from .technical_field_settings import PROPERTY_TYPES, apply_custom_technical_values, technical_rules
+from .technical_field_settings import BUILTINS, PROPERTY_TYPES, apply_custom_technical_values
+from .record_form_settings import record_rules
 from .settings_api import envelope, is_superadmin, http_url
 
 FLOORS = {'طبقه اول', 'طبقه آخر', 'پیلوت', 'فرقی نمی‌کند', 'سایر طبقات'}
 NUMBERS = {'area','totalPrice','pricePerMeter','rent','mortgagePrice','monthlyRent','latitude','longitude','buildYear','roomCount','totalFloor','floor','areaFrom','areaTo','totalPriceFrom','totalPriceTo','mortgagePriceFrom','mortgagePriceTo','monthlyRentFrom','monthlyRentTo','monthlyCharge','monthlyChargeFrom','monthlyChargeTo'}
-FIELDS = NUMBERS | {'contractType','propertyType','priority','landUse','documentType','province','county','city','district','neighborhood','address','budgetType','status','publicationStatus','requestStatus','assignedTo','vacateDate','occupancyDate','occupancyStatus','bathroom','heating','cooling','flooring','facade','direction','amenities','ownerName','ownerPhone','ownerPhone2','ownerJob','customerName','customerPhone','customerPhone2','customerJob','description','internalNote','images','virtualTourLink','floorPreferences','requesterType','title','documentTypeOther','technical','virtualTourUrl','otherLink','external_links'}
+FIELDS = NUMBERS | {'contractType','propertyType','priority','landUse','documentType','province','county','city','district','neighborhood','address','budgetType','status','publicationStatus','requestStatus','assignedTo','vacateDate','occupancyDate','occupancyStatus','mortgageTerms','bathroom','heating','cooling','flooring','facade','direction','amenities','ownerName','ownerPhone','ownerPhone2','ownerJob','customerName','customerPhone','customerPhone2','customerJob','description','internalNote','images','virtualTourLink','floorPreferences','requesterType','title','documentTypeOther','technical','virtualTourUrl','otherLink','external_links'}
 PARTY_IDS = {'ownerNationalId', 'ownerNationalCode', 'customerNationalId', 'customerNationalCode'}
 FIELDS -= PARTY_IDS
 LAND_USES = {'مسکونی', 'تجاری', 'اداری', 'کشاورزی', 'باغی', 'اوقاف', 'مسکن ملی'}
@@ -94,30 +95,52 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
     else: incoming=request.data
     if not isinstance(incoming,dict): raise ValidationError('اطلاعات فرم معتبر نیست.')
     data={**{key:value for key,value in (previous or {}).items() if key not in PARTY_IDS}, **{key:value for key,value in incoming.items() if key in FIELDS}}
-    for key in (('contractType','propertyType') if incoming.get('publicationStatus')=='draft' else ('contractType','propertyType','city')):
+    for key in ('contractType', 'propertyType'):
         if not isinstance(data.get(key),str) or not data[key].strip(): raise ValidationError({key:'این فیلد الزامی است.'})
     if data['contractType'] not in ('فروش','رهن و اجاره'): raise ValidationError({'contractType':'نوع معامله معتبر نیست.'})
-    for key in (FIELDS-NUMBERS-{'district','neighborhood','amenities','images','virtualTourLink','external_links','floorPreferences','technical'}) & data.keys():
-        if data[key] is None: data[key]=''
-        if not isinstance(data[key],str) or len(data[key])>10000: raise ValidationError({key:'متن معتبر وارد کنید.'})
-    land_use = record_field(data, 'landUse')
     data['propertyType'] = property_type(data['propertyType'])
     if data['propertyType'] not in PROPERTY_TYPES and data['propertyType'] != property_type((previous or {}).get('propertyType')):
         raise ValidationError({'propertyType':'نوع ملک معتبر انتخاب کنید.'})
-    rules = technical_rules(data['propertyType']) if kind == 'file' else {}
+    rules = record_rules(kind, data['propertyType'])
     hidden = set(rules.get('hiddenBuiltins', []))
+    if kind == 'file' and request.user.role not in ('agency', 'expert'):
+        # The owner workflow uses explicit draft and submit actions outside the form.
+        hidden.discard('publicationStatus')
+    existing = previous or {}
     saved_for_type = previous if previous and property_type(previous.get('propertyType')) == data['propertyType'] else {}
     if 'documentType' in hidden:
         hidden.add('documentTypeOther')
-    for key in hidden & FIELDS:
-        if key in saved_for_type:
-            data[key] = saved_for_type[key]
+    if 'propertyMap' in hidden:
+        hidden.update(('latitude', 'longitude'))
+    for key in ('monthlyCharge', 'area', 'totalPrice', 'mortgagePrice', 'monthlyRent'):
+        if key in hidden:
+            hidden.update((key + 'From', key + 'To'))
+    hidden_fields = hidden & FIELDS
+    # Restore a hidden district before checking the neighborhood's parent.
+    for key in sorted(hidden_fields, key=lambda key: key == 'neighborhood'):
+        saved = saved_for_type if key in BUILTINS or key == 'documentTypeOther' else existing
+        if key in ('district', 'neighborhood') and any(
+            data.get(part) != existing.get(part) for part in ('province', 'county', 'city')
+        ):
+            data.pop(key, None)
+        elif key == 'neighborhood' and 'district' not in hidden and data.get('district') != existing.get('district'):
+            data.pop(key, None)
+        elif key in saved:
+            data[key] = saved[key]
         else:
             data.pop(key, None)
-    if kind == 'file' and 'technicalCustomInput' in incoming:
+    if data.get('publicationStatus') != 'draft' and (
+        not isinstance(data.get('city'), str) or not data['city'].strip()
+    ):
+        raise ValidationError({'city': 'این فیلد الزامی است.'})
+    for key in (FIELDS-NUMBERS-{'district','neighborhood','amenities','images','virtualTourLink','external_links','floorPreferences','technical'}) & data.keys():
+        if data[key] is None: data[key]=''
+        if not isinstance(data[key],str) or len(data[key])>10000: raise ValidationError({key:'متن معتبر وارد کنید.'})
+    if 'technicalCustomInput' in incoming:
         data['technicalCustom'] = apply_custom_technical_values(
             data['propertyType'], incoming['technicalCustomInput'], data.get('technicalCustom'), rules,
         )
+    land_use = record_field(data, 'landUse')
     if data['propertyType'] == 'زمین' and land_use:
         if normalize(land_use) not in LAND_USES:
             raise ValidationError({'landUse':'کاربری زمین معتبر انتخاب کنید.'})
@@ -132,9 +155,16 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
     if normalize(data.get('heating')).replace(' ', '') == 'کولرآبی':
         data.pop('heating', None)
     links=data.get('virtualTourLink',{})
+    hidden_links = hidden & {'eitaa', 'telegram', 'instagram'}
+    if hidden_links and isinstance(links, dict):
+        saved_links = existing.get('virtualTourLink') or {}
+        links = {**{key: value for key, value in links.items() if key not in hidden_links},
+                 **{key: saved_links[key] for key in hidden_links if key in saved_links}}
+        if links or 'virtualTourLink' in data:
+            data['virtualTourLink'] = links
     if links and (not isinstance(links,dict) or any(k not in ('eitaa','telegram','instagram') or not isinstance(v,str) or v and not http_url(v) for k,v in links.items())): raise ValidationError({'virtualTourLink':'لینک تور مجازی باید یک نشانی وب معتبر باشد.'})
     if kind == 'file' and request.user.role in ('expert', 'agency'):
-        if 'allowOnlineChat' in incoming:
+        if 'allowOnlineChat' in incoming and 'allowOnlineChat' not in hidden:
             if not isinstance(incoming['allowOnlineChat'], bool):
                 raise ValidationError({'allowOnlineChat': 'وضعیت گفتگو باید روشن یا خاموش باشد.'})
             data['allowOnlineChat'] = incoming['allowOnlineChat']
@@ -159,7 +189,7 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
         data[key]=int(number) if number.is_integer() else number
     if data.get('documentType') != 'سایر':
         data.pop('documentTypeOther', None)
-    elif ('documentType' in incoming or 'documentTypeOther' in incoming) and not data.get('documentTypeOther', '').strip():
+    elif 'documentTypeOther' not in hidden and ('documentType' in incoming or 'documentTypeOther' in incoming) and not data.get('documentTypeOther', '').strip():
         raise ValidationError({'documentTypeOther': 'نوع سند را وارد کنید.'})
     if len(data.get('documentTypeOther', '')) > 120:
         raise ValidationError({'documentTypeOther': 'نوع سند حداکثر ۱۲۰ نویسه است.'})
@@ -180,14 +210,14 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
             for field in ('floorPrices', 'priceMode'):
                 data['technical'].pop(field, None)
         prices = data['technical'].get('floorPrices', [])
-        by_floor = data['technical'].get('priceMode') == 'floor'
+        by_floor = not (hidden & {'priceMode', 'floorPrices'}) and data['technical'].get('priceMode') == 'floor'
         if kind == 'file' and data['contractType'] == 'فروش' and (by_floor or not data.get('totalPrice')):
-            if prices and len(prices) == data.get('totalFloor') and all(prices):
+            if 'floorPrices' not in hidden and prices and len(prices) == data.get('totalFloor') and all(prices):
                 data['totalPrice'] = sum(prices)
                 data['pricePerMeter'] = round(data['totalPrice'] / data['area']) if data.get('area') else 0
             elif by_floor:
                 data.pop('totalPrice', None)
-    if kind == 'file' and require_complete and incoming.get('publicationStatus') != 'draft':
+    if kind == 'file' and require_complete and data.get('publicationStatus') != 'draft':
         require_file_fields(data)
     if kind == 'file' and data.get('totalFloor') is not None and data.get('floor', 0) > data['totalFloor']:
         if not previous or any(str(data.get(key)) != str(previous.get(key)) for key in ('floor', 'totalFloor')):
@@ -241,7 +271,7 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
             if not re.fullmatch(r'\+?\d{8,15}',clean):raise ValidationError({prefix+'Phone2':'تلفن دوم معتبر وارد کنید.'})
             data[prefix+'Phone2']=clean
     if len(json.dumps(data,ensure_ascii=False))>100000: raise ValidationError('حجم اطلاعات بیش از حد مجاز است.')
-    uploads=request.FILES.getlist('images') if hasattr(request,'FILES') else []
+    uploads=request.FILES.getlist('images') if hasattr(request,'FILES') and 'images' not in hidden else []
     if len(uploads)>15: raise ValidationError({'images':'حداکثر ۱۵ تصویر مجاز است.'})
     for upload in uploads:
         if upload.size>5*1024*1024: raise ValidationError({'images':'حجم تصویر باید کمتر از ۵ مگابایت باشد.'})
@@ -293,7 +323,15 @@ class PropertyListView(APIView):
         audience=params.get('requesterType')
         if audience: rows=[r for r in rows if r.data.get('requesterType','customer')==audience]
         search=normalize(params.get('search'))
-        if search: rows=[r for r in rows if search in normalize(' '.join(str(v) for k,v in r.data.items() if k not in PARTY_IDS | {'images','virtualTourLink','privateDocuments'}))]
+        if search:
+            def searchable(row):
+                values = [str(value) for key, value in row.data.items()
+                          if key not in PARTY_IDS | {'images', 'virtualTourLink', 'privateDocuments', 'technicalCustom'}]
+                values.extend(str(entry) for entry in row.data.get('technicalCustom', {}).values()
+                              if entry.get('type') != 'nationalCode')
+                return search in normalize(' '.join(values))
+
+            rows = [row for row in rows if searchable(row)]
         from .geography_api import county_name
         for key in ['propertyType','contractType','province','county','city','district','neighborhood','status','roomCount','buildYear','totalFloor','floor','landUse','documentType']:
             expected=property_type(params.get(key)) if key == 'propertyType' else normalize(params.get(key))

@@ -1,7 +1,7 @@
 import GatewaySettings from './GatewaySettings'
 import GeographySettings from './GeographySettings'
 import {FieldSettings} from './FieldSettings'
-import TechnicalFieldSettings, {prepareTechnicalFields} from './TechnicalFieldSettings'
+import RecordFormSettings from './RecordFormSettings'
 import {apiErrorMessage} from '../../Core/ApiError'
 import {useEffect, useRef, useState} from 'react'
 import {Alert, Box, Button, LinearProgress, Stack, Typography, Paper, List, ListItemButton, ListItemIcon, ListItemText} from '@mui/material'
@@ -40,12 +40,12 @@ export default function PanelSettings() {
     const saveChanges = async () => {
         setSaving(true); setMessage(''); setSaveError('')
         try {
-            await save({...settings, technicalFields: {config: prepareTechnicalFields(settings.technicalFields.config)}})
+            await save(settings)
             setMessage('تنظیمات ذخیره و روی پنل اعمال شد.')
         }
         catch (error) {
             const details = (error as {response?: {data?: {errors?: Record<string, string[]>}}})?.response?.data?.errors
-            setSaveError(details?.['technicalFields.config']?.[0] || apiErrorMessage(error, 'ذخیره انجام نشد'))
+            setSaveError(details?.['recordForms.config']?.[0] || details?.['technicalFields.config']?.[0] || apiErrorMessage(error, 'ذخیره انجام نشد'))
         }
         finally {setSaving(false)}
     }
@@ -78,7 +78,7 @@ export default function PanelSettings() {
         {id:'gateway',title:'درگاه پرداخت',description:'تنظیمات پرداخت آزمایشی',icon:<SettingsOutlinedIcon/>},
         {id:'geography',title:'مناطق و محله‌ها',description:'ثبت منطقه و محله هر شهر',icon:<TuneRoundedIcon/>},
         {id:'fields',title:'فیلدهای فرم‌ها',description:'نمایش فیلدها در هر بخش',icon:<TuneRoundedIcon/>},
-        {id:'technical-fields',title:'فیلدهای فنی ملک',description:'فیلدهای هر نوع ملک و نوع پاسخ',icon:<TuneRoundedIcon/>},
+        {id:'technical-fields',title:'فرم ثبت فایل و درخواست',description:'ویرایش مراحل، فیلدها و نوع ورودی',icon:<TuneRoundedIcon/>},
         {id:'features',title:'بخش‌های پنل',description:'نمایش امکانات در منو',icon:<TuneRoundedIcon/>},
     ]
     return <Stack spacing={2.5} className="account-workspace settings-workspace">
@@ -99,7 +99,7 @@ export default function PanelSettings() {
                     {section==='gateway' && isAdmin && <GatewaySettings/>}
                     {section==='geography' && isAdmin && <GeographySettings/>}
                     {section==='fields' && <FieldSettings settings={settings} setSettings={setSettings}/>}
-                    {section==='technical-fields' && <TechnicalFieldSettings settings={settings} setSettings={setSettings}/>}
+                    {section==='technical-fields' && <RecordFormSettings settings={settings} setSettings={setSettings}/>}
                     {section==='features' && <FeatureSettings settings={settings} setSettings={setSettings}/>}
                 </Stack>
                 {section==='theme' && <PanelPreview ref={previewRef} settings={settings}/>}

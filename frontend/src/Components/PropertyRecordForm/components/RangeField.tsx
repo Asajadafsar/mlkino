@@ -8,6 +8,8 @@ export function RangeField({
     baseName,
     label,
     unit,
+    helperText,
+    formatThousands = true,
     property,
     setProperty,
     resource,
@@ -15,6 +17,8 @@ export function RangeField({
     baseName: string
     label: string
     unit?: string
+    helperText?: string
+    formatThousands?: boolean
 }) {
     const fromValue = (property as Record<string, unknown>)[`${baseName}From`] as number
     const toValue = (property as Record<string, unknown>)[`${baseName}To`] as number
@@ -47,7 +51,7 @@ export function RangeField({
                         resource={resource}
                         label="از"
                         defaultValue={fromValue}
-                        thousandSeparator
+                        thousandSeparator={formatThousands}
                         wholeNumber
                         endIcon={unit ? <InputAdornment position="end">{unit}</InputAdornment> : undefined}
                     />
@@ -64,12 +68,13 @@ export function RangeField({
                         resource={resource}
                         label="تا"
                         defaultValue={toValue}
-                        thousandSeparator
+                        thousandSeparator={formatThousands}
                         wholeNumber
                         endIcon={unit ? <InputAdornment position="end">{unit}</InputAdornment> : undefined}
                     />
                 </Box>
             </Stack>
+            {helperText && <Typography variant="caption" color="text.secondary">{helperText}</Typography>}
         </Paper>
     )
 }
