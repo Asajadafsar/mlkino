@@ -54,6 +54,58 @@ class DashboardEstateTests(TestCase):
         self.assertEqual([row['id'] for row in rows],[self.file.pk])
         self.assertNotIn('ownerPhone',rows[0])
 
+    def test_browse_exposes_only_public_files_and_requests_to_an_ordinary_user(self):
+        self.file.publication_state = 'published'
+        self.file.data['ownerPhone'] = 'private'
+        self.file.save()
+        row = PropertyRecord.objects.create(kind='request', created_by=self.other, office=self.other,
+            publication_state='published', data={'title': 'درخواست عمومی قم', 'province': 'قم', 'city': 'قم',
+                'district': ['منطقه ۴'], 'totalPriceTo': 900, 'contractType': 'فروش', 'internalNote': 'private'})
+        foreign = PropertyRecord.objects.filter(created_by=self.other, kind='file').first()
+        foreign.publication_state = 'published'
+        foreign.save(update_fields=['publication_state'])
+        result = self.get(self.user, browse='1', map_layers='files|requests|experts|contracts',
+                          detail='1', province='قم', city='قم', district='منطقه ۴', sort='price_desc')
+        self.assertEqual(result.status_code, 200, result.data)
+        values = result.data['data']['rows']
+        self.assertEqual([entry['id'] for entry in values], [row.pk, self.file.pk])
+        self.assertTrue(all(entry['public'] for entry in values))
+        self.assertNotContains(result, 'private')
+        self.assertEqual(self.get(self.user, browse='1', map_layers='files|requests').data['data']['matching_items'], 3)
+        for entry in values:
+            self.assertEqual(self.client.get(f'/panel/public/catalog/{entry["id"]}/').status_code, 200)
+
+    def test_professional_map_keeps_workspace_scope_and_advanced_search_defaults_to_office(self):
+        from accounts.models import AgencyProfile, DeviceSession
+        AgencyProfile.objects.create(manager=self.agency, agency_name='دفتر قم', office_province='قم', office_city='قم')
+        office_request = PropertyRecord.objects.create(kind='request', created_by=self.agency, office=self.agency,
+            data={'title': 'درخواست دفتر', 'province': 'قم', 'city': 'قم'})
+        other_city = PropertyRecord.objects.create(kind='request', created_by=self.expert, office=self.agency,
+            data={'title': 'درخواست خارج از شهر دفتر', 'province': 'تهران', 'city': 'تهران'})
+        DeviceSession.objects.create(user=self.expert, refresh_key='example-session', expires_at=timezone.now()+timedelta(days=1))
+        agency = self.get(self.agency, browse='1', map_layers='files|requests').data['data']
+        self.assertEqual(agency['search_location'], {'province': 'قم', 'city': 'قم'})
+        self.assertEqual(agency['online_experts'], 1)
+        self.assertIn(office_request.pk, {entry['id'] for entry in agency['rows']})
+        self.assertIn(other_city.pk, {entry['id'] for entry in agency['rows']})
+        expert = self.get(self.expert, browse='1', advanced='1', province='تهران', city='تهران',
+                          map_layers='files|requests').data['data']
+        self.assertEqual([entry['id'] for entry in expert['rows']], [self.file.pk])
+        self.assertIsNone(expert['online_experts'])
+        self.assertEqual(self.get(self.admin, browse='1', map_layers='files|requests').data['data']['matching_items'], 5)
+
+    def test_public_map_pagination_advances_both_list_and_markers(self):
+        rows = PropertyRecord.objects.bulk_create([
+            PropertyRecord(kind='file', created_by=self.other, office=self.other, publication_state='published',
+                data={'province': 'قم', 'city': 'قم', 'latitude': 34.6, 'longitude': 50.8})
+            for _ in range(101)
+        ])
+        result = self.get(self.user, browse='1', map_layers='files', detail='1', paginate='1', page='2').data['data']
+        self.assertEqual(result['matching_items'], 101)
+        self.assertEqual([row['id'] for row in result['points']], [rows[0].pk])
+        self.assertEqual([row['id'] for row in result['rows']], [rows[0].pk])
+        self.assertFalse(result['has_more'])
+
     def test_map_tiles_touching_iran_are_available_even_when_center_is_outside(self):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch,Mock

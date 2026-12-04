@@ -763,10 +763,7 @@ class PanelUserListView(APIView):
             view=self,
         )
 
-        serializer = PanelUserListSerializer(
-            page,
-            many=True,
-        )
+        serializer = PanelUserListSerializer(page, many=True, context={'request': request})
 
         return success_response(
             message="لیست کاربران",

@@ -6,10 +6,10 @@ import 'leaflet/dist/leaflet.css'
 import {PANEL_URL} from '../../Core/APP_URL'
 
 export type CityPoint = {
-    city: string; province: string; id?: number | string; title?: string; district?: string; neighborhood?: string
+    city: string; province: string; id?: number | string; title?: string; district?: string | string[]; neighborhood?: string | string[]
     precision?: string; office?: string; kind?: string; count: number; latitude: number; longitude: number
     propertyType?: string; area?: number; contractType?: string; totalPrice?: number; mortgagePrice?: number
-    online?: number | boolean
+    online?: number | boolean; public?: boolean
 }
 
 const precisionLabels: Record<string, string> = {
@@ -88,6 +88,11 @@ export default function DashboardMap({points, onSelect, matching, mapped, onExpa
                 details.textContent = [point.province, point.city, point.district, point.neighborhood, point.office,
                     precisionLabels[point.precision || '']].filter(Boolean).join(' · ')
                 popup.append(title, details)
+                if (point.online !== undefined) {
+                    const status = document.createElement('span')
+                    status.textContent = point.online ? 'آنلاین' : 'آفلاین'
+                    popup.append(status)
+                }
                 if (point.precision !== 'demo') {
                     const button = document.createElement('button')
                     button.textContent = point.id ? 'مشاهده جزئیات' : 'مشاهده فایل‌های این شهر'

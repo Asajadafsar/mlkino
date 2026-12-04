@@ -238,6 +238,7 @@ class PanelUserListSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "full_name",
+            "avatar",
             "role",
             "role_display",
             "user_type",

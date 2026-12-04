@@ -37,6 +37,26 @@ test('applicant sees payment instructions only in the approved payment stage', a
     expect(await screen.findByText('شناسه پرداخت برای بررسی ارسال شد.')).toBeVisible()
 })
 
+test('mobile applicant opens expert and office forms in a dialog', async () => {
+    const original = window.matchMedia
+    window.matchMedia = jest.fn().mockImplementation(query => ({
+        matches: query === '(max-width: 800px)', media: query, addListener: jest.fn(), removeListener: jest.fn(),
+    }))
+    try {
+        show('user', base)
+        fireEvent.click(await screen.findByRole('button', {name: 'درخواست کارشناسی'}))
+        const expert = within(screen.getByRole('dialog', {name: 'درخواست تبدیل به کارشناس'}))
+        expect(expert.getByLabelText('کد دفتر املاک')).toBeVisible()
+        fireEvent.click(expert.getByRole('button', {name: 'بستن فرم درخواست'}))
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        fireEvent.click(screen.getByRole('button', {name: 'درخواست املاکی'}))
+        const office = within(screen.getByRole('dialog', {name: 'درخواست تبدیل به املاکی'}))
+        expect(office.getByRole('group', {name: 'پلن دفتر'})).toBeVisible()
+    } finally {
+        window.matchMedia = original
+    }
+})
+
 test('admin can approve the application without entering a receipt first', async () => {
     show('superadmin', {...base, incoming: [{...request, status: 'pending', completion_percent: 100, review_actions: ['approve', 'reject', 'fix']}]})
     const approve = await screen.findByRole('button', {name: 'تأیید درخواست'})

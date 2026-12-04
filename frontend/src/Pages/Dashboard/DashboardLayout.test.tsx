@@ -26,10 +26,11 @@ test('reference search opens the filtered list while the compact map shows prope
 
  const section=within(screen.getByLabelText('نقشه و فهرست ملکینو'))
  expect(section.queryByRole('checkbox')).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}))
  fireEvent.change(screen.getAllByRole('combobox',{name:'نوع ملک',exact:true})[0],{target:{value:'آپارتمان'}})
  fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'۱۲۳۴'}})
  fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}))
- const explorer=within(await screen.findByRole('dialog'))
+ const explorer=within(await screen.findByRole('dialog',{name:'نقشه و فهرست تمام‌عرض ملکینو'}))
  expect((explorer.getByRole('checkbox',{name:'فایل‌های ملکی'}) as HTMLInputElement).checked).toBe(true)
  expect(explorer.getByRole('button',{name:'فهرست'}).getAttribute('aria-pressed')).toBe('true')
  await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.some(([url])=>String(url).includes('propertyType=')&&String(url).includes('priceFrom=1234'))).toBe(true))
@@ -38,10 +39,10 @@ test('agency removes extra reports and invalid ranges do not navigate',async()=>
  show('agency','0001')
  expect(screen.getByText('0001')).toBeTruthy()
  expect(screen.getByRole('button',{name:'کپی کد دفتر'})).toBeTruthy()
- expect(screen.queryByRole('heading',{name:'عملکرد دفتر و کارشناسان من'})).toBeNull();fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'500'}});fireEvent.change(screen.getByLabelText('قیمت تا (تومان)'),{target:{value:'100'}});fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}));expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeTruthy();expect(screen.getByTestId('location').textContent).toBe('/')
+ expect(screen.queryByRole('heading',{name:'عملکرد دفتر و کارشناسان من'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}));expect(screen.queryByRole('combobox',{name:'استان'})).toBeNull();expect(screen.getByRole('combobox',{name:'منطقه'})).toBeTruthy();fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'500'}});fireEvent.change(screen.getByLabelText('قیمت تا (تومان)'),{target:{value:'100'}});fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}));expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeTruthy();expect(screen.getByTestId('location').textContent).toBe('/')
 })
 
-test('selecting a map record reveals a detail form and then opens its live file',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'نقشه فایل‌ها'}, {timeout:5000}));expect(await screen.findByRole('region',{name:'جزئیات مورد انتخاب‌شده'})).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'باز کردن پرونده'}));expect(screen.getByTestId('location').textContent).toBe('/files?demo=0&detail=7')})
+test('selecting a map record reveals a detail form and then opens its live file',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'نقشه فایل‌ها'}, {timeout:5000}));expect(await screen.findByRole('region',{name:'جزئیات مورد انتخاب‌شده'})).toBeTruthy();fireEvent.click(screen.getByRole('link',{name:'باز کردن پرونده'}));expect(screen.getByTestId('location').textContent).toBe('/files?demo=0&detail=7')})
 
 test('superadmin sees geographic aggregates instead of raw recent requests and contracts',async()=>{
  show()
@@ -52,16 +53,30 @@ test('superadmin sees geographic aggregates instead of raw recent requests and c
  await waitFor(()=>expect(DataProvider.get).toHaveBeenCalledWith('dashboard/estate-overview/',expect.anything()))
 })
 
-test('saved dashboard searches restore their filters and do not send writes to the server',async()=>{
+test('draft search filters survive opening and closing before a refresh', async () => {
  show()
+ fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}))
  fireEvent.change(screen.getByRole('textbox',{name:'کد ملک'}),{target:{value:'۷۷'}})
- fireEvent.click(screen.getByRole('button',{name:'ذخیره جستجو'}))
- fireEvent.click(screen.getByRole('button',{name:'ذخیره فیلترهای فعلی'}))
- expect(await screen.findByText('جستجو در این مرورگر ذخیره شد.')).toBeTruthy()
- fireEvent.click(screen.getByRole('button',{name:'پاک‌سازی فیلترها'}))
- expect((screen.getByRole('textbox',{name:'کد ملک'}) as HTMLInputElement).value).toBe('')
- fireEvent.click(screen.getByRole('button',{name:/همه شهرها.*جستجوی ۱/}))
+ fireEvent.click(screen.getByRole('button',{name:'بستن'}))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+ fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}))
  expect((screen.getByRole('textbox',{name:'کد ملک'}) as HTMLInputElement).value).toBe('77')
+ expect(localStorage.getItem('mlkino:dashboard-saved-searches')).toBeNull()
+})
+
+test('ordinary accounts keep national geography and can open a published result', async () => {
+ const original=(DataProvider.get as jest.Mock).getMockImplementation()!
+ ;(DataProvider.get as jest.Mock).mockImplementation((resource,params)=>String(resource).includes('browse=1')
+  ? Promise.resolve({data:{rows:[{id:98,kind:'requests',city:'قم',title:'درخواست عمومی قم',count:1,public:true}],points:[],matching_items:1,mapped_items:0,offices:[]}})
+  : original(resource,params))
+ show('user')
+ fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}))
+ expect(screen.getByRole('combobox',{name:'استان'})).toBeTruthy()
+ fireEvent.change(screen.getByLabelText('مرتب‌سازی نتایج'),{target:{value:'price_desc'}})
+ fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}))
+ const link=await screen.findByRole('link',{name:'درخواست عمومی قم'})
+ expect(link.getAttribute('href')).toMatch(/\/requests\/98$/)
+ await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.some(([url])=>String(url).includes('sort=price_desc'))).toBe(true))
 })
 
 test('featured cards and latest property rows use server records and live routes',async()=>{

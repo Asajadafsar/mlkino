@@ -1,3 +1,4 @@
+import {propertyResultHref} from './propertyBrowse'
 import {Button, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography} from '@mui/material'
 import {Link} from 'react-router-dom'
 import type {CityPoint} from './DashboardMap'
@@ -9,20 +10,14 @@ export const layerLabels: Record<string, string> = {
 
 export default function DashboardResults({rows, demo, total, onSelect}: {rows: CityPoint[]; demo: boolean; total: number; onSelect?: (point:CityPoint)=>void}) {
     if (!rows.length) return <Typography sx={{p: 2}}>موردی با فیلترهای انتخاب‌شده پیدا نشد.</Typography>
-    const routeFor = (row: CityPoint) => {
-        if (!row.id || demo) return undefined
-        if (row.kind === 'files' || row.kind === 'requests') return '/' + row.kind + '?demo=0&detail=' + row.id
-        if (row.kind === 'contracts') return '/contracts'
-        return undefined
-    }
     return <Stack spacing={1}>
         <TableContainer>
             <Table size="small">
                 <TableHead><TableRow>{['عنوان', 'نوع', 'محدوده', 'دفتر', 'حضور', 'جزئیات'].map(label => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead>
                 <TableBody>{rows.map(row => {
-                    const route = routeFor(row)
+                    const route = demo ? undefined : propertyResultHref(row)
                     return <TableRow key={row.kind + '-' + row.id}>
-                        <TableCell>{route ? <Link to={route}>{row.title}</Link> : row.title}</TableCell>
+                        <TableCell>{route ? row.public ? <a href={route}>{row.title}</a> : <Link to={route}>{row.title}</Link> : row.title}</TableCell>
                         <TableCell>{layerLabels[row.kind || '']}</TableCell>
                         <TableCell>{[row.province, row.city, row.district, row.neighborhood].filter(Boolean).join('، ') || 'ثبت نشده'}</TableCell>
                         <TableCell>{row.office || '—'}</TableCell>
