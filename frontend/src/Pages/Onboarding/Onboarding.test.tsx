@@ -18,13 +18,13 @@ const base = {
     demo_gateway: {enabled: false, payment_instructions: 'واریز به حساب نمونه', default_result: 'success'},
 }
 
-function show(role: string, data: object) {
+function show(role: string, data: object, url = '/') {
     (useSelector as jest.Mock).mockReturnValue(role)
     ;(api.get as jest.Mock).mockImplementation((url: string) => Promise.resolve({data: url.endsWith('/office-handovers/')
         ? ((data as {handoverState?: object}).handoverState || {handovers: [], experts: []})
         : data}))
     ;(api.post as jest.Mock).mockResolvedValue({})
-    render(<CurrentUserContext.Provider value={{user:{first_name:'آرش',last_name:'نمونه',phone:'09120000001'} as any,setUser:jest.fn()}}><MemoryRouter><Onboarding/></MemoryRouter></CurrentUserContext.Provider>)
+    render(<CurrentUserContext.Provider value={{user:{first_name:'آرش',last_name:'نمونه',phone:'09120000001'} as any,setUser:jest.fn()}}><MemoryRouter initialEntries={[url]}><Onboarding/></MemoryRouter></CurrentUserContext.Provider>)
 }
 
 beforeEach(() => jest.clearAllMocks())
@@ -223,4 +223,26 @@ test('Zibal is offered for paid applications without the manual receipt field', 
     show('agency', {...base, payment_provider: 'zibal', own: [{...request, status: 'await_pay'}]})
     expect(await screen.findByRole('button', {name: 'پرداخت از طریق زیبال'})).toBeVisible()
     expect(screen.queryByLabelText('شناسه پیگیری پرداخت')).not.toBeInTheDocument()
+})
+
+test('a reviewer follows a notification to the specific request and must enter the rejection reason', async () => {
+    show('agency', {...base, incoming: [
+        {...request, kind: 'expert', status: 'pending', name: 'متقاضی اول', review_actions: ['approve', 'reject']},
+        {...request, id: 8, kind: 'expert', status: 'pending', name: 'متقاضی دوم', details: {job_details: 'رزومهٔ متقاضی دوم'}, review_actions: ['approve', 'reject']},
+    ]}, '/role-applications?application=8')
+    expect(await screen.findByText('رزومهٔ متقاضی دوم')).toBeVisible()
+    const reject = screen.getByRole('button', {name: 'رد درخواست'})
+    fireEvent.click(reject)
+    expect(await screen.findByText('علت رد یا توضیح اصلاح را وارد کنید.')).toBeVisible()
+    expect(api.post).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('علت رد یا توضیح اصلاحات'), {target: {value: 'سابقهٔ مرتبط کافی نیست.'}})
+    fireEvent.click(reject)
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining('/8/decision/'),
+        expect.objectContaining({decision: 'reject', review_note: 'سابقهٔ مرتبط کافی نیست.'})))
+})
+
+test('the applicant can read the stored rejection reason in request history', async () => {
+    show('user', {...base, own: [{...request, kind: 'expert', status: 'rejected', details: {review_note: 'مدارک ناقص است.'}}]},
+        '/role-applications?application=7')
+    expect(await screen.findByText('علت رد: مدارک ناقص است.')).toBeVisible()
 })

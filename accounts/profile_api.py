@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import AccountPreferences, DeviceSession, AccountNotification, ActivityLog
 from .notices import NOTIFICATION_DEFAULTS, PRIVACY_DEFAULTS
+from .role_application_notices import DECISION_NOTICE, REVIEW_NOTICE, pending_reviews
 from .sessions import create_device_session, refresh_key
 from .cookies import REFRESH_COOKIE, set_access_cookie, set_token_cookie, get_token_lifetime
 
@@ -82,11 +83,13 @@ class NotificationsView(APIView):
     def get(self,request):
         rows=AccountNotification.objects.filter(user=request.user)
         if request.query_params.get('view') == 'role-decisions':
-            latest = rows.filter(kind='role_application', read_at__isnull=True).order_by('-pk').first()
+            latest = rows.filter(kind__in=(DECISION_NOTICE, REVIEW_NOTICE), read_at__isnull=True).order_by('-pk').first()
+            managed = getattr(request._request, 'impersonation_session', None) is not None
             result = response({
                 'user_id': request.user.pk,
                 'role': request.user.role,
                 'latest': self.notice_data(latest) if latest else None,
+                'review_pending_count': 0 if managed else pending_reviews(request.user),
             })
         else:
             result = response({

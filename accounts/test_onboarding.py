@@ -92,6 +92,9 @@ class OfficeOnboardingTests(TestCase):
         self.other.save(update_fields=['is_active'])
         self.assertEqual(self.client.get('/accounts/office-lookup/', lookup).status_code, 404)
 
+    def notice_summary(self):
+        return self.client.get('/api/accounts/notifications/', {'view': 'role-decisions'}).data['data']
+
     def test_only_selected_office_can_approve_collaboration(self):
         session = self.applicant_session()
         self.as_user(self.user)
@@ -102,14 +105,30 @@ class OfficeOnboardingTests(TestCase):
         resume = {'kind': 'expert', 'code': code, 'confirm_office': True, 'job_title': 'مشاور', 'specialties': ['فروش'],
                   'experience_years': 2, 'job_details': 'سابقه کار در فروش املاک'}
         self.assertEqual(self.client.post(self.url, {**resume, 'confirm_office': False}, format='json').status_code, 400)
-        response = self.client.post(self.url, resume, format='json')
+        with patch('accounts.notices.get_channel_layer') as layer:
+            layer.return_value.group_send = AsyncMock()
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, resume, format='json')
+            self.assertEqual({call.args[0] for call in layer.return_value.group_send.await_args_list},
+                             {f'inbox_{self.office.pk}', f'inbox_{self.admin.pk}'})
         self.assertEqual(response.status_code, 201, response.data)
         application = response.data['id']
         self.assertEqual(self.client.post(self.url, resume, format='json').status_code, 400)
         for reviewer in (self.user, self.other, self.admin):
             self.as_user(reviewer)
             self.assertEqual(self.decision(application).status_code, 404)
+        self.assertEqual(self.notice_summary()['review_pending_count'], 0)
+        self.assertEqual(self.notice_summary()['latest']['title'], 'درخواست جدید تبدیل به کارشناس')
+        summary = self.client.get(self.url).data['incoming'][0]
+        self.assertTrue(summary['awaiting_office_review'])
+        self.assertFalse(summary['review_actions'])
+        self.assertEqual(summary['details'], {})
         self.as_user(self.office)
+        self.assertEqual(self.notice_summary()['review_pending_count'], 1)
+        self.assertEqual(self.notice_summary()['latest']['link'], f'/role-applications?application={application}')
+        self.assertEqual(self.client.patch('/accounts/notifications/', {}, format='json').status_code, 200)
+        self.assertIsNone(self.notice_summary()['latest'])
+        self.assertEqual(self.notice_summary()['review_pending_count'], 1)
         self.assertEqual(self.client.get(self.url).data['incoming'][0]['details']['specialties'], ['فروش'])
         with patch('accounts.notices.get_channel_layer') as layer:
             layer.return_value.group_send = AsyncMock()
@@ -120,6 +139,7 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(message['event'], 'account.notification')
         self.assertEqual(message['data']['kind'], 'role_application')
         self.assertEqual(self.decision(application).status_code, 400)
+        self.assertEqual(self.notice_summary()['review_pending_count'], 0)
         self.user.refresh_from_db()
         self.assertEqual(self.user.role, 'expert')
         self.assertTrue(AgencyExpert.objects.filter(agency=self.office, expert=self.user, is_active=True).exists())
@@ -143,7 +163,11 @@ class OfficeOnboardingTests(TestCase):
     def test_expert_rejection_is_a_private_notice_with_reason(self):
         row = RoleApplication.objects.create(applicant=self.user, office=self.office, kind='expert')
         self.as_user(self.office)
+        self.assertEqual(self.decision(row.pk, decision='reject', review_note='  ').status_code, 400)
+        self.assertEqual(self.notice_summary()['review_pending_count'], 1)
+        self.assertFalse(self.user.notifications.exists())
         self.assertEqual(self.decision(row.pk, decision='reject', review_note='توضیح دفتر').status_code, 200)
+        self.assertEqual(self.notice_summary()['review_pending_count'], 0)
         self.as_user(self.user)
         notices = self.client.get('/accounts/notifications/').data['data']['results']
         self.assertEqual(notices[0]['title'], 'درخواست همکاری رد شد')
@@ -175,20 +199,25 @@ class OfficeOnboardingTests(TestCase):
             self.as_user(destination)
             office_queue = self.client.get(self.url).data['incoming']
             self.assertIn('approve', office_queue[0]['review_actions'])
+            self.assertEqual(self.notice_summary()['review_pending_count'], 1)
             with closing(self.client.get(resume_url)) as download:
                 self.assertEqual(b''.join(download.streaming_content), pdf)
             self.assertEqual(self.decision(pk).data['status'], 'pending')
             self.assertFalse(self.client.get(self.url).data['incoming'][0]['review_actions'])
+            self.assertEqual(self.notice_summary()['review_pending_count'], 0)
             self.office.refresh_from_db()
             self.assertEqual(self.office.role, 'agency')
             self.as_user(self.admin)
             admin_queue = self.client.get(self.url).data['incoming']
+            self.assertEqual(self.notice_summary()['review_pending_count'], 1)
+            self.assertEqual(self.notice_summary()['latest']['title'], 'درخواست کارشناسی آمادهٔ بررسی نهایی است')
             self.assertIn('approve', admin_queue[0]['review_actions'])
             with closing(self.client.get(resume_url)) as download:
                 self.assertEqual(download.status_code, 200)
                 self.assertEqual(download['Cache-Control'], 'private, no-store')
                 self.assertEqual(b''.join(download.streaming_content), pdf)
             self.assertEqual(self.decision(pk).data['status'], 'approved')
+            self.assertEqual(self.notice_summary()['review_pending_count'], 0)
         self.office.refresh_from_db()
         self.assertEqual(self.office.role, 'expert')
         self.assertTrue(AgencyExpert.objects.filter(expert=self.office, agency=destination, is_active=True).exists())
@@ -246,6 +275,9 @@ class OfficeOnboardingTests(TestCase):
             self.assertEqual(self.decision(application).status_code, 404)
             self.assertEqual(self.client.get(urls['license']).status_code, 404)
             self.as_user(self.admin)
+            self.assertEqual(self.notice_summary()['review_pending_count'], 1)
+            self.assertEqual(self.notice_summary()['latest']['title'], 'درخواست جدید تبدیل به املاکی')
+            self.assertEqual(self.notice_summary()['latest']['link'], f'/role-applications?application={application}')
             submitted = self.client.get(self.url).data['incoming'][0]
             self.assertEqual(submitted['completion_percent'], 100)
             self.assertEqual(submitted['profile']['agency_name'], 'دفتر جدید')
@@ -261,6 +293,7 @@ class OfficeOnboardingTests(TestCase):
                     self.assertTrue(b''.join(download.streaming_content).startswith(b'RIFF'))
             self.assertEqual(self.client.get(self.url).data['incoming'][0]['profile']['agency_name'], 'دفتر جدید')
             self.assertEqual(self.decision(application).data['status'], 'await_pay')
+            self.assertEqual(self.notice_summary()['review_pending_count'], 0)
             self.assertEqual(self.decision(application, decision='reject', review_note='نتیجه بررسی').status_code, 200)
             self.assertEqual(self.client.get(self.url).data['reviewed'][0]['completion_percent'], 100)
             self.as_user(self.user)

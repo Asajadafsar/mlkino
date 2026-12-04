@@ -105,3 +105,34 @@ test('a later approval is recovered on the next check with no WebSocket event', 
         store.dispatch(clearRole())
     }
 })
+
+
+function ReviewCounter() {
+    const {pendingRoleReviews, refreshRoleReviews} = useRealtime()
+    return <><output data-testid="pending-reviews">{pendingRoleReviews}</output>
+        <button onClick={refreshRoleReviews}>refresh reviews</button></>
+}
+
+test('a reviewer notice updates the pending count and a completed review clears it', async () => {
+    Object.defineProperty(window, 'WebSocket', {configurable: true, value: Socket})
+    let count = 0
+    ;(api.get as jest.Mock).mockImplementation(async (path: string) => ({
+        data: {data: path.includes('view=role-decisions')
+            ? {user_id: 3, role: 'superadmin', review_pending_count: count}
+            : []},
+    }))
+    const view = render(<Provider store={store}><CurrentUserContext.Provider value={{
+        user: {id: 3, role: 'superadmin'} as any, setUser: jest.fn(),
+    }}><RealtimeProvider><ReviewCounter/></RealtimeProvider></CurrentUserContext.Provider></Provider>)
+    expect(screen.getByTestId('pending-reviews').textContent).toBe('0')
+    count = 2
+    act(() => ws.onmessage({data: JSON.stringify({
+        event: 'account.notification', data: {id: 11, kind: 'role_application_review', title: 'درخواست جدید تبدیل به املاکی'},
+    })}))
+    expect(await screen.findByText('درخواست جدید تبدیل به املاکی')).toBeTruthy()
+    await waitFor(() => expect(screen.getByTestId('pending-reviews').textContent).toBe('2'))
+    count = 0
+    fireEvent.click(screen.getByText('refresh reviews'))
+    await waitFor(() => expect(screen.getByTestId('pending-reviews').textContent).toBe('0'))
+    view.unmount()
+})

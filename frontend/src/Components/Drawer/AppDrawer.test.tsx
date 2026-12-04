@@ -7,13 +7,19 @@ import {ThemeProvider} from '@mui/material'
 import roleReducer, {UserRole} from '../../redux/RoleSlice'
 import {AppTheme} from '../../Theme'
 import {AppDrawer} from './AppDrawer'
+import {useRealtime} from '../../Core/RealtimeContext'
+
+jest.mock('../../Core/RealtimeContext', () => ({useRealtime: jest.fn()}))
 
 function Location() { return <output data-testid="current-route">{useLocation().pathname}</output> }
-function show(path = '/dashboard', collapsed = false) {
-    const store = configureStore({reducer: {role: roleReducer}, preloadedState: {role: {role: UserRole.SUPERADMIN}}})
+function show(path = '/dashboard', collapsed = false, role = UserRole.SUPERADMIN) {
+    const store = configureStore({reducer: {role: roleReducer}, preloadedState: {role: {role}}})
     return render(<Provider store={store}><ThemeProvider theme={AppTheme}><MemoryRouter initialEntries={[path]}><AppDrawer collapsed={collapsed} setSelectedTitle={() => {}} drawerOpen setDrawerOpen={() => {}}/><Location/></MemoryRouter></ThemeProvider></Provider>)
 }
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+    localStorage.clear()
+    ;(useRealtime as jest.Mock).mockReturnValue({pendingRoleReviews: 0})
+})
 
 test('reference groups start closed, persist expansion and keep the destination selectable', () => {
     show()
@@ -48,4 +54,22 @@ test('collapsed rail retains all permitted links and hides expanded support artw
     const nav = screen.getByRole('navigation', {name: 'بخش‌های پنل'})
     fireEvent.click(within(nav).getByRole('button', {name: 'مدیریت پلن‌ها'}))
     expect(screen.getByTestId('current-route')).toHaveTextContent('/plans')
+})
+
+test.each([
+    [UserRole.SUPERADMIN, 'درخواست دفاتر'],
+    [UserRole.AGENCY, 'همکاری و اشتراک دفتر'],
+])('the reviewer badge is visible on the group and on the review destination for %s', (role, title) => {
+    ;(useRealtime as jest.Mock).mockReturnValue({pendingRoleReviews: 2})
+    show('/dashboard', false, role)
+    const group = screen.getByRole('button', {name: 'مدیریت دفتر'})
+    expect(group).toHaveAttribute('aria-description', '۲ درخواست در انتظار بررسی')
+    expect(within(group).getByText('۲')).toBeVisible()
+    fireEvent.click(group)
+    const destination = screen.getByRole('button', {name: title})
+    expect(destination).toHaveAttribute('aria-description', '۲ درخواست در انتظار بررسی')
+    expect(within(destination).getByText('۲')).toBeVisible()
+    expect(within(group).queryByText('۲')).not.toBeInTheDocument()
+    fireEvent.click(destination)
+    expect(screen.getByTestId('current-route')).toHaveTextContent('/role-applications')
 })

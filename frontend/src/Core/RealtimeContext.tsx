@@ -11,10 +11,11 @@ import {setRole, UserRole} from '../redux/RoleSlice'
 import type {ChatPeer, Conversation, RealtimeEvent} from '../Pages/Chats/types'
 
 type Call = {id: string; conversation: number; peer: ChatPeer; video: boolean; incoming: boolean; status: 'ringing' | 'connecting' | 'active'; offer?: RTCSessionDescriptionInit}
-type RoleNotice = {id: number; title: string}
+type RoleNotice = {id: number; title: string; kind: 'role_application' | 'role_application_review'}
+const isRoleNotice = (kind: unknown) => kind === 'role_application' || kind === 'role_application_review'
 const ROLE_CHECK_INTERVAL = 15000
-type RealtimeValue = {connected: boolean; conversations: Conversation[]; lastEvent: RealtimeEvent | null; reload: () => Promise<void>; send: (event: string, data: any) => boolean; startCall: (conversation: Conversation, video?: boolean) => Promise<void>; error: string}
-const Context = createContext<RealtimeValue>({connected: false, conversations: [], lastEvent: null, reload: async () => {}, send: () => false, startCall: async () => {}, error: ''})
+type RealtimeValue = {pendingRoleReviews: number; refreshRoleReviews: () => void; connected: boolean; conversations: Conversation[]; lastEvent: RealtimeEvent | null; reload: () => Promise<void>; send: (event: string, data: any) => boolean; startCall: (conversation: Conversation, video?: boolean) => Promise<void>; error: string}
+const Context = createContext<RealtimeValue>({pendingRoleReviews: 0, refreshRoleReviews: () => {}, connected: false, conversations: [], lastEvent: null, reload: async () => {}, send: () => false, startCall: async () => {}, error: ''})
 export const useRealtime = () => useContext(Context)
 
 function StreamMedia({stream, local = false, video = false}: {stream: MediaStream | null; local?: boolean; video?: boolean}) {
@@ -45,10 +46,14 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
     const signalHandler = useRef<(event: RealtimeEvent) => Promise<void>>(async () => {})
     const roleRef = useRef(user.role)
     roleRef.current = user.role
+    const [reviewSummary, setReviewSummary] = useState<{userId: number; count: number}>()
+    const refreshRoleReviewsRef = useRef<() => void>(() => {})
+    const refreshRoleReviews = useCallback(() => refreshRoleReviewsRef.current(), [])
     const receiveRoleNotice = useRef<(event: RoleNotice) => void>(() => {})
 
     useEffect(() => {
-        if (!user.id || user.managed_session) return
+        const userId = user.id
+        if (!userId || user.managed_session) return
         let disposed = false
         let checking = false
         let queued = false
@@ -58,7 +63,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
             if (!Number.isSafeInteger(item?.id) || item.id <= lastNoticeId || !item.title) return
             lastNoticeId = item.id
             setNotice(item.title)
-            if (recovered) setLastEvent({event: 'account.notification', data: {...item, kind: 'role_application'}})
+            if (recovered) setLastEvent({event: 'account.notification', data: item})
         }
 
         const checkRole = async () => {
@@ -69,12 +74,14 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
             checking = true
             try {
                 const {data: {data: status}} = await api.get(`${ACCOUNTS_URL}/notifications/?view=role-decisions`)
-                if (disposed || status?.user_id !== user.id) return
+                if (disposed || status?.user_id !== userId) return
+                const count = status.review_pending_count
+                setReviewSummary({userId, count: Number.isSafeInteger(count) && count > 0 ? count : 0})
                 if (status.latest) showRoleNotice(status.latest, true)
                 if (status.role === roleRef.current || !Object.values(UserRole).includes(status.role)) return
 
                 const {data: {data: profile}} = await api.get(`${ACCOUNTS_URL}/profile/`)
-                if (!disposed && profile?.id === user.id && !profile.managed_session &&
+                if (!disposed && profile?.id === userId && !profile.managed_session &&
                     Object.values(UserRole).includes(profile.role) && profile.role !== roleRef.current) {
                     roleRef.current = profile.role
                     setUser(profile)
@@ -95,6 +102,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
             showRoleNotice(item)
             void checkRole()
         }
+        refreshRoleReviewsRef.current = () => {void checkRole()}
         const checkVisible = () => {if (!document.hidden) void checkRole()}
         checkVisible()
         const timer = window.setInterval(checkVisible, ROLE_CHECK_INTERVAL)
@@ -103,6 +111,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
         return () => {
             disposed = true
             receiveRoleNotice.current = () => {}
+            refreshRoleReviewsRef.current = () => {}
             window.clearInterval(timer)
             document.removeEventListener('visibilitychange', checkVisible)
             window.removeEventListener('focus', checkVisible)
@@ -216,7 +225,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                 if (parsed.event.startsWith('call.')) signalHandler.current(parsed).catch(() => {setNotice('خطا در برقراری تماس'); end()})
                 else if (parsed.event !== 'chat.pong' && parsed.event !== 'inbox.connected') {
                     setLastEvent(parsed)
-                    if (parsed.event === 'account.notification' && parsed.data?.kind === 'role_application') {
+                    if (parsed.event === 'account.notification' && isRoleNotice(parsed.data?.kind)) {
                         receiveRoleNotice.current(parsed.data)
                     }
                     if (['chat.message','account.notification'].includes(parsed.event) && document.hidden && typeof Notification!=='undefined' && Notification.permission==='granted') {
@@ -255,7 +264,8 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
         return () => clearTimeout(timeout)
     }, [call, end])
     const toggleMute = () => {media.current?.getAudioTracks().forEach(track => {track.enabled = muted}); setMuted(!muted)}
-    return <Context.Provider value={{connected, conversations, lastEvent, reload, send, startCall, error}}>
+    const pendingRoleReviews = !user.managed_session && reviewSummary?.userId === user.id ? reviewSummary?.count || 0 : 0
+    return <Context.Provider value={{pendingRoleReviews, refreshRoleReviews, connected, conversations, lastEvent, reload, send, startCall, error}}>
         {children}
         <Dialog open={Boolean(call)} fullWidth maxWidth="sm" disableEscapeKeyDown>
             <DialogContent sx={{p: 4, textAlign: 'center'}}>

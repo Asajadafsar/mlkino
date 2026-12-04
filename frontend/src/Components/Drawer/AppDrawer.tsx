@@ -7,6 +7,7 @@ import featureOptions from '../../Pages/Settings/featureOptions.json'
 import {drawerGroups,drawerItems, canAccessDrawerItem} from './DrawerItems'
 import {selectRole} from '../../redux/RoleSlice'
 import {usePanelSettings} from '../../Core/PanelSettingsContext'
+import {useRealtime} from '../../Core/RealtimeContext'
 import {LANDING_URL} from '../../Pages/Auth/Shared/LandingEntry'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
@@ -21,6 +22,10 @@ export const drawerWidth = 264
 export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, collapsed = false}: {collapsed?: boolean; user?: any; setSelectedTitle: (title: string) => void; drawerOpen: boolean; setDrawerOpen: (open: boolean) => void}) {
     const role = useSelector(selectRole)
     const {settings} = usePanelSettings()
+    const {pendingRoleReviews = 0} = useRealtime()
+    const reviewCount = role === 'superadmin' || role === 'agency' ? pendingRoleReviews : 0
+    const reviewLabel = reviewCount ? `${reviewCount.toLocaleString('fa-IR')} درخواست در انتظار بررسی` : undefined
+    const reviewBadge = reviewCount > 0 && <span className="sidebar-review-count" aria-hidden="true">{reviewCount.toLocaleString('fa-IR')}</span>
     const labels = settings.presentation?.labels || {}
     const label = (key: string, fallback: string) => labels[key]?.trim() || fallback
     const theme = useTheme()
@@ -55,10 +60,12 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
     const navigationItem = (item: DrawerItemType, child = false) => {
         const active = selected?.link === item.link
         const title = label(`panel.nav.${item.link}`, item.title)
-        return <Tooltip key={item.link} title={rail ? title : ''} placement="left">
-            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
+        const isReviewItem = item.link === 'role-applications'
+        return <Tooltip key={item.link} title={rail ? [title, isReviewItem ? reviewLabel : undefined].filter(Boolean).join('، ') : ''} placement="left">
+            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-description={isReviewItem ? reviewLabel : undefined} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
                 <ListItemIcon className="sidebar-menu-icon">{item.icon}</ListItemIcon>
                 {!rail && <Typography component="span" className="sidebar-menu-label">{title}</Typography>}
+                {isReviewItem && reviewBadge}
             </ListItemButton>
         </Tooltip>
     }
@@ -78,9 +85,10 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
                     const items = visible.filter(item => item.groupId === group.id)
                     if (!items.length) return null
                     const expanded = rail || openGroups.includes(group.id)
+                    const hasHiddenReviews = !expanded && items.some(item => item.link === 'role-applications')
                     return <Box key={group.id} className={'sidebar-group ' + (selected?.groupId === group.id ? 'sidebar-group-active' : '')}>
-                        {!rail && <ListItemButton className="sidebar-menu-button sidebar-group-toggle" aria-label={label(`panel.group.${group.id}`, group.title)} aria-expanded={expanded} aria-controls={'sidebar-group-' + group.id} onClick={() => toggleGroup(group.id)}>
-                            <ListItemIcon className="sidebar-menu-icon">{group.icon}</ListItemIcon><Typography component="span" className="sidebar-menu-label">{label(`panel.group.${group.id}`, group.title)}</Typography>{expanded ? <ExpandLessRoundedIcon className="sidebar-chevron"/> : <ExpandMoreRoundedIcon className="sidebar-chevron"/>}
+                        {!rail && <ListItemButton className="sidebar-menu-button sidebar-group-toggle" aria-label={label(`panel.group.${group.id}`, group.title)} aria-expanded={expanded} aria-description={hasHiddenReviews ? reviewLabel : undefined} aria-controls={'sidebar-group-' + group.id} onClick={() => toggleGroup(group.id)}>
+                            <ListItemIcon className="sidebar-menu-icon">{group.icon}</ListItemIcon><Typography component="span" className="sidebar-menu-label">{label(`panel.group.${group.id}`, group.title)}</Typography>{hasHiddenReviews && reviewBadge}{expanded ? <ExpandLessRoundedIcon className="sidebar-chevron"/> : <ExpandMoreRoundedIcon className="sidebar-chevron"/>}
                         </ListItemButton>}
                         <Collapse in={expanded} timeout="auto" unmountOnExit={!rail}><List id={'sidebar-group-' + group.id} className="sidebar-submenu" disablePadding>{items.map(item => navigationItem(item, true))}</List></Collapse>
                     </Box>
