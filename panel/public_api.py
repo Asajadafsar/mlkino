@@ -19,9 +19,12 @@ SAFE_FIELDS=('title','propertyType','landUse','contractType','province','county'
 ACTIVE_BOOKINGS = ('pending', 'confirmed')
 def public_rows():
     membership=AgencyExpertLink.objects.filter(agency_id=OuterRef('office_id'),expert_id=OuterRef('assigned_expert_id'))
-    promotions = OfficeSubscription.objects.filter(promoted_files=OuterRef('pk'), office_id=OuterRef('office_id'),
-        paid_until__gt=timezone.now(), office__role='agency', office__is_active=True,
-        office__account_status='active').exclude(tier='free')
+    from accounts.office_entitlements import public_promotion_policy
+    from accounts.plan_catalog import catalog as plan_catalog
+    promotions = OfficeSubscription.objects.filter(
+        public_promotion_policy(plan_catalog()), promoted_files=OuterRef('pk'), office_id=OuterRef('office_id'),
+        office__role='agency', office__is_active=True, office__account_status='active',
+    )
     return PropertyRecord.objects.annotate(paid_promotion=Exists(promotions)).filter(
         publication_state='published', archived_at=None,
     ).exclude(office_id__in=paused_offices().values('office_id')).exclude(
@@ -48,7 +51,7 @@ def public_serialize(row):
         result['allowOnlineChat'] = row.data.get('allowOnlineChat') is not False
         result['workPhone'] = expert.phone if expert else None
     result['expert'] = {
-        'id': expert.pk, 'name': expert.full_name, 'work_phone': result.get('workPhone'),
+        'id': expert.pk, 'name': expert.full_name, 'work_phone': result.get('workPhone'), 'profile_available': expert.role == 'expert',
     } if expert else None
     office=row.office
     result['office']={'id':office.pk,'name':getattr(getattr(office,'agency_profile',None),'agency_name',office.full_name)} if office else None
@@ -169,8 +172,24 @@ class PublicConfigView(APIView):
     permission_classes=[AllowAny];authentication_classes=[]
     def get(self,request):
         from accounts.models import User
-        cfg=system_settings();contact=cfg.get('contact',{})
-        return envelope({'support':{k:contact.get(k,'') for k in ('phone','email','instagram','telegram','eitaa','whatsapp')},'hero_image':cfg.get('branding',{}).get('heroImage',''),'theme':{k:cfg.get('theme',{}).get(k,'') for k in ('primary','secondary')},'features':{k:cfg.get('features',{}).get(k,True) for k in ('favorites','visits','chats','files','requests')},'stats':{'files':public_rows().filter(kind='file').count(),'requests':public_rows().filter(kind='request').count(),'offices':User.objects.filter(role='agency',is_active=True).count(),'experts':User.objects.filter(role='expert',is_active=True).count()}})
+        cfg = system_settings()
+        contact = cfg.get('contact', {})
+        branding = cfg.get('branding', {})
+        labels = cfg.get('presentation', {}).get('labels', {})
+        return envelope({
+            'support': {key: contact.get(key, '') for key in ('phone','email','instagram','telegram','eitaa','whatsapp')},
+            'hero_image': branding.get('heroImage', ''),
+            'branding': {key: branding.get(key, '') for key in ('logo', 'mobileLogo', 'landingLogo', 'landingMobileLogo', 'favicon', 'heroImage')},
+            'theme': cfg.get('theme', {}),
+            'typography': cfg.get('typography', {}),
+            'labels': {key: value for key, value in labels.items() if key.startswith('landing.')},
+            'brand_name': cfg.get('general', {}).get('shortName', ''),
+            'features': {key: cfg.get('features', {}).get(key, True) for key in ('favorites','visits','chats','files','requests')},
+            'stats': {'files': public_rows().filter(kind='file').count(),
+                      'requests': public_rows().filter(kind='request').count(),
+                      'offices': User.objects.filter(role='agency', is_active=True).count(),
+                      'experts': User.objects.filter(role='expert', is_active=True).count()},
+        })
 
 class PublicLocationsView(IranLocationsView):
     permission_classes=[AllowAny];authentication_classes=[]

@@ -3,15 +3,15 @@ import type {TechnicalFieldConfig, TechnicalFieldDefinition} from './TechnicalFi
 export type FormKind = 'file' | 'request'
 export type FormSection = 'base' | 'financial' | 'technical' | 'applicant' | 'description'
 export type BuiltinInput = 'default' | 'text' | 'textarea' | 'number' | 'currency'
-export type BuiltinOverride = {label?: string; hint?: string; unit?: string; hidden?: boolean; input?: BuiltinInput}
+export type BuiltinOverride = {label?: string; hint?: string; unit?: string; hidden?: boolean; required?: boolean; defaultValue?: string; input?: BuiltinInput}
 export type FormField = TechnicalFieldDefinition & {section: FormSection; hint: string; unit: string}
 export type FormRules = {builtins?: Record<string, BuiltinOverride>; fields?: FormField[]}
 export type RecordFormConfig = Partial<Record<FormKind, Record<string, FormRules>>>
 
-export const PROTECTED_FIELDS: Record<FormKind, string[]> = {
-    file: ['contractType', 'propertyType', 'province', 'county', 'city', 'address',
+export const DEFAULT_REQUIRED_FIELDS: Record<FormKind, string[]> = {
+    file: ['contractType', 'propertyType', 'city', 'address',
         'area', 'ownerName', 'ownerPhone', 'totalPrice', 'mortgagePrice', 'monthlyRent'],
-    request: ['contractType', 'propertyType', 'province', 'county', 'city'],
+    request: ['contractType', 'propertyType', 'city'],
 }
 const TEXT_FIELDS = ['address', 'bathroom', 'documentTypeOther', 'description', 'internalNote',
     'ownerName', 'customerName', 'ownerJob', 'customerJob']

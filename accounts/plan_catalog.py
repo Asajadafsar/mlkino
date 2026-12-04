@@ -174,6 +174,11 @@ class PlanCatalogView(APIView):
                     raise ValidationError('پلن پایه باید رایگان و فعال باقی بماند.')
             elif current and (current['code'] != row['code'] or current['access_type'] != row['access_type']):
                 raise ValidationError('شناسه و نوع قابلیت موجود قابل تغییر نیستند.')
+            if collection == 'capabilities':
+                from .office_entitlements import LIMIT_CODES, SUPPORTED_CODES
+                expected = 'limit' if row['code'] in LIMIT_CODES | {'featured_limit'} else 'toggle'
+                if row['code'] in SUPPORTED_CODES and row['access_type'] != expected:
+                    raise ValidationError('نوع دسترسی این قابلیت با عملیات سامانه سازگار نیست.')
             counter = 'next_plan' if collection == 'plans' else 'next_capability'
             if current:
                 current.update(row)

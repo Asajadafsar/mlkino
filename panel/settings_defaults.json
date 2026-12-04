@@ -1,6 +1,10 @@
 {
-  "recordForms": {"config": {}},
-  "technicalFields": {"config": {}},
+  "recordForms": {
+    "config": {}
+  },
+  "technicalFields": {
+    "config": {}
+  },
   "general": {
     "panelName": "ملکینو",
     "shortName": "ملکینو",
@@ -8,13 +12,18 @@
     "language": "fa-IR",
     "timezone": "Asia/Tehran",
     "dateFormat": "YYYY/MM/DD",
-    "maintenanceMode": false
+    "maintenanceMode": false,
+    "allowSharedNationalCode": false
   },
   "branding": {
     "logo": "",
     "mobileLogo": "",
     "favicon": "",
-    "heroImage": ""
+    "heroImage": "",
+    "dashboardImage": "",
+    "sidebarImage": "",
+    "landingLogo": "",
+    "landingMobileLogo": ""
   },
   "theme": {
     "mode": "light",
@@ -24,7 +33,19 @@
     "warning": "#ED6C02",
     "error": "#B3261E",
     "background": "#F5F7FB",
-    "text": "#1E1E1E"
+    "text": "#1E1E1E",
+    "paper": "",
+    "textSecondary": "",
+    "divider": "",
+    "info": "",
+    "sidebarBackground": "",
+    "sidebarText": "",
+    "sidebarActive": "",
+    "headerBackground": "",
+    "headerText": "",
+    "heroBackground": "",
+    "heroText": "",
+    "buttonText": ""
   },
   "seo": {
     "title": "ملکینو | پنل کاربری",
@@ -83,7 +104,9 @@
     "role-applications": true,
     "my-announcements": true,
     "plans": true,
-    "plan-capabilities": true
+    "plan-capabilities": true,
+    "fileCreation": true,
+    "experts": true
   },
   "fields": {
     "file.monthlyCharge": true,
@@ -174,5 +197,14 @@
     "request.rent.mortgageTerms": true,
     "request.sale.floorPreferences": true,
     "request.rent.floorPreferences": true
+  },
+  "typography": {
+    "body": 100,
+    "heading": 100,
+    "menu": 100
+  },
+  "presentation": {
+    "labels": {},
+    "sectionImages": {}
   }
 }

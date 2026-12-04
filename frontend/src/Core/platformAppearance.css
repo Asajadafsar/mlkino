@@ -1,0 +1,15 @@
+html[data-mlkino-body-scale] { font-size: calc(100% * var(--mlkino-body-scale)); }
+html[data-mlkino-sidebar-bg] .panel-sidebar .MuiDrawer-paper { background: var(--mlkino-sidebar-bg); }
+html[data-mlkino-sidebar-text] .panel-sidebar .MuiDrawer-paper,
+html[data-mlkino-sidebar-text] .panel-sidebar :is(.sidebar-menu-button, .sidebar-brand, .sidebar-support h2, .sidebar-support p) { color: var(--mlkino-sidebar-text); }
+html[data-mlkino-sidebar-active] .panel-sidebar .sidebar-menu-button.Mui-selected { background: var(--mlkino-sidebar-active); }
+html[data-mlkino-menu-scale] .panel-sidebar .sidebar-menu-button .sidebar-menu-label { font-size: calc(14px * var(--mlkino-menu-scale)); }
+.sidebar-custom-artwork { display: block; width: 100%; max-height: 120px; object-fit: cover; }
+html[data-mlkino-header-bg] .panel-header[data-color-mode] { background: var(--mlkino-header-bg); }
+html[data-mlkino-header-text] .panel-header[data-color-mode] { --header-ink: var(--mlkino-header-text); }
+html[data-mlkino-button-text] .panel-header .panel-header-new { color: var(--mlkino-button-text); }
+html[data-mlkino-hero-text] :is(.dashboard-welcome, .panel-section-hero) h1 { color: var(--mlkino-hero-text); }
+html[data-mlkino-hero-bg] .panel-section-hero { background: var(--mlkino-hero-bg); }
+html[data-mlkino-heading-scale] :is(.dashboard-welcome, .panel-section-hero) h1 { font-size: calc(clamp(22px, 2.4vw, 32px) * var(--mlkino-heading-scale)); }
+html[data-mlkino-surface] .dashboard-card { background: var(--mlkino-surface); }
+html[data-mlkino-divider] .dashboard-card { border-color: var(--mlkino-divider); }

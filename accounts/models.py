@@ -125,7 +125,7 @@ class User(AbstractUser):
 
     national_code = models.CharField(
         max_length=10,
-        unique=True,
+        db_index=True,
         null=True,
         blank=True,
         validators=[validate_iranian_national_code],

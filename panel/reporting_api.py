@@ -248,7 +248,7 @@ def _csv_cell(value):
 class WorkflowReportsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
-        feature('reports');user=request.user;q=request.query_params;report=q.get('report','operations')
+        feature('reports', request.user);user=request.user;q=request.query_params;report=q.get('report','operations')
         if report not in COLUMNS:raise ValidationError('نوع گزارش معتبر نیست.')
         admin=is_superadmin(user)
         if report=='agencies' and not admin:raise PermissionDenied('گزارش دفاتر و پروانه‌ها فقط برای سوپرادمین است.')

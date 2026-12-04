@@ -1,3 +1,4 @@
+import './platformAppearance.css'
 import {createContext, useContext, useEffect, useMemo, useState} from 'react'
 import {createTheme, ThemeProvider, useMediaQuery} from '@mui/material'
 import api from './Request'
@@ -56,13 +57,45 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
             icon.href = settings.branding.favicon
         }
     }, [settings])
+    useEffect(() => {
+        const root = document.documentElement
+        const appearance = settings.theme
+        const properties = {
+            '-body-scale': settings.typography.body / 100, '-heading-scale': settings.typography.heading / 100,
+            '-menu-scale': settings.typography.menu / 100, '-sidebar-bg': appearance.sidebarBackground,
+            '-sidebar-text': appearance.sidebarText, '-sidebar-active': appearance.sidebarActive,
+            '-header-bg': appearance.headerBackground, '-header-text': appearance.headerText,
+            '-hero-bg': appearance.heroBackground, '-hero-text': appearance.heroText, '-button-text': appearance.buttonText,
+            '-surface': appearance.paper, '-divider': appearance.divider, '-accent': appearance.primary,
+            '-text': appearance.text, '-text-secondary': appearance.textSecondary,
+        }
+        for (const [key, value] of Object.entries(properties)) {
+            root.toggleAttribute('data-mlkino' + key, value !== '' && (typeof value !== 'number' || value !== 1))
+            if (value !== '') root.style.setProperty('--mlkino' + key, String(value))
+            else root.style.removeProperty('--mlkino' + key)
+        }
+        return () => {for (const key of Object.keys(properties)) {
+            root.style.removeProperty('--mlkino' + key)
+            root.removeAttribute('data-mlkino' + key)
+        }}
+    }, [settings.theme, settings.typography])
     const theme = useMemo(() => {
-        const mode = settings.theme.mode === 'system' ? (dark ? 'dark' : 'light') : settings.theme.mode
-        return createTheme(AppTheme, {palette: {mode, primary: {main: settings.theme.primary}, secondary: {main: settings.theme.secondary},
-            success: {main: settings.theme.success}, warning: {main: settings.theme.warning}, error: {main: settings.theme.error},
-            background: {default: mode === 'dark' ? '#111827' : settings.theme.background, paper: mode === 'dark' ? '#1e293b' : '#ffffff', main: mode === 'dark' ? '#111827' : settings.theme.background},
-            text: {primary: mode === 'dark' ? '#f1f5f9' : settings.theme.text, secondary: mode === 'dark' ? '#a8b6c8' : '#7b8498'}, divider: mode === 'dark' ? '#334155' : '#e7ecf4'}})
-    }, [settings.theme, dark])
+        const colors = settings.theme
+        const mode = colors.mode === 'system' ? (dark ? 'dark' : 'light') : colors.mode
+        const darkMode = mode === 'dark'
+        const background = darkMode && colors.background === SETTINGS_DEFAULTS.theme.background ? '#111827' : colors.background
+        const mainText = darkMode && colors.text === SETTINGS_DEFAULTS.theme.text ? '#f1f5f9' : colors.text
+        return createTheme(AppTheme, {
+            palette: {
+                mode, primary: {main: colors.primary, ...(colors.buttonText ? {contrastText: colors.buttonText} : {})},
+                secondary: {main: colors.secondary}, success: {main: colors.success},
+                warning: {main: colors.warning}, error: {main: colors.error}, ...(colors.info ? {info: {main: colors.info}} : {}),
+                background: {default: background, paper: colors.paper || (darkMode ? '#1e293b' : '#ffffff'), main: background},
+                text: {primary: mainText, secondary: colors.textSecondary || (darkMode ? '#a8b6c8' : '#7b8498')},
+                divider: colors.divider || (darkMode ? '#334155' : '#e7ecf4'),
+            },
+        })
+    }, [settings.theme, settings.typography, dark])
     const save = async (value: PanelSettingsState) => {
         const response = await api.patch('settings/', value)
         setSettings(normalizePanelSettings(response.data.data))

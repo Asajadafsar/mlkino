@@ -13,6 +13,7 @@ export const SETTINGS_DEFAULTS: PanelSettingsState = {
         timezone: 'Asia/Tehran',
         dateFormat: 'YYYY/MM/DD',
         maintenanceMode: false,
+        allowSharedNationalCode: false,
     },
 
     branding: {
@@ -20,6 +21,11 @@ export const SETTINGS_DEFAULTS: PanelSettingsState = {
         mobileLogo: '',
         favicon: '',
         heroImage: '',
+        dashboardImage: '',
+        sidebarImage: '',
+        landingLogo: '',
+        landingMobileLogo: '',
+
     },
 
     theme: {
@@ -31,8 +37,23 @@ export const SETTINGS_DEFAULTS: PanelSettingsState = {
         error: '#B3261E',
         background: '#F5F7FB',
         text: '#1E1E1E',
+        paper: '',
+        textSecondary: '',
+        divider: '',
+        info: '',
+        sidebarBackground: '',
+        sidebarText: '',
+        sidebarActive: '',
+        headerBackground: '',
+        headerText: '',
+        heroBackground: '',
+        heroText: '',
+        buttonText: '',
+
     },
 
+    typography: {body: 100, heading: 100, menu: 100},
+    presentation: {labels: {}, sectionImages: {}},
     seo: {
         title: 'پنل مدیریت',
         description: 'پنل مدیریت سیستم',
@@ -51,6 +72,6 @@ export const SETTINGS_DEFAULTS: PanelSettingsState = {
         whatsapp: '',
     },
     fields: Object.fromEntries(fieldOptions.flatMap(option => [option.scope+'.'+option.key, ...(['file','request'].includes(option.scope)?[option.scope+'.sale.'+option.key,option.scope+'.rent.'+option.key]:[])].map(key=>[key,true]))),
-    features: Object.fromEntries(featureOptions.map(x=>[x.key,x.default])),
+    features: {...Object.fromEntries(featureOptions.map(option => [option.key, option.default])), fileCreation: true, experts: true},
 }
 

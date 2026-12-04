@@ -13,7 +13,8 @@ export function GridProducer(props) {
                 const key = fieldKey(element)
                 const override = field(key)
                 const original = element.props
-                const label = override?.label?.trim()
+                const label = override?.label?.trim() || (override?.required === false && typeof original.label === 'string'
+                    ? original.label.replace(' (الزامی)', '') : '')
                 const unit = override?.unit?.trim() || (override?.input === 'currency' ? 'تومان' : undefined)
                 const input = override?.input
                 const isRange = !!original.baseName

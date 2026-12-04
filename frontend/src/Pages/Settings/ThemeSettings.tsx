@@ -38,38 +38,16 @@ interface ThemeSettingsProps {
     >
 }
 
-const colorFields: Array<{
-    key: keyof PanelSettingsState['theme']
-    label: string
-}> = [
-    {
-        key: 'primary',
-        label: 'Primary',
-    },
-    {
-        key: 'secondary',
-        label: 'Secondary',
-    },
-    {
-        key: 'success',
-        label: 'Success',
-    },
-    {
-        key: 'warning',
-        label: 'Warning',
-    },
-    {
-        key: 'error',
-        label: 'Error',
-    },
-    {
-        key: 'background',
-        label: 'Background',
-    },
-    {
-        key: 'text',
-        label: 'Text',
-    },
+const colorFields: Array<{key: keyof PanelSettingsState['theme']; label: string}> = [
+    {key: 'primary', label: 'رنگ اصلی و دکمهٔ اصلی'}, {key: 'secondary', label: 'رنگ تأکیدی'},
+    {key: 'success', label: 'موفقیت'}, {key: 'warning', label: 'هشدار'}, {key: 'error', label: 'خطا'},
+    {key: 'info', label: 'اطلاع‌رسانی'}, {key: 'background', label: 'پس‌زمینهٔ صفحه'},
+    {key: 'paper', label: 'پس‌زمینهٔ کارت و فرم'}, {key: 'text', label: 'متن اصلی'},
+    {key: 'textSecondary', label: 'متن فرعی'}, {key: 'divider', label: 'خطوط و حاشیه‌ها'},
+    {key: 'sidebarBackground', label: 'پس‌زمینهٔ نوار کناری'}, {key: 'sidebarText', label: 'متن نوار کناری'},
+    {key: 'sidebarActive', label: 'گزینهٔ فعال منو'}, {key: 'headerBackground', label: 'پس‌زمینهٔ هدر'},
+    {key: 'headerText', label: 'متن هدر'}, {key: 'heroBackground', label: 'پس‌زمینهٔ بخش آغازین'},
+    {key: 'heroText', label: 'متن بخش آغازین'}, {key: 'buttonText', label: 'متن دکمهٔ اصلی'},
 ]
 
 interface ColorPickerFieldProps {
@@ -238,7 +216,7 @@ const ColorPickerField = React.memo(
                     component="input"
                     type="color"
                     value={
-                        localColor
+                        /^#[0-9a-f]{6}$/i.test(localColor) ? localColor : '#246bfd'
                     }
                     onChange={
                         handleColorChange

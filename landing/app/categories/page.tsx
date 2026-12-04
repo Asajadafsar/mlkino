@@ -1,3 +1,4 @@
+import {LandingCopy} from "../Core/Appearance";
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import Link from "next/link";
@@ -44,7 +45,7 @@ export default function CategoriesPage() {
       <header className={styles.header}>
         <div>
           <span className={styles.eyebrow}><span /> یک قدم نزدیک‌تر به ملک دلخواه</span>
-          <h1>برای هر خواسته، <span>یک فضا</span></h1>
+          <h1><LandingCopy slot="page.categories">برای هر خواسته، <span>یک فضا</span></LandingCopy></h1>
           <p>از خانه بعدی تا محل کار آینده؛ دسته‌بندی‌های ملکینو را کشف کنید.</p>
         </div>
         <div className={styles.headerMark} aria-hidden="true"><ApartmentRounded /><CottageRounded /><BusinessRounded /></div>

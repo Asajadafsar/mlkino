@@ -28,6 +28,7 @@ from panel.settings_models import PanelSettings
 
 # Introductory monthly prices in toman.
 from .plan_catalog import CatalogPrices, catalog, code_for, plan_by_code, entitlement
+from .office_entitlements import effective_plan, promotion_limit, require_plan_capacity, require_plan_feature
 PLANS = CatalogPrices()
 TERMS = "اطلاعات دفتر و مدارک باید صحیح باشند. اشتراک پولی پس از تأیید پرداخت فعال می‌شود. با پایان اعتبار، امکانات پایه باقی می‌ماند و امکانات پولی تا تمدید غیرفعال می‌شود."
 DECISION_ACTIONS = {'pending': ('approve', 'reject', 'fix'), 'await_pay': ('confirm_payment', 'reject', 'fix')}
@@ -110,6 +111,7 @@ def office_info(office, request):
     return {'name': office_name,
             'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
             'address': profile.office_address if profile else '', 'active_experts': experts.count(),
+            'province': (profile.office_province if profile else None) or office.province,
             'city': (profile.office_city if profile else None) or office.city,
             'district': profile.office_district if profile else ''}
 
@@ -222,16 +224,20 @@ class Applications(APIView):
         records = RoleApplication.objects.select_related('applicant__agency_profile', 'office__agency_profile')
         incoming = records.none()
         subscription = None
+        plans = catalog()
         if is_superadmin(user):
             incoming = records.exclude(kind='expert') | records.filter(kind='expert', details__office_approved=True)
         elif user.role == User.Role.AGENCY:
             incoming = records.filter(kind='expert', office=user)
             sub, _ = OfficeSubscription.objects.get_or_create(office=user)
             profile = getattr(user, 'agency_profile', None)
+            plan = effective_plan(sub, plans)
             subscription = {'office_name': profile.agency_name if profile else user.full_name,
                             'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
-                            'code': sub.collaboration_code, 'tier': sub.tier, 'active_tier': sub.active_tier, 'paid_until': sub.paid_until,
+                            'code': sub.collaboration_code, 'tier': sub.tier, 'active_tier': code_for(plan['id']), 'paid_until': sub.paid_until,
                             'promoted_files': list(sub.promoted_files.values_list('id', flat=True)),
+                            'promotion_limit': promotion_limit(plan, plans),
+                            'ai_entitled': bool(entitlement(plan, 'ai_copy', data=plans)),
                             'ai_available': bool(os.environ.get('OPENAI_API_KEY') and os.environ.get('MLKINO_AD_COPY_MODEL'))}
         managed = getattr(request._request, 'impersonation_session', None) is not None
         office_active = user.role == User.Role.AGENCY and active_offices().filter(pk=user.pk).exists()
@@ -244,10 +250,13 @@ class Applications(APIView):
             'incoming': [serialize_incoming(row) for row in incoming.filter(status__in=['pending', 'await_pay'])[:100]],
             'reviewed': [serialize_incoming(row) for row in incoming.exclude(status__in=['pending', 'await_pay'])[:50]],
             'subscription': subscription,
-            'plans': [{'id': key, 'label': label, 'price': PLANS[key][0], 'promotions': PLANS[key][1], 'color': plan_by_code(key)['color'], 'description': plan_by_code(key)['description'], 'accesses': plan_by_code(key)['accesses'],
-                                'features': [cap['name'] for cap in catalog()['capabilities'] if cap['is_active']
-                                             and any(access['capability']==cap['id'] and access['enabled'] for access in plan_by_code(key)['accesses'])]}
-                      for key, label in [(code_for(plan['id']), plan['name']) for plan in catalog()['plans'] if plan['is_active'] and plan['monthly_price'] is not None]],
+            'plans': [{
+                'id': code_for(plan['id']), 'label': plan['name'], 'price': plan['monthly_price'],
+                'promotions': promotion_limit(plan, plans), 'ai_copy': bool(entitlement(plan, 'ai_copy', data=plans)),
+                'color': plan['color'], 'description': plan['description'], 'accesses': plan['accesses'],
+                'features': [cap['name'] for cap in plans['capabilities'] if cap['is_active']
+                             and entitlement(plan, cap['code'], data=plans)],
+            } for plan in plans['plans'] if plan['is_active'] and plan['monthly_price'] is not None],
             'terms': TERMS,
             'demo_gateway': {key: value for key, value in gateway_options().items() if key != 'payment_instructions'
                              or is_superadmin(user) or records.filter(applicant=user, status='await_pay').exists()},
@@ -338,10 +347,15 @@ class ApplicationDecision(APIView):
             if row.kind == 'expert':
                 if not active_offices().filter(pk=row.office_id).exists():
                     raise ValidationError('دفتر مقصد دیگر فعال نیست.')
+                office = User.objects.select_for_update().get(pk=row.office_id)
+                require_plan_feature(office, 'experts')
                 if applicant.role == User.Role.AGENCY and not row.details.get('office_approved'):
                     row.details = {**row.details, 'office_approved': True}
                     next_status = 'pending'
                 else:
+                    require_plan_capacity(office.pk, 'experts_limit', AgencyExpert.objects.filter(
+                        agency=office, is_active=True,
+                    ).exclude(expert=applicant))
                     applicant.role = User.Role.EXPERT
                     applicant.profile_updated_at = now
                     applicant.save(update_fields=['role', 'profile_updated_at'])
@@ -360,9 +374,10 @@ class ApplicationDecision(APIView):
             else:
                 subscription, _ = OfficeSubscription.objects.select_for_update().get_or_create(office=applicant)
                 if decision == 'approve':
-                    if row.kind != 'office' or row.tier != 'free':
+                    selected_plan = plan_by_code(row.tier)
+                    if row.kind != 'office' or not selected_plan or selected_plan['monthly_price'] != 0:
                         raise ValidationError('پلن این درخواست معتبر نیست.')
-                    subscription.tier = 'free'
+                    subscription.tier = row.tier
                     subscription.paid_until = None
                     subscription.save(update_fields=['tier', 'paid_until'])
                 if decision == 'confirm_payment':
@@ -371,7 +386,10 @@ class ApplicationDecision(APIView):
                         raise ValidationError('متقاضی هنوز شناسه پرداخت ثبت نکرده است.')
                     if request.data.get('payment_reference') != reference:
                         raise ValidationError('شناسه پرداخت تغییر کرده است. صفحه را تازه کنید.')
-                    if PLANS[row.tier][1] < PLANS[subscription.active_tier][1]:
+                    history = catalog()
+                    target = plan_by_code(row.tier, history)
+                    current_plan = effective_plan(subscription, history)
+                    if not target or (target['monthly_price'] or 0) < (current_plan['monthly_price'] or 0):
                         raise ValidationError('در زمان اعتبار اشتراک، پلن فعلی یا پلن بالاتر را انتخاب کنید.')
                     subscription.tier = row.tier
                     subscription.paid_until = max(now, subscription.paid_until or now) + timedelta(days=30)
@@ -471,8 +489,10 @@ class OfficePromotions(APIView):
         if not active_offices().filter(pk=request.user.pk).exists():
             raise PermissionDenied()
         sub = OfficeSubscription.objects.select_for_update().filter(office=request.user).first()
-        if not sub or sub.active_tier == 'free':
-            raise PermissionDenied('برای تبلیغ فایل، اشتراک فعال لازم است.')
+        plans = catalog()
+        limit = promotion_limit(effective_plan(sub, plans), plans)
+        if not sub or not limit:
+            raise PermissionDenied('ویژه‌کردن فایل در پلن فعال دفتر در دسترس نیست.')
         file_id = serializers.IntegerField(min_value=1).run_validation(request.data.get('file_id'))
         row = PropertyRecord.objects.filter(office=request.user, kind='file', publication_state='published', archived_at=None, pk=file_id).first()
         if not row:
@@ -480,7 +500,7 @@ class OfficePromotions(APIView):
         if sub.promoted_files.filter(pk=row.pk).exists():
             sub.promoted_files.remove(row)
         else:
-            if sub.promoted_files.filter(office=request.user, publication_state='published', archived_at=None).count() >= PLANS[sub.active_tier][1]:
+            if sub.promoted_files.filter(office=request.user, publication_state='published', archived_at=None).count() >= limit:
                 raise ValidationError('سقف فایل‌های ویژهٔ پلن پر شده است.')
             sub.promoted_files.add(row)
         return Response({'promoted_files': list(sub.promoted_files.values_list('id', flat=True))})
@@ -499,9 +519,9 @@ class DiamondAdCopy(APIView):
         if active_impersonation(request):
             raise PermissionDenied()
         subscription = OfficeSubscription.objects.filter(office=request.user).first()
-        if (not subscription or not entitlement(plan_by_code(subscription.active_tier), 'ai_copy')
+        if (not subscription or not entitlement(effective_plan(subscription, plans := catalog()), 'ai_copy', data=plans)
                 or not active_offices().filter(pk=request.user.pk).exists()):
-            raise PermissionDenied('این بخش به اشتراک فعال الماس نیاز دارد.')
+            raise PermissionDenied('پیشنهاد متن آگهی در پلن فعال دفتر در دسترس نیست.')
         key, model = os.environ.get('OPENAI_API_KEY'), os.environ.get('MLKINO_AD_COPY_MODEL')
         if not key or not model:
             return Response({'detail': 'سرویس هوش مصنوعی هنوز پیکربندی نشده است.'}, status=503)

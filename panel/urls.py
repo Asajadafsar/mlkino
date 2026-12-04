@@ -1,3 +1,4 @@
+from .expert_profile_api import ExpertProfileView
 from .reporting_api import WorkflowReportsView
 from .public_api import PublicCatalogView, PublicConfigView, PublicLocationsView, PublicMapTileView, PublicMapView, PublicVisitSlotsView
 from .workflow_api import PublicVisitBookingView, PropertyDocumentsView
@@ -23,6 +24,7 @@ from .settings_api import PanelAppearanceView
 
 urlpatterns = [
     path("sms-monitoring/", SmsMonitoringView.as_view()),
+    path('expert-profile/<int:pk>/', ExpertProfileView.as_view()),
     path('public/catalog/',PublicCatalogView.as_view()),
     path('public/catalog/<int:pk>/',PublicCatalogView.as_view()),
     path('public/catalog/<int:pk>/visit-slots/', PublicVisitSlotsView.as_view()),

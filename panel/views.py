@@ -693,6 +693,9 @@ class PanelUserListView(APIView):
     ]
 
     def get(self, request):
+        if _is_agency(request.user):
+            from accounts.office_entitlements import require_plan_feature
+            require_plan_feature(request.user, 'experts')
         queryset = _managed_users(
             request.user
         ).order_by("-id")
@@ -801,6 +804,9 @@ class PanelUserListView(APIView):
         values["is_active"] = True
         values["account_status"] = User.AccountStatus.ACTIVE
         try:
+            if values.get('national_code'):
+                from accounts.identity_policy import check_national_code
+                check_national_code(None, values['national_code'], lock=True)
             user = User.objects.create_user(password=password, **values)
             if user.role == User.Role.EXPERT:
                 from panel.models import AgencyExpertLink
@@ -2161,6 +2167,8 @@ class ChatContactsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        from .workflow_services import feature
+        feature('chats', request.user)
         term = request.query_params.get('search', '').strip()[:100]
         users = User.objects.filter(is_active=True, account_status=User.AccountStatus.ACTIVE).exclude(pk=request.user.pk)
         if term:
@@ -2177,9 +2185,13 @@ class ChatContactsView(APIView):
 class ChatConversationListView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
+        from .workflow_services import feature
+        feature('chats', request.user)
         qs = _chat_qs(request.user).exclude(user_archives__user=request.user)[:100]
         return success_response("گفتگوها", data=ChatConversationSerializer(qs, many=True, context={"request": request}).data)
     def post(self, request):
+        from .workflow_services import feature
+        feature('chats', request.user)
         try:
             peer_id = int(request.data.get("user_id"))
         except (TypeError, ValueError):
@@ -2202,6 +2214,8 @@ class ChatConversationListView(APIView):
 class ChatConversationDetailView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request, chat_id):
+        from .workflow_services import feature
+        feature('chats', request.user)
         obj = _chat_access(request.user, chat_id)
         return success_response("گفتگو", data=ChatConversationSerializer(obj, context={"request": request}).data)
 
@@ -2209,6 +2223,8 @@ class ChatMessagesView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     def get(self, request, chat_id):
+        from .workflow_services import feature
+        feature('chats', request.user)
         chat = _chat_access(request.user, chat_id)
         try:
             before = int(request.query_params.get("before", "0"))
@@ -2221,6 +2237,8 @@ class ChatMessagesView(APIView):
         return success_response("پیام‌ها", data={"results": ChatMessageSerializer(rows, many=True, context={"request": request}).data, "has_more": len(rows) == 50})
     @transaction.atomic
     def post(self, request, chat_id):
+        from .workflow_services import feature
+        feature('chats', request.user)
         chat = _chat_access(request.user, chat_id)
         peer = chat.user2 if chat.user1_id == request.user.pk else chat.user1
         if _chat_blocked(request.user, peer):
@@ -2263,6 +2281,8 @@ class ChatReadView(APIView):
     permission_classes = [IsAuthenticated]
     @transaction.atomic
     def post(self, request, chat_id):
+        from .workflow_services import feature
+        feature('chats', request.user)
         chat = _chat_access(request.user, chat_id)
         try:
             last_id = int(request.data.get("last_message_id"))
@@ -2279,6 +2299,8 @@ class ChatDeleteMessageView(APIView):
     permission_classes = [IsAuthenticated]
     @transaction.atomic
     def delete(self, request, chat_id, message_id):
+        from .workflow_services import feature
+        feature('chats', request.user)
         chat = _chat_access(request.user, chat_id)
         obj = get_object_or_404(DirectMessage, pk=message_id, conversation=chat, sender=request.user)
         obj.body = ""
@@ -2336,6 +2358,8 @@ class AdminChatReportsView(APIView):
 class ChatAttachmentDownloadView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request, chat_id, message_id):
+        from .workflow_services import feature
+        feature('chats', request.user)
         chat = _chat_access(request.user, chat_id)
         msg = get_object_or_404(DirectMessage, conversation=chat, pk=message_id, deleted_at__isnull=True)
         if not msg.attachment:
