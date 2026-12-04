@@ -2,8 +2,9 @@ import {useEffect, useState} from 'react'
 import {Alert, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography} from '@mui/material'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import api from '../../Core/Request'
+import {apiErrorMessage} from '../../Core/ApiError'
 
-export type GatewayOptions = {enabled: boolean; title: string; default_result: Result; payment_instructions?: string}
+export type GatewayOptions = {enabled: boolean; title: string; default_result: Result; payment_instructions?: string; provider?: 'manual' | 'zibal'; merchant_configured?: boolean}
 export type Result = 'success' | 'failure' | 'cancelled'
 export const gatewayResults = {success: 'موفق', failure: 'ناموفق', cancelled: 'لغو شده'}
 const url = ACCOUNTS_URL + '/gateway-settings/'
@@ -11,6 +12,7 @@ const url = ACCOUNTS_URL + '/gateway-settings/'
 export default function GatewaySettings() {
     const [value, setValue] = useState<GatewayOptions>()
     const [busy, setBusy] = useState(false)
+    const [merchant, setMerchant] = useState('')
     const [message, setMessage] = useState('')
     const [error, setError] = useState('')
     useEffect(() => {
@@ -26,10 +28,12 @@ export default function GatewaySettings() {
         setError('')
         setMessage('')
         try {
-            setValue((await api.put<GatewayOptions>(url, value)).data)
+            setValue((await api.put<GatewayOptions>(url, {...value, merchant: merchant.trim()})).data)
+            setMerchant('')
             setMessage('تنظیمات درگاه ذخیره شد.')
-        } catch {
-            setError('ذخیرهٔ تنظیمات درگاه انجام نشد.')
+        } catch (error) {
+            const fields = (error as {response?: {data?: {merchant?: string[]}}}).response?.data
+            setError(fields?.merchant?.[0] || apiErrorMessage(error, 'ذخیرهٔ تنظیمات درگاه انجام نشد.'))
         } finally {
             setBusy(false)
         }
@@ -38,6 +42,16 @@ export default function GatewaySettings() {
         {error && <Alert severity="error">{error}</Alert>}
         {message && <Alert severity="success">{message}</Alert>}
         {value && <>
+            <TextField select label="روش پرداخت اشتراک" value={value.provider || 'manual'} onChange={event =>
+                setValue({...value, provider: event.target.value as GatewayOptions['provider']})}>
+                <MenuItem value="manual">ثبت دستی شناسهٔ پرداخت</MenuItem>
+                <MenuItem value="zibal">درگاه زیبال</MenuItem>
+            </TextField>
+            {value.provider === 'zibal' && <TextField label="کد مرچنت زیبال" type="password" autoComplete="new-password"
+                value={merchant} onChange={event => setMerchant(event.target.value)} inputProps={{maxLength: 128}}
+                required={!value.merchant_configured}
+                helperText={value.merchant_configured ? 'کد مرچنت ثبت شده است. برای جایگزینی، کد جدید را وارد کنید.' : 'کد مرچنت حساب زیبال را وارد کنید.'}/>}
+            <Typography variant="subtitle1">محیط آزمایشی</Typography>
             <Alert severity="info">درگاه آزمایشی است و مبلغی از حساب‌ها کسر نمی‌کند.</Alert>
             <FormControlLabel label="فعال‌سازی درگاه آزمایشی" control={<Switch checked={value.enabled} onChange={(_, enabled) => setValue({...value, enabled})}/>}/>
             <TextField label="عنوان درگاه" value={value.title} required inputProps={{maxLength: 60}} onChange={event => setValue({...value, title: event.target.value})}/>

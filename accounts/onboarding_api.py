@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 
 from accounts.middleware import active_impersonation
 from accounts.notices import notify
-from accounts.office_activation import activate_office_role
+from accounts.office_activation import HandoverConflict, activate_office_role
 from accounts.office_availability import paused_offices
 from accounts.models import AgencyExpert, AgencyProfile, ExpertProfile, OfficePayment, OfficeSubscription, RoleApplication, User
 from panel.models import AgencyExpertLink, PropertyRecord
@@ -27,6 +27,11 @@ from panel.settings_api import is_superadmin
 from panel.settings_models import PanelSettings
 
 # Introductory monthly prices in toman.
+from .office_transition_rules import transition_rules
+from .zibal import configured_merchant, encrypt, gateway_configuration, gateway_data, valid_merchant
+from .models import PaymentGatewayConfiguration
+from panel.workflow_services import audit
+
 from .plan_catalog import CatalogPrices, catalog, code_for, plan_by_code, entitlement
 from .office_entitlements import effective_plan, promotion_limit, require_plan_capacity, require_plan_feature
 PLANS = CatalogPrices()
@@ -147,6 +152,17 @@ def application_data(row, request, *, can_review=False):
               'name': row.applicant.full_name, 'phone': row.applicant.phone,
               'review_actions': DECISION_ACTIONS.get(row.status, ()) if can_review else (),
               'documents': {}}
+    owns_application = request.user.pk == row.applicant_id
+    if row.kind in ('office', 'upgrade') and row.status == 'await_pay' and (owns_application or can_review):
+        checkout = row.zibal_checkouts.order_by('-id').first()
+        if checkout:
+            result['zibal_checkout'] = {
+                'review_required': checkout.review_required_at is not None,
+                'track_id': str(checkout.track_id) if checkout.track_id else None,
+            }
+            if owns_application and checkout.track_id and not checkout.verified_at and not checkout.review_required_at:
+                callback = reverse('accounts:zibal-callback', args=[checkout.public_id])
+                result['zibal_checkout']['retry_verification_url'] = f'{callback}?success=1&trackId={checkout.track_id}'
     if row.resume:
         result['resume_url'] = request.build_absolute_uri(reverse('accounts:application-resume', args=[row.pk]))
         result['documents']['resume'] = result['resume_url']
@@ -258,6 +274,8 @@ class Applications(APIView):
                              and entitlement(plan, cap['code'], data=plans)],
             } for plan in plans['plans'] if plan['is_active'] and plan['monthly_price'] is not None],
             'terms': TERMS,
+            'office_transition': transition_rules() if user.role == User.Role.EXPERT else None,
+            'payment_provider': gateway_configuration().provider,
             'demo_gateway': {key: value for key, value in gateway_options().items() if key != 'payment_instructions'
                              or is_superadmin(user) or records.filter(applicant=user, status='await_pay').exists()},
         })
@@ -303,6 +321,13 @@ class Applications(APIView):
             application.terms_accepted_at = timezone.now()
             application.details = {'terms': TERMS, 'monthly_price': PLANS[tier][0]}
             if kind == 'office':
+                if user.role == User.Role.EXPERT:
+                    rules = transition_rules()
+                    if (request.data.get('accept_transition_terms') not in (True, 'true')
+                            or request.data.get('transition_rules_version') != rules['version']):
+                        raise ValidationError({'transition_rules': 'قوانین فعلی تبدیل نقش را بخوانید و تأیید کنید.'})
+                    application.details['office_transition_rules'] = rules['rules']
+                    application.details['transition_rules_version'] = rules['version']
                 profile = AgencyProfile.objects.filter(manager=user).first()
                 serializer = OfficeApplicationSerializer(profile, data=request.data)
                 serializer.is_valid(raise_exception=True)
@@ -368,7 +393,10 @@ class ApplicationDecision(APIView):
             elif decision == 'approve' and row.details.get('monthly_price'):
                 if row.kind == 'office':
                     OfficeSubscription.objects.get_or_create(office=applicant)
-                    activate_office_role(applicant, now)
+                    try:
+                        activate_office_role(applicant, now)
+                    except HandoverConflict as exc:
+                        raise ValidationError(str(exc)) from exc
                     row.details = {**row.details, 'applicant_role': applicant.role}
                 next_status = 'await_pay'
             else:
@@ -401,7 +429,10 @@ class ApplicationDecision(APIView):
                         raise ValidationError('این شناسه پرداخت قبلاً ثبت شده است.')
                     subscription.save(update_fields=['tier', 'paid_until'])
                 if row.kind == 'office':
-                    activate_office_role(applicant, now)
+                    try:
+                        activate_office_role(applicant, now)
+                    except HandoverConflict as exc:
+                        raise ValidationError(str(exc)) from exc
         row.status = next_status
         row.reviewer = reviewer
         row.reviewed_at = now
@@ -466,7 +497,11 @@ class ApplicationPayment(APIView):
         if not row:
             raise NotFound()
         reference = serializers.CharField(max_length=100).run_validation(request.data.get('payment_reference'))
-        if reference.upper().startswith('DEMO-') or OfficePayment.objects.filter(reference=reference).exists():
+        if row.details.get('payment_provider') == 'zibal' or row.zibal_checkouts.exists():
+            raise ValidationError('شناسهٔ پرداخت این درخواست توسط درگاه ثبت می‌شود.')
+        if gateway_configuration().provider == 'zibal':
+            raise ValidationError('پرداخت این درخواست از طریق درگاه زیبال انجام می‌شود.')
+        if reference.upper().startswith(('DEMO-', 'ZIBAL-')) or OfficePayment.objects.filter(reference=reference).exists():
             raise ValidationError('شناسه پرداخت معتبر و استفاده‌نشده وارد کنید.')
         row.details = {**row.details, 'payment_reference': reference}
         row.save(update_fields=['details'])
@@ -550,6 +585,8 @@ class GatewayOptions(serializers.Serializer):
     title = serializers.CharField(max_length=60)
     payment_instructions = serializers.CharField(max_length=500, required=False, allow_blank=True)
     default_result = serializers.ChoiceField(choices=['success', 'failure', 'cancelled'])
+    provider = serializers.ChoiceField(choices=['manual', 'zibal'], required=False, write_only=True)
+    merchant = serializers.CharField(max_length=128, required=False, allow_blank=True, write_only=True)
 
 
 GATEWAY_DEFAULTS = {'enabled': True, 'title': 'درگاه آزمایشی ملکینو', 'default_result': 'success', 'payment_instructions': ''}
@@ -564,9 +601,9 @@ class GatewaySettings(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not is_superadmin(request.user):
+        if not is_superadmin(request.user) or active_impersonation(request):
             raise PermissionDenied()
-        return Response(gateway_options())
+        return Response({**gateway_options(), **gateway_data(gateway_configuration())})
 
     @transaction.atomic
     def put(self, request):
@@ -575,9 +612,24 @@ class GatewaySettings(APIView):
         serializer = GatewayOptions(data=request.data)
         serializer.is_valid(raise_exception=True)
         obj, _ = PanelSettings.objects.select_for_update().get_or_create(pk=1)
-        obj.data = {**obj.data, 'demo_gateway': serializer.validated_data}
-        obj.save(update_fields=['data'])
-        return Response(serializer.validated_data)
+        values = dict(serializer.validated_data)
+        config, _ = PaymentGatewayConfiguration.objects.select_for_update().get_or_create(pk=1)
+        provider = values.pop('provider', config.provider)
+        merchant = values.pop('merchant', '')
+        if merchant and not valid_merchant(merchant):
+            raise ValidationError({'merchant': 'مرچنت معتبر درگاه زیبال را وارد کنید.'})
+        if provider == 'zibal' and not (merchant or configured_merchant(config)):
+            raise ValidationError({'merchant': 'برای فعال‌کردن زیبال، ابتدا کد مرچنت را ثبت کنید.'})
+        if merchant or provider != config.provider:
+            config.provider = provider
+            if merchant:
+                config.encrypted_merchant = encrypt(merchant)
+            config.save(update_fields=['provider', 'encrypted_merchant'])
+            audit(request.user, 'payment.gateway.updated', 'payment_gateway', config.pk, status=config.provider)
+        obj.data = {**obj.data, 'demo_gateway': values}
+        obj.updated_by = request.user
+        obj.save(update_fields=['data', 'updated_by', 'updated_at'])
+        return Response({**values, **gateway_data(config)})
 
 
 class DemoCheckout(APIView):

@@ -60,14 +60,19 @@ def scope(user):
     offices=AgencyExpertLink.objects.filter(expert=user).values_list('agency_id',flat=True)
     return qs.filter(Q(created_by=user)|Q(assigned_expert=user)).filter(Q(office__isnull=True)|Q(office=user)|Q(office_id__in=offices))
 
+def property_responsible_user(row):
+    contact = row.assigned_expert or row.created_by
+    if row.office_id and contact.role == 'agency' and contact.pk != row.office_id:
+        return row.office
+    return contact
+
+
 def property_contact(row):
     if row.kind != 'file':
         return None
-    return row.assigned_expert or (
-        row.created_by if row.created_by.role in ('expert', 'agency') else (
-            row.office if row.office and row.office.role == 'agency' else None
-        )
-    )
+    if row.assigned_expert_id or row.created_by.role in ('expert', 'agency'):
+        return property_responsible_user(row)
+    return row.office if row.office and row.office.role == 'agency' else None
 
 
 def require_file_fields(data, rules=None):

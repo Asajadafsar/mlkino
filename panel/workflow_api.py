@@ -420,7 +420,8 @@ class VisitsView(APIView):
                 feature('files', request.user)
                 get_object_or_404(public_rows(), pk=public_property_id, kind='file')
                 slots = slots.filter(property_id=public_property_id)
-            slot=get_object_or_404(slots,pk=ident(request.data.get('slot_id')))
+            from .public_api import bookable_office_slots
+            slot=get_object_or_404(bookable_office_slots(slots),pk=ident(request.data.get('slot_id')))
         elif professional:
             property_row=get_object_or_404(PropertyRecord,pk=ident(request.data.get('property_id')),kind='file',archived_at=None)
             can_manage(request.user,property_row)
@@ -507,7 +508,13 @@ class OffersView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         feature('offers');qs=PropertyOffer.objects.select_related('request','property','created_by')
-        if not is_superadmin(request.user):qs=qs.filter(Q(created_by=request.user)|Q(request__created_by=request.user)|Q(request__assigned_expert=request.user))
+        user = request.user
+        if not is_superadmin(user):
+            if user.role in ('agency', 'expert'):
+                visible_properties = scope(user).values('pk')
+                qs = qs.filter(Q(property_id__in=visible_properties) | Q(request_id__in=visible_properties))
+            else:
+                qs = qs.filter(Q(created_by=user) | Q(request__created_by=user) | Q(request__assigned_expert=user))
         return envelope(results(qs,lambda r:{'id':r.pk,'request_id':r.request_id,'property_id':r.property_id,'message':r.message,'created_by':r.created_by_id,'created_at':r.created_at.isoformat(),'property':public_serialize(r.property)},request))
     def post(self,request):
         feature('offers');target=get_object_or_404(public_rows(),pk=ident(request.data.get('request_id')),kind='request')
@@ -525,7 +532,8 @@ class PropertyChatView(APIView):
         feature('chats', request.user);row=view_property(request.user,pk)
         if row.kind == 'file' and row.data.get('allowOnlineChat') is False:
             raise PermissionDenied('گفتگوی آنلاین برای این فایل غیرفعال است.')
-        expert = property_contact(row) if row.kind == 'file' else row.assigned_expert or row.created_by
+        from .property_api import property_responsible_user
+        expert = property_contact(row) if row.kind == 'file' else property_responsible_user(row)
         if expert is None:
             raise ValidationError('برای این فایل هنوز کارشناس مسئول تعیین نشده است.')
         if expert.pk==request.user.pk:raise ValidationError('امکان گفت‌وگو با خودتان وجود ندارد.')
@@ -564,10 +572,10 @@ class ArchiveView(APIView):
             if archived:row.publication_state='draft'
             row.save(update_fields=['archived_at','publication_state','updated_at'])
         elif kind=='activity':
-            from .estate_activity_api import visible,can_write
+            from .estate_activity_api import visible,can_write,can_manage_activity
             row=get_object_or_404(visible(request.user).select_for_update(of=('self',)),pk=pk)
             can_write(request.user,row.kind)
-            if row.created_by_id!=request.user.pk and not is_superadmin(request.user):raise PermissionDenied()
+            if not can_manage_activity(request.user, row):raise PermissionDenied()
             row.data={**row.data,'archive':archived};row.save(update_fields=['data','updated_at'])
         elif kind=='conversation':
             from .models import ConversationArchive

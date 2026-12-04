@@ -30,6 +30,7 @@ def feature(key, user=None):
 def workspaces(user):
     return {user.pk,*AgencyExpertLink.objects.filter(expert=user).values_list('agency_id',flat=True),*UserBusinessRole.objects.filter(user=user,role='finance').values_list('workspace_id',flat=True)}
 def workspace(user):
+    if user.role=='agency':return user.pk
     if user.role=='expert':return AgencyExpertLink.objects.filter(expert=user).order_by('id').values_list('agency_id',flat=True).first() or user.pk
     return UserBusinessRole.objects.filter(user=user,role='finance').order_by('id').values_list('workspace_id',flat=True).first() or user.pk
 

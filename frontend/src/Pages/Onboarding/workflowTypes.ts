@@ -7,11 +7,14 @@ export type Application = {
     tier: string; name: string; phone: string; office_name?: string; terms_accepted_at?: string
     documents?: Partial<Record<ApplicationDocumentKind, string>>
     review_actions?: Array<'approve' | 'reject' | 'fix' | 'confirm_payment'>
-    details: {office_approved?: boolean; job_title?: string; specialties?: string[]; experience_years?: number; job_details?: string; monthly_price?: number; review_note?: string; payment_reference?: string; focus_areas?: string; property_types?: string}
+    details: {office_approved?: boolean; job_title?: string; specialties?: string[]; experience_years?: number; job_details?: string; monthly_price?: number; review_note?: string; payment_reference?: string; payment_provider?: string; office_transition_rules?: string[]; focus_areas?: string; property_types?: string}
     profile?: Record<string, string | boolean | null>
     completion_percent?: number
+    zibal_checkout?: {review_required: boolean; track_id?: string; retry_verification_url?: string}
 }
 export type WorkflowState = {
+    office_transition?: {rules: string[]; version: string} | null
+    payment_provider?: 'manual' | 'zibal'
     demo_gateway: GatewayOptions; own: Application[]; incoming: Application[]; reviewed: Application[]; plans: Plan[]; terms: string
     subscription?: {office_name?: string; logo?: string; code: string; tier: string; active_tier: string; paid_until?: string; started_at?: string; ai_available: boolean; ai_entitled?: boolean; promotion_limit?: number; promoted_files: number[]}
 }

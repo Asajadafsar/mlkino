@@ -15,7 +15,7 @@ FIELDS={'file_name','status','expert_name','full_name','phone_number','date','de
 MONEY={'agreed_price','price_difference','owner_commission','buyer_commission'}
 
 def visible(user):
-    qs=EstateActivity.objects.select_related('created_by')
+    qs=EstateActivity.objects.select_related('created_by', 'assigned_expert')
     if is_superadmin(user):return qs
     from .models import UserBusinessRole
     finance=UserBusinessRole.objects.filter(user=user,role='finance').values_list('workspace_id',flat=True)
@@ -62,7 +62,15 @@ def clean(incoming,kind,previous=None):
     if 'archive' in data and not isinstance(data['archive'],bool):raise ValidationError({'archive':'مقدار معتبر نیست.'})
     return data
 
-def serialize(row):return {**row.data,**({'expert_name':row.data.get('expert_name') or row.created_by.full_name} if row.kind=='follow-ups' else {}),'id':row.pk,'created_at':row.created_at.isoformat(),'updated_at':row.updated_at.isoformat(),'property_id':row.property_id,'party_ids':list(row.parties.values_list('id',flat=True)),'party_id':row.parties.values_list('id',flat=True).first(),'expert_id':row.assigned_expert_id,'office_id':row.office_id,'attachment_url':f'/panel/workflows/activities/{row.pk}/attachment/' if row.attachment else None}
+def serialize(row):return {**row.data,**({'expert_name':(row.assigned_expert.full_name if row.assigned_expert else row.data.get('expert_name') or row.created_by.full_name)} if row.kind=='follow-ups' else {}),'id':row.pk,'created_at':row.created_at.isoformat(),'updated_at':row.updated_at.isoformat(),'property_id':row.property_id,'party_ids':list(row.parties.values_list('id',flat=True)),'party_id':row.parties.values_list('id',flat=True).first(),'expert_id':row.assigned_expert_id,'office_id':row.office_id,'attachment_url':f'/panel/workflows/activities/{row.pk}/attachment/' if row.attachment else None}
+
+def can_manage_activity(user, row):
+    return (
+        is_superadmin(user) or row.created_by_id == user.pk
+        or (user.role == 'agency' and row.office_id == user.pk)
+        or (user.role == 'expert' and row.assigned_expert_id == user.pk)
+    )
+
 
 def check_activity_plan(user, kind):
     if kind == 'contracts':
@@ -94,7 +102,8 @@ class EstateActivityDetailView(APIView):
     def patch(self,request,kind,pk):
         check_activity_plan(request.user, kind)
         can_write(request.user,kind);row=get_object_or_404(visible(request.user),kind=kind,pk=pk)
-        if row.created_by_id!=request.user.pk and not is_superadmin(request.user):raise PermissionDenied('ویرایش این پرونده مجاز نیست.')
+        if not can_manage_activity(request.user, row):
+            raise PermissionDenied('ویرایش این پرونده مجاز نیست.')
         row.data=clean(request.data,kind,row.data);link_activity(row,request.user,row.data);row.save(update_fields=['data','updated_at'])
         return envelope(serialize(row),message='تغییرات ذخیره شد.')
 

@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from accounts.models import OfficeSubscription, RoleApplication, User
 from accounts.notices import notify
-from accounts.office_activation import activate_office_role
+from accounts.office_activation import HandoverConflict, activate_office_role
 
 
 @transaction.atomic
@@ -45,6 +45,11 @@ class Command(BaseCommand):
             kind=RoleApplication.Kind.OFFICE, status=RoleApplication.Status.AWAIT_PAY, reviewed_at__isnull=False,
             applicant__role__in=(User.Role.USER, User.Role.EXPERT),
         ).order_by('pk').values_list('pk', flat=True)
-        activated = sum(activate_previously_approved_office(application_id) for application_id in previous_approvals.iterator())
+        activated = 0
+        for application_id in previous_approvals.iterator():
+            try:
+                activated += activate_previously_approved_office(application_id)
+            except HandoverConflict:
+                self.stderr.write(f'درخواست {application_id}: واگذاری پرونده‌های کارشناس نیاز به بررسی دارد.')
         self.stdout.write(f'نقش املاکی فعال‌شده از تأییدهای قبلی: {activated}')
         self.stdout.write(f'کد دفتر ایجادشده: {created_count}')
