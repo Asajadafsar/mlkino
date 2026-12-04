@@ -10,6 +10,8 @@ export type Application = {
     details: {office_approved?: boolean; job_title?: string; specialties?: string[]; experience_years?: number; job_details?: string; monthly_price?: number; review_note?: string; payment_reference?: string; payment_provider?: string; office_transition_rules?: string[]; focus_areas?: string; property_types?: string}
     profile?: Record<string, string | boolean | null>
     completion_percent?: number
+    awaiting_office_review?: boolean
+    summary_only?: boolean
     zibal_checkout?: {review_required: boolean; track_id?: string; retry_verification_url?: string}
 }
 export type WorkflowState = {

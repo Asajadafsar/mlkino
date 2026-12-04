@@ -6,6 +6,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Case, Value, When
 from django.urls import reverse
 from accounts.private_media import PrivateDocumentField, private_file_response
 from django.utils import timezone
@@ -28,6 +29,7 @@ from panel.settings_models import PanelSettings
 
 # Introductory monthly prices in toman.
 from .office_transition_rules import transition_rules
+from .role_application_notices import ADMIN_REVIEWABLE, DECISION_NOTICE, application_link, notify_reviewers
 from .zibal import configured_merchant, encrypt, gateway_configuration, gateway_data, valid_merchant
 from .models import PaymentGatewayConfiguration
 from panel.workflow_services import audit
@@ -145,13 +147,15 @@ def snapshot_office_submission(profile):
     return data
 
 
-def application_data(row, request, *, can_review=False):
+def application_data(row, request, *, can_review=False, summary_only=False):
     details = {key: value for key, value in row.details.items() if key != 'office_submission'}
     result = {'id': row.id, 'kind': row.kind, 'status': row.status, 'tier': row.tier, 'details': details,
               'created_at': row.created_at, 'reviewed_at': row.reviewed_at, 'terms_accepted_at': row.terms_accepted_at,
               'name': row.applicant.full_name, 'phone': row.applicant.phone,
               'review_actions': DECISION_ACTIONS.get(row.status, ()) if can_review else (),
               'documents': {}}
+    if summary_only:
+        return {**result, 'details': {}, 'phone': '', 'summary_only': True, 'awaiting_office_review': row.status == 'pending'}
     owns_application = request.user.pk == row.applicant_id
     if row.kind in ('office', 'upgrade') and row.status == 'await_pay' and (owns_application or can_review):
         checkout = row.zibal_checkouts.order_by('-id').first()
@@ -241,8 +245,9 @@ class Applications(APIView):
         incoming = records.none()
         subscription = None
         plans = catalog()
-        if is_superadmin(user):
-            incoming = records.exclude(kind='expert') | records.filter(kind='expert', details__office_approved=True)
+        admin = is_superadmin(user)
+        if admin:
+            incoming = records.exclude(applicant=user)
         elif user.role == User.Role.AGENCY:
             incoming = records.filter(kind='expert', office=user)
             sub, _ = OfficeSubscription.objects.get_or_create(office=user)
@@ -259,12 +264,33 @@ class Applications(APIView):
         office_active = user.role == User.Role.AGENCY and active_offices().filter(pk=user.pk).exists()
 
         def serialize_incoming(row):
-            return application_data(row, request, can_review=not managed and can_review_application(row, user, office_active))
+            return application_data(
+                row, request, can_review=not managed and can_review_application(row, user, office_active),
+                summary_only=admin and row.kind == 'expert' and not row.details.get('office_approved'),
+            )
 
+        targeted = request.query_params.get('application', '')
+        target_id = int(targeted) if targeted.isascii() and targeted.isdecimal() and len(targeted) <= 19 else None
+        if target_id and target_id > 2**63 - 1:
+            target_id = None
+
+        def with_target(query, limit):
+            rows = list(query[:limit])
+            if target_id and all(row.pk != target_id for row in rows):
+                row = query.filter(pk=target_id).first()
+                if row:
+                    rows.append(row)
+            return rows
+
+        in_progress = incoming.filter(status__in=['pending', 'await_pay'])
+        if admin:
+            in_progress = in_progress.alias(
+                review_priority=Case(When(ADMIN_REVIEWABLE, status='pending', then=Value(0)), default=Value(1)),
+            ).order_by('review_priority', '-pk')
         return Response({
-            'own': [application_data(row, request) for row in records.filter(applicant=user)[:30]],
-            'incoming': [serialize_incoming(row) for row in incoming.filter(status__in=['pending', 'await_pay'])[:100]],
-            'reviewed': [serialize_incoming(row) for row in incoming.exclude(status__in=['pending', 'await_pay'])[:50]],
+            'own': [application_data(row, request) for row in with_target(records.filter(applicant=user), 30)],
+            'incoming': [serialize_incoming(row) for row in with_target(in_progress, 100)],
+            'reviewed': [serialize_incoming(row) for row in with_target(incoming.exclude(status__in=['pending', 'await_pay']), 50)],
             'subscription': subscription,
             'plans': [{
                 'id': code_for(plan['id']), 'label': plan['name'], 'price': plan['monthly_price'],
@@ -336,6 +362,8 @@ class Applications(APIView):
                 application.details['office_submission'] = snapshot_office_submission(profile)
         application.details["applicant_role"] = user.role
         application.save()
+        if kind in ('expert', 'office'):
+            notify_reviewers(application)
         return Response(application_data(application, request), status=201)
 
 
@@ -361,9 +389,17 @@ class ApplicationDecision(APIView):
         now = timezone.now()
         next_status = {'approve':'approved', 'confirm_payment':'approved', 'reject':'rejected', 'fix':'fix'}[decision]
         if decision == 'fix' or (decision == 'reject' and (
-            row.kind == 'office' or request.data.get('review_note')
+            row.kind in ('office', 'expert') or request.data.get('review_note')
         )):
-            note = serializers.CharField(max_length=1000).run_validation(request.data.get('review_note'))
+            note_field = serializers.CharField(max_length=1000, error_messages={
+                'null': 'علت رد یا توضیح اصلاح را وارد کنید.',
+                'blank': 'علت رد یا توضیح اصلاح را وارد کنید.',
+                'max_length': 'توضیح باید حداکثر ۱۰۰۰ نویسه باشد.',
+            })
+            try:
+                note = note_field.run_validation(request.data.get('review_note'))
+            except ValidationError as exc:
+                raise ValidationError({'review_note': exc.detail}) from exc
             row.details = {**row.details, 'review_note': note}
         if decision in ('approve', 'confirm_payment'):
             required_role = row.details.get('applicant_role', User.Role.AGENCY if row.kind == 'upgrade' else User.Role.USER)
@@ -456,10 +492,14 @@ class ApplicationDecision(APIView):
             }
         else:
             notices = {}
+        if row.kind == 'expert' and decision == 'approve' and next_status == 'pending':
+            notify_reviewers(row, office_approved=True)
         if next_status in notices:
             title, body = notices[next_status]
-            notify(applicant, 'role_application', title, f'درخواست شمارهٔ {row.pk} — {body}',
-                   '/role-applications', required=True)
+            if next_status == 'rejected':
+                body = f'علت رد: {body}'
+            notify(applicant, DECISION_NOTICE, title, f'درخواست شمارهٔ {row.pk} — {body}',
+                   application_link(row), required=True)
         return Response(application_data(row, request))
 
 

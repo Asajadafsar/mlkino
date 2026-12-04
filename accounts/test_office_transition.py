@@ -142,6 +142,14 @@ class OfficeTransitionTest(TestCase):
         self.assertEqual(result.status_code, 201, result.data)
         self.assertEqual(result.data['details']['office_transition_rules'], new_rules)
         self.assertTrue(result.data['terms_accepted_at'])
+        reviewer_notice = AccountNotification.objects.get(user=self.admin, kind='role_application_review')
+        office_notice = AccountNotification.objects.get(user=self.office, kind='role_application_review')
+        self.assertEqual(reviewer_notice.link, f'/role-applications?application={result.data["id"]}')
+        self.assertEqual(office_notice.title, 'کارشناس دفتر درخواست تبدیل به املاکی داد')
+        self.assertFalse(AccountNotification.objects.filter(user=self.outside).exists())
+        self.client.force_authenticate(self.office)
+        counts = self.client.get('/accounts/notifications/', {'view': 'role-decisions'}).data['data']
+        self.assertEqual(counts['review_pending_count'], 0)
 
 
 class ZibalPaymentTest(TestCase):

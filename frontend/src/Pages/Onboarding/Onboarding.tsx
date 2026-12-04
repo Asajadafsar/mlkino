@@ -1,4 +1,4 @@
-import {FormEvent, useContext, useEffect, useState} from 'react'
+import {FormEvent, useCallback, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Avatar, Button, Checkbox, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Paper, Step, StepLabel, Stepper, TextField, useMediaQuery} from '@mui/material'
 import {Link, useSearchParams} from 'react-router-dom'
 import {useSelector} from 'react-redux'
@@ -46,10 +46,11 @@ const Status = ({status}: {status: Application['status']}) => <Chip className={'
 export default function Onboarding() {
     const {user} = useContext(CurrentUserContext)
     const mobile = useMediaQuery('(max-width: 800px)')
-    const {lastEvent} = useRealtime()
+    const {lastEvent, pendingRoleReviews, refreshRoleReviews} = useRealtime()
     const role = useSelector(selectRole)
     const [params] = useSearchParams()
     const entry = params.get('request')
+    const linkedApplication = Number(params.get('application')) || undefined
     const paymentStatus = paymentMessages[params.get('payment') as keyof typeof paymentMessages]
     const canApply = (kind: string) => kind === 'expert'
         ? role === UserRole.USER || role === UserRole.AGENCY
@@ -68,7 +69,7 @@ export default function Onboarding() {
     const [acceptedTransitionVersion, setAcceptedTransitionVersion] = useState('')
     const [tenant, setTenant] = useState(false)
     const [license, setLicense] = useState(false)
-    const [reviewHistory, setReviewHistory] = useState(false)
+    const [reviewHistory, setReviewHistory] = useState<boolean>()
     const [reviewQuery, setReviewQuery] = useState('')
     const [reviewFilter, setReviewFilter] = useState('all')
     const [reviewKind, setReviewKind] = useState('all')
@@ -80,16 +81,36 @@ export default function Onboarding() {
     const [facts, setFacts] = useState('')
     const [copy, setCopy] = useState('')
     const [demoTier, setDemoTier] = useState('pro')
-    const load = async () => setState((await api.get<WorkflowState>(applicationsUrl)).data)
+    const hasLoaded = useRef(false)
+    const load = useCallback(async () => {
+        const {data} = await api.get<WorkflowState>(applicationsUrl,
+            linkedApplication ? {params: {application: linkedApplication}} : undefined)
+        hasLoaded.current = true
+        setState(data)
+    }, [linkedApplication])
     const run = async (action: () => Promise<void>) => {
         setBusy(true);setError('');setNotice('')
         try { await action() } catch (reason: any) {setError(fieldErrors(reason.response?.data) || 'ارتباط با سامانه برقرار نشد. دوباره تلاش کنید.')} finally {setBusy(false)}
     }
     const handoverNotice = lastEvent?.event === 'account.notification' && lastEvent.data?.kind === 'office_handover'
         ? lastEvent.data.id : undefined
-    const decisionNotice = lastEvent?.event === 'account.notification' && lastEvent.data?.kind === 'role_application'
+    const applicationNotice = lastEvent?.event === 'account.notification'
+        && ['role_application', 'role_application_review'].includes(lastEvent.data?.kind)
         ? lastEvent.data.id : undefined
-    useEffect(() => {void run(load)}, [role, decisionNotice])
+    useEffect(() => {void run(load)}, [role, load])
+    useEffect(() => {
+        if (hasLoaded.current) void load().catch(() => {})
+    }, [applicationNotice, pendingRoleReviews, load])
+    useEffect(() => {
+        if (!linkedApplication) return
+        setReviewHistory(undefined)
+        setSelectedReview(undefined)
+        setReviewFilter('all')
+        setReviewKind('all')
+        setReviewQuery('')
+        setReviewNote('')
+        setExpandedResume(false)
+    }, [linkedApplication])
     const selectMode = (next: typeof mode) => {
         setMode(next);setTerms(false);setAcceptedTransitionVersion('')
         const plans = state?.plans || []
@@ -135,13 +156,14 @@ export default function Onboarding() {
         })
     }
     const decide = (row: Application, decision: string) => run(async () => {
-        if ((decision === 'fix' || (decision === 'reject' && row.kind === 'office')) && !reviewNote.trim()) {
+        if ((decision === 'fix' || (decision === 'reject' && row.kind !== 'upgrade')) && !reviewNote.trim()) {
             setError('علت رد یا توضیح اصلاح را وارد کنید.');return
         }
         const {data: result} = await api.post<Application>(applicationsUrl + row.id + '/decision/', {
             decision, payment_reference: row.details.payment_reference, review_note: reviewNote,
         })
         setReviewNote('');await load()
+        refreshRoleReviews?.()
         if (result?.status === 'await_pay') {
             setNotice(row.kind === 'office'
                 ? 'نقش املاکی و کد دفتر فعال شد. امکانات پلن انتخابی پس از تأیید پرداخت فعال می‌شود.'
@@ -162,13 +184,19 @@ export default function Onboarding() {
     const subscription = state?.subscription
     const officePlans = (state?.plans || []).filter(plan => !['pro-plus', 'pro-max'].includes(plan.id))
     const planName = (id?: string) => state?.plans.find(plan => plan.id === id)?.label || (id === 'free' ? 'رایگان' : id || '—')
-    const rows = (reviewHistory ? state?.reviewed || [] : role === UserRole.AGENCY ? [...(state?.incoming || []), ...(state?.reviewed || [])] : state?.incoming || []).filter(row => (reviewFilter === 'all' || row.status === reviewFilter) && (reviewKind === 'all' || row.kind === reviewKind) && [row.name, row.phone, row.profile?.agency_name, row.profile?.office_city].join(' ').includes(reviewQuery.trim()))
-    const reviewed = rows.find(row => row.id === selectedReview) || rows[0]
-    const ownHistory = <section className="workflow-history"><SectionTitle>وضعیت درخواست‌های قبلی شما</SectionTitle>{state?.own.length ? state.own.map(row => <div className="workflow-history-row" key={row.id}><PersonAddAltRounded/><strong>{applicationNames[row.kind]}</strong><time>{date(row.created_at)}</time><Status status={row.status}/>{row.completion_percent !== undefined && <span>تکمیل اطلاعات دفتر · {number(row.completion_percent)}٪</span>}</div>) : <p className="workflow-empty">هنوز درخواستی ثبت نشده است.</p>}</section>
+    const showReviewHistory = reviewHistory ?? (role === UserRole.SUPERADMIN && !!linkedApplication && !!state?.reviewed.some(row => row.id === linkedApplication))
+    const rows = (showReviewHistory ? state?.reviewed || [] : role === UserRole.AGENCY ? [...(state?.incoming || []), ...(state?.reviewed || [])] : state?.incoming || []).filter(row => (reviewFilter === 'all' || row.status === reviewFilter) && (reviewKind === 'all' || row.kind === reviewKind) && [row.name, row.phone, row.profile?.agency_name, row.profile?.office_city].join(' ').includes(reviewQuery.trim()))
+    const reviewed = rows.find(row => row.id === (selectedReview ?? linkedApplication)) || rows[0]
+    const ownHistory = <section className="workflow-history"><SectionTitle>وضعیت درخواست‌های قبلی شما</SectionTitle>{state?.own.length ? state.own.map(row => <div className={'workflow-history-row' + (row.id === linkedApplication ? ' is-linked' : '')} key={row.id}><PersonAddAltRounded/><strong>{applicationNames[row.kind]}</strong><time>{date(row.created_at)}</time><Status status={row.status}/>{row.completion_percent !== undefined && <span>تکمیل اطلاعات دفتر · {number(row.completion_percent)}٪</span>}{(row.status === 'rejected' || row.status === 'fix') && row.details.review_note && <p className="workflow-history-note">{row.status === 'rejected' ? 'علت رد: ' : 'توضیح اصلاح: '}{row.details.review_note}</p>}</div>) : <p className="workflow-empty">هنوز درخواستی ثبت نشده است.</p>}</section>
     const chooseTier = (id: string) => {setTier(id);setMode('upgrade');setTerms(false)}
     const formField = (name: string, label: string, required = true, initial?: string | boolean | null) => <TextField name={name} label={label} required={required} defaultValue={typeof initial === 'string' ? initial : undefined} size="small" fullWidth/>
     const hero = <header className="workflow-hero" style={{'--workflow-hero-image': "url('/assets/estate-hero-v1.webp')"} as React.CSSProperties}><div className="workflow-hero-brand"><SidebarBrandMark/><div><strong>ملکینو</strong><small>پلتفرم جامع مدیریت املاک</small></div></div><div className="workflow-hero-copy"><h1>جریان کامل ارتقای نقش و مدیریت همکاری در ملکینو</h1><p>از درخواست کاربر تا تأیید مدیر املاک، مدیریت کارشناسان و اشتراک املاک</p></div></header>
     const reviewPanel = (row: Application) => {
+        if (row.summary_only) return <section className="workflow-review-detail" key={row.id}>
+            <SectionTitle>درخواست همکاری {row.name}</SectionTitle>
+            <Status status={row.status}/>
+            {row.awaiting_office_review && <Alert severity="info">این درخواست در انتظار بررسی دفتر مقصد است.</Alert>}
+        </section>
         const profile = row.profile || {}
         const actions = row.review_actions || []
         const actionable = actions.length > 0
@@ -188,7 +216,7 @@ export default function Onboarding() {
             {row.zibal_checkout?.review_required && <Alert severity="warning">پرداخت زیبال نیاز به بررسی دارد. شناسهٔ تراکنش <bdi>{row.zibal_checkout.track_id}</bdi></Alert>}
             {row.status === 'await_pay' && !row.zibal_checkout?.review_required && <Alert severity="info">{row.details.payment_reference ? 'شناسه پرداخت: ' + row.details.payment_reference : 'متقاضی هنوز شناسه پرداخت ثبت نکرده است.'}</Alert>}
             {expandedResume && <div className="workflow-expanded-resume"><p>{row.details.job_title} · {number(row.details.experience_years || 0)} سال سابقه</p><p>{row.details.job_details}</p>{Object.entries(profileLabels).map(([key,label]) => profile[key] ? <p key={key}>{label}: {String(profile[key])}</p> : null)}</div>}
-            {actionable && <TextField className="workflow-review-note" label="علت رد یا توضیح اصلاحات" value={reviewNote} onChange={event => setReviewNote(event.target.value)} multiline minRows={1} size="small" fullWidth/>}
+            {actionable && <TextField className="workflow-review-note" label="علت رد یا توضیح اصلاحات" inputProps={{maxLength:1000}} value={reviewNote} onChange={event => setReviewNote(event.target.value)} multiline minRows={1} size="small" fullWidth/>}
             {row.status === 'pending' && !actionable && row.details.office_approved && role === UserRole.AGENCY &&
                 <Alert severity="info">تأیید دفتر ثبت شده است. تصمیم نهایی با سوپرادمین است.</Alert>}
             {user.managed_session && ['pending', 'await_pay'].includes(row.status) &&
@@ -270,7 +298,7 @@ export default function Onboarding() {
                         </>}
                 </Paper>}
                 {role === UserRole.AGENCY && <OfficeHandovers refresh={handoverNotice}/>}
-                {(role === UserRole.AGENCY || role === UserRole.SUPERADMIN) && <Paper component="section" className="workflow-panel workflow-review-panel"><ApplicationHeading step={role === UserRole.AGENCY ? 4 : 6} title={role === UserRole.AGENCY ? 'پنل املاکی / درخواست‌های همکاری کارشناسان' : 'پنل سوپرادمین / بررسی درخواست املاکی'} subtitle={role === UserRole.AGENCY ? 'مدیریت و بررسی درخواست‌های همکاری کارشناسان در دفتر املاک' : 'بررسی، تأیید یا رد درخواست‌های تبدیل به دفتر املاک'} role={role === UserRole.AGENCY ? 'املاکی' : 'سوپرادمین'}/><div className="workflow-review-grid"><div className="workflow-review-list"><div className="workflow-review-tabs"><Button variant={!reviewHistory ? 'outlined' : 'text'} onClick={() => {setReviewHistory(false);setSelectedReview(undefined)}}>{role === UserRole.AGENCY ? 'درخواست‌های همکاری' : 'درخواست‌های املاکی'} ({number(state.incoming.length + (role === UserRole.AGENCY ? state.reviewed.length : 0))})</Button>{role === UserRole.SUPERADMIN && <Button variant={reviewHistory ? 'outlined' : 'text'} onClick={() => {setReviewHistory(true);setSelectedReview(undefined)}}>تاریخچه ({number(state.reviewed.length)})</Button>}{role === UserRole.AGENCY && <Button component={Link} to="/users/expert">کارشناسان دفتر</Button>}</div><div className="workflow-review-filters"><TextField select label="وضعیت" size="small" value={reviewFilter} onChange={event => setReviewFilter(event.target.value)}><MenuItem value="all">همه وضعیت‌ها</MenuItem>{Object.entries(statuses).map(([key,label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}</TextField>{role === UserRole.SUPERADMIN && <TextField select label="نوع درخواست" size="small" value={reviewKind} onChange={event => setReviewKind(event.target.value)}><MenuItem value="all">همه درخواست‌ها</MenuItem><MenuItem value="office">درخواست دفتر</MenuItem><MenuItem value="upgrade">ارتقای اشتراک</MenuItem></TextField>}<TextField label="جستجو در درخواست‌ها" size="small" value={reviewQuery} onChange={event => setReviewQuery(event.target.value)} InputProps={{endAdornment:<SearchRounded/>}}/></div><div className="workflow-table-scroll"><table className="workflow-table"><thead><tr>{(role === UserRole.AGENCY ? ['کاربر / متقاضی','نقش درخواست','کد دفتر','تاریخ درخواست','وضعیت',''] : ['دفتر / متقاضی','پلن انتخابی','شهر','تاریخ','وضعیت','']).map((label,index) => <th key={index}>{label}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.id} className={reviewed?.id === row.id ? 'is-selected' : ''} onClick={() => {setSelectedReview(row.id);setReviewNote('');setExpandedResume(false)}}><td><div className="workflow-table-person"><Avatar src={String(row.profile?.logo || '')}>{row.name[0]}</Avatar><strong>{String(row.profile?.agency_name || row.name)}</strong></div></td><td><Chip size="small" label={row.kind === 'expert' ? 'کارشناس' : planName(row.tier)}/></td><td>{role === UserRole.AGENCY ? <bdi className="workflow-office-code" title={subscription?.code}>{subscription?.code || '—'}</bdi> : String(row.profile?.office_city || '—')}</td><td><time>{date(row.created_at)}</time></td><td><Status status={row.status}/></td><td><Button aria-label={'مشاهده درخواست ' + row.name}>‹</Button></td></tr>)}</tbody></table></div>{!rows.length && <p className="workflow-empty">درخواستی برای نمایش وجود ندارد.</p>}</div>{reviewed ? reviewPanel(reviewed) : <div className="workflow-review-placeholder"><DescriptionOutlined/><p>برای مشاهده جزئیات، یک درخواست انتخاب کنید.</p></div>}</div>{role === UserRole.SUPERADMIN && <Button className="workflow-plan-admin" component={Link} to="/plans">مدیریت پلن‌ها و تعرفه‌ها</Button>}</Paper>}
+                {(role === UserRole.AGENCY || role === UserRole.SUPERADMIN) && <Paper component="section" className="workflow-panel workflow-review-panel"><ApplicationHeading step={role === UserRole.AGENCY ? 4 : 6} title={role === UserRole.AGENCY ? 'پنل املاکی / درخواست‌های همکاری کارشناسان' : 'پنل سوپرادمین / بررسی درخواست املاکی'} subtitle={role === UserRole.AGENCY ? 'مدیریت و بررسی درخواست‌های همکاری کارشناسان در دفتر املاک' : 'بررسی، تأیید یا رد درخواست‌های تبدیل به دفتر املاک'} role={role === UserRole.AGENCY ? 'املاکی' : 'سوپرادمین'}/><div className="workflow-review-grid"><div className="workflow-review-list"><div className="workflow-review-tabs"><Button variant={!showReviewHistory ? 'outlined' : 'text'} onClick={() => {setReviewHistory(false);setSelectedReview(undefined)}}>{role === UserRole.AGENCY ? 'درخواست‌های همکاری' : 'درخواست‌های در جریان'} ({number(state.incoming.length + (role === UserRole.AGENCY ? state.reviewed.length : 0))})</Button>{role === UserRole.SUPERADMIN && <Button variant={showReviewHistory ? 'outlined' : 'text'} onClick={() => {setReviewHistory(true);setSelectedReview(undefined)}}>تاریخچه ({number(state.reviewed.length)})</Button>}{role === UserRole.AGENCY && <Button component={Link} to="/users/expert">کارشناسان دفتر</Button>}</div><div className="workflow-review-filters"><TextField select label="وضعیت" size="small" value={reviewFilter} onChange={event => setReviewFilter(event.target.value)}><MenuItem value="all">همه وضعیت‌ها</MenuItem>{Object.entries(statuses).map(([key,label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}</TextField>{role === UserRole.SUPERADMIN && <TextField select label="نوع درخواست" size="small" value={reviewKind} onChange={event => setReviewKind(event.target.value)}><MenuItem value="all">همه درخواست‌ها</MenuItem><MenuItem value="office">درخواست دفتر</MenuItem><MenuItem value="expert">درخواست همکاری</MenuItem><MenuItem value="upgrade">ارتقای اشتراک</MenuItem></TextField>}<TextField label="جستجو در درخواست‌ها" size="small" value={reviewQuery} onChange={event => setReviewQuery(event.target.value)} InputProps={{endAdornment:<SearchRounded/>}}/></div><div className="workflow-table-scroll"><table className="workflow-table"><thead><tr>{(role === UserRole.AGENCY ? ['کاربر / متقاضی','نقش درخواست','کد دفتر','تاریخ درخواست','وضعیت',''] : ['دفتر / متقاضی','پلن انتخابی','شهر','تاریخ','وضعیت','']).map((label,index) => <th key={index}>{label}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.id} className={reviewed?.id === row.id ? 'is-selected' : ''} onClick={() => {setSelectedReview(row.id);setReviewNote('');setExpandedResume(false)}}><td><div className="workflow-table-person"><Avatar src={String(row.profile?.logo || '')}>{row.name[0]}</Avatar><strong>{String(row.profile?.agency_name || row.name)}</strong></div></td><td><Chip size="small" label={row.kind === 'expert' ? 'کارشناس' : planName(row.tier)}/></td><td>{role === UserRole.AGENCY ? <bdi className="workflow-office-code" title={subscription?.code}>{subscription?.code || '—'}</bdi> : String(row.profile?.office_city || '—')}</td><td><time>{date(row.created_at)}</time></td><td><Status status={row.status}/></td><td><Button aria-label={'مشاهده درخواست ' + row.name}>‹</Button></td></tr>)}</tbody></table></div>{!rows.length && <p className="workflow-empty">درخواستی برای نمایش وجود ندارد.</p>}</div>{reviewed ? reviewPanel(reviewed) : <div className="workflow-review-placeholder"><DescriptionOutlined/><p>برای مشاهده جزئیات، یک درخواست انتخاب کنید.</p></div>}</div>{role === UserRole.SUPERADMIN && <Button className="workflow-plan-admin" component={Link} to="/plans">مدیریت پلن‌ها و تعرفه‌ها</Button>}</Paper>}
                 {subscription && <Paper component="section" className="workflow-panel workflow-subscription-panel"><ApplicationHeading step={7} title="پنل املاکی / ارتقای پلن و مدیریت اشتراک" subtitle="مشاهده وضعیت اشتراک، ارتقا و پرداخت تمدید" role="املاکی"/><div className="workflow-panel-body"><SectionTitle icon={<CreditCardOutlined/>}>وضعیت اشتراک فعلی</SectionTitle><section className="workflow-current-subscription"><Avatar variant="rounded" src={subscription.logo}><StorefrontRounded/></Avatar><div><strong>{subscription.office_name}</strong><dl><div><dt>پلن فعلی:</dt><dd>{planName(subscription.active_tier)}</dd></div><div><dt>تاریخ شروع:</dt><dd>{date(subscription.started_at)}</dd></div><div><dt>تاریخ پایان:</dt><dd>{date(subscription.paid_until)}</dd></div></dl></div><Chip className="workflow-role-chip" size="small" label={subscription.tier === subscription.active_tier ? 'فعال' : 'نیاز به تمدید'}/></section><Button variant="contained" fullWidth startIcon={<CreditCardOutlined/>} disabled={busy || pending} onClick={() => selectMode('upgrade')}>پرداخت و تمدید اشتراک</Button><SectionTitle icon={<CreditCardOutlined/>}>ارتقای پلن اشتراک</SectionTitle><PlanCards plans={state.plans} active={subscription.active_tier} selected={mode === 'upgrade' ? tier : undefined} onSelect={chooseTier} disabledIds={['free', subscription.active_tier]} disabled={busy || pending}/><SectionTitle>مقایسه امکانات پلن‌ها</SectionTitle><PlanComparison plans={state.plans} active={subscription.active_tier}/>{mode === 'upgrade' && !pending && <form className="workflow-renew-form" onSubmit={submit}><FormControlLabel control={<Checkbox checked={terms} onChange={event => setTerms(event.target.checked)}/>} label="قوانین ملکینو را می‌پذیرم."/><small>{state.terms}</small><Button variant="contained" type="submit" disabled={busy || !terms || !tier || tier === 'free'} fullWidth>ارسال درخواست</Button></form>}<details className="workflow-subscription-management"><summary>مدیریت اشتراک و پرداخت‌ها</summary><TextField label="کد دفتر برای همکاری" value={subscription.code} InputProps={{readOnly:true}} size="small" fullWidth/><Button component={Link} to="/users/expert">فهرست کارشناسان</Button><Button variant="outlined" disabled={!subscription.promotion_limit || busy} onClick={() => run(async () => setFiles((await api.get(promotionUrl)).data))}>مدیریت فایل‌های ویژه</Button>{files && (!files.length ? <p>دفتر فایل منتشرشده ندارد.</p> : files.map(file => <Button key={file.id} disabled={busy} onClick={() => run(async () => {await api.post(promotionUrl,{file_id:file.id});await load()})}>{subscription.promoted_files.includes(file.id) ? 'حذف از ویژه‌ها' : 'ویژه کردن'} · {file.title}</Button>))}{subscription.ai_entitled && <section><SectionTitle>پیشنهاد متن آگهی با هوش مصنوعی</SectionTitle>{subscription.ai_available ? <><TextField label="مشخصات عمومی ملک" inputProps={{maxLength:1500}} value={facts} onChange={event => setFacts(event.target.value)} fullWidth multiline minRows={2} helperText="نشانی دقیق و اطلاعات تماس را وارد نکنید."/><Button disabled={busy || !facts.trim()} onClick={() => run(async () => setCopy((await api.post(ACCOUNTS_URL + '/diamond-ad-copy/', {facts})).data.copy))}>پیشنهاد متن</Button>{copy && <TextField value={copy} onChange={event => setCopy(event.target.value)} label="متن پیشنهادی" fullWidth multiline/>}</> : <p>سرویس هوش مصنوعی در انتظار راه‌اندازی است.</p>}</section>}</details></div></Paper>}
             </>}
             {section === 'history' && <Paper className="workflow-panel"><div className="workflow-panel-body">{ownHistory}</div></Paper>}

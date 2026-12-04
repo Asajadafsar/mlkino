@@ -369,3 +369,13 @@
     margin-block-end: 6px;
     overflow-wrap: anywhere;
 }
+
+.workflow-history-row.is-linked {
+    outline: 2px solid #4980d4;
+    outline-offset: -2px;
+}
+.workflow-history-note {
+    grid-column: 1 / -1;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
