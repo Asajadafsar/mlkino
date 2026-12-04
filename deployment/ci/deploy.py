@@ -462,13 +462,23 @@ def rollback_application(target, previous):
 
 
 def main():
-    if os.geteuid() != 0 or sys.argv[1:] not in ([], ["--rollback"], ["--migrate-baseline"], ["--restore-baseline-directory"]):
+    if os.geteuid() != 0 or sys.argv[1:] not in (
+        [], ["--rollback"], ["--migrate-baseline"], ["--restore-baseline-directory"], ["--check-database"],
+    ):
         raise SystemExit("Expected root; the runner may supply release bytes on stdin only.")
     os.umask(0o022)
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGINT, interrupt)
     if sys.argv[1:] == ["--migrate-baseline"]:
         migrate_baseline()
+        return
+    if sys.argv[1:] == ["--check-database"]:
+        for directory in (BASE, RELEASES):
+            trusted_directory(directory)
+        try:
+            migrate(release_target(CURRENT), "-I", MIGRATE, "--check-connection")
+        except subprocess.CalledProcessError:
+            raise SystemExit("Application PostgreSQL connection check failed before building the release.") from None
         return
     for directory in (BASE, RELEASES, BACKUPS):
         trusted_directory(directory)

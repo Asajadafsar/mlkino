@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import type {TechnicalFieldConfig} from '../../Core/TechnicalFieldTypes'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -47,6 +48,7 @@ export interface PanelSettingsState {
         whatsapp: string
     }
     fields: Record<string, boolean>
+    technicalFields: {config: TechnicalFieldConfig}
     features: Record<string, boolean>
 }
 

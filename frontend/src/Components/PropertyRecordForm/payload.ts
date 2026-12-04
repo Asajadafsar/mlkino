@@ -1,5 +1,6 @@
 export function recordPayload(values: Record<string, any>) {
- const {id,created_at,updated_at,...data}=values
+ const {id,created_at,updated_at,technicalCustom,technicalCustomInput,...data}=values
+ if(technicalCustomInput?.[data.propertyType])data.technicalCustomInput=technicalCustomInput[data.propertyType]
  if(data.contractType !== 'رهن و اجاره'){delete data.monthlyCharge;delete data.monthlyChargeFrom;delete data.monthlyChargeTo}
  const files=(data.images || []).filter((image:any)=>image instanceof File)
  const payload={...data}

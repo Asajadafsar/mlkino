@@ -1,4 +1,5 @@
 {
+  "technicalFields": {"config": {}},
   "general": {
     "panelName": "ملکینو",
     "shortName": "ملکینو",
@@ -42,6 +43,7 @@
     "eitaa": ""
   },
   "features": {
+    "sellerRequests": true,
     "dashboard": true,
     "announcements": true,
     "users": true,

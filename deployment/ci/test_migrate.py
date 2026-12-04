@@ -11,10 +11,12 @@ from unittest.mock import MagicMock, patch
 
 @unittest.skipUnless(find_spec("django"), "Run with the project Django environment")
 class MigrationControllerTests(unittest.TestCase):
-    def run_controller(self, migration, mode):
+    def run_controller(self, migration, mode, connection_outcomes=None):
         connection = MagicMock(vendor="postgresql", settings_dict={
             "NAME": "mlkino_db", "HOST": "127.0.0.1", "PORT": "5432",
         })
+        if connection_outcomes is not None:
+            connection.ensure_connection.side_effect = connection_outcomes
         executor = MagicMock()
         targets = [("accounts", migration.name)]
         executor.loader.graph.leaf_nodes.return_value = targets
@@ -27,7 +29,11 @@ class MigrationControllerTests(unittest.TestCase):
         ), patch.object(sys, "path", sys.path.copy()), patch.object(sys, "argv", [str(script), mode]), (
             contextlib.redirect_stdout(output)
         ):
-            runpy.run_path(str(script), run_name="__main__")
+            try:
+                runpy.run_path(str(script), run_name="__main__")
+            except SystemExit as error:
+                if mode != "--check-connection" or error.code != 0:
+                    raise
         return executor, targets, output.getvalue()
 
     def test_existing_office_migration_passes_plan_and_apply_with_unbound_field(self):
@@ -63,3 +69,32 @@ class MigrationControllerTests(unittest.TestCase):
                 migration.operations = [migrations.AddField("officesubscription", "unsafe", field)]
                 with self.assertRaisesRegex(SystemExit, "outside the automatic allowlist"):
                     self.run_controller(migration, "--plan")
+
+    def test_capacity_retries_before_any_migration_or_backup(self):
+        from django.db import OperationalError
+
+        module = import_module("accounts.migrations.0022_officesubscription_paused_at")
+        migration = module.Migration("0022_officesubscription_paused_at", "accounts")
+        saturation = OperationalError("remaining connection slots are reserved for non-replication superuser connections")
+        with patch("time.sleep") as wait:
+            executor, _, output = self.run_controller(migration, "--plan", [saturation, None])
+            self.assertIn("waiting up to 30 seconds", output)
+            self.assertIn("Validated 1 forward-compatible migrations.", output)
+            executor.migrate.assert_not_called()
+            wait.assert_called_once_with(5)
+        with patch("time.sleep") as wait:
+            with self.assertRaisesRegex(SystemExit, "connection slots are full"):
+                self.run_controller(migration, "--apply", [saturation] * 7)
+            self.assertEqual(wait.call_count, 6)
+        with patch("time.sleep") as wait:
+            with self.assertRaisesRegex(OperationalError, "password authentication failed"):
+                self.run_controller(migration, "--plan", [OperationalError("password authentication failed")])
+            wait.assert_not_called()
+
+    def test_connection_only_preflight_leaves_migrations_untouched(self):
+        module = import_module("accounts.migrations.0022_officesubscription_paused_at")
+        migration = module.Migration("0022_officesubscription_paused_at", "accounts")
+        executor, _, output = self.run_controller(migration, "--check-connection")
+        self.assertIn("Application PostgreSQL connection verified.", output)
+        executor.migration_plan.assert_not_called()
+        executor.migrate.assert_not_called()

@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import PropertyRecord, AgencyExpertLink
 from .property_technical import clean_technical
+from .technical_field_settings import PROPERTY_TYPES, apply_custom_technical_values, technical_rules
 from .settings_api import envelope, is_superadmin, http_url
 
 FLOORS = {'طبقه اول', 'طبقه آخر', 'پیلوت', 'فرقی نمی‌کند', 'سایر طبقات'}
@@ -20,7 +21,6 @@ NUMBERS = {'area','totalPrice','pricePerMeter','rent','mortgagePrice','monthlyRe
 FIELDS = NUMBERS | {'contractType','propertyType','priority','landUse','documentType','province','county','city','district','neighborhood','address','budgetType','status','publicationStatus','requestStatus','assignedTo','vacateDate','occupancyDate','occupancyStatus','bathroom','heating','cooling','flooring','facade','direction','amenities','ownerName','ownerPhone','ownerPhone2','ownerJob','customerName','customerPhone','customerPhone2','customerJob','description','internalNote','images','virtualTourLink','floorPreferences','requesterType','title','documentTypeOther','technical','virtualTourUrl','otherLink','external_links'}
 PARTY_IDS = {'ownerNationalId', 'ownerNationalCode', 'customerNationalId', 'customerNationalCode'}
 FIELDS -= PARTY_IDS
-PROPERTY_TYPES = {'آپارتمان', 'باغ ویلا', 'ساختمان کلنگی', 'ساختمان ویلایی', 'تجاری', 'اداری', 'ساختمان یکجا', 'زمین', 'صنعتی', 'پیش فروش'}
 LAND_USES = {'مسکونی', 'تجاری', 'اداری', 'کشاورزی', 'باغی', 'اوقاف', 'مسکن ملی'}
 LEGACY_TYPES = {'ویلا': 'ساختمان ویلایی', 'ویلایی': 'ساختمان ویلایی', 'سوله': 'صنعتی', 'کشاورزی': 'زمین'}
 DIRECTIONS = {'شمال': 'شمالی', 'جنوب': 'جنوبی'}
@@ -104,6 +104,20 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
     data['propertyType'] = property_type(data['propertyType'])
     if data['propertyType'] not in PROPERTY_TYPES and data['propertyType'] != property_type((previous or {}).get('propertyType')):
         raise ValidationError({'propertyType':'نوع ملک معتبر انتخاب کنید.'})
+    rules = technical_rules(data['propertyType']) if kind == 'file' else {}
+    hidden = set(rules.get('hiddenBuiltins', []))
+    saved_for_type = previous if previous and property_type(previous.get('propertyType')) == data['propertyType'] else {}
+    if 'documentType' in hidden:
+        hidden.add('documentTypeOther')
+    for key in hidden & FIELDS:
+        if key in saved_for_type:
+            data[key] = saved_for_type[key]
+        else:
+            data.pop(key, None)
+    if kind == 'file' and 'technicalCustomInput' in incoming:
+        data['technicalCustom'] = apply_custom_technical_values(
+            data['propertyType'], incoming['technicalCustomInput'], data.get('technicalCustom'), rules,
+        )
     if data['propertyType'] == 'زمین' and land_use:
         if normalize(land_use) not in LAND_USES:
             raise ValidationError({'landUse':'کاربری زمین معتبر انتخاب کنید.'})
@@ -150,8 +164,17 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
     if len(data.get('documentTypeOther', '')) > 120:
         raise ValidationError({'documentTypeOther': 'نوع سند حداکثر ۱۲۰ نویسه است.'})
     if 'technical' in data:
-        if isinstance(incoming.get('technical'), dict) and previous and property_type(previous.get('propertyType')) == data['propertyType']:
-            data['technical'] = {**(previous.get('technical') or {}), **incoming['technical']}
+        if isinstance(data['technical'], dict):
+            stored = saved_for_type.get('technical') or {}
+            data['technical'] = (
+                {**stored, **incoming['technical']} if isinstance(incoming.get('technical'), dict)
+                else {**data['technical']}
+            )
+            for key in hidden & data['technical'].keys():
+                if key in stored:
+                    data['technical'][key] = stored[key]
+                else:
+                    data['technical'].pop(key, None)
         data['technical'] = clean_technical(data['propertyType'], data['technical'], data)
         if kind == 'request':
             for field in ('floorPrices', 'priceMode'):

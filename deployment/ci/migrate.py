@@ -2,14 +2,35 @@
 from copy import copy
 import os
 import sys
+from time import sleep
 
 import django
 
 sys.path.insert(0, os.getcwd())
 django.setup()
 
-from django.db import connection, migrations, models
+from django.db import OperationalError, connection, migrations, models
 from django.db.migrations.executor import MigrationExecutor
+
+
+def connect_with_capacity_retry(database):
+    for attempt in range(7):
+        try:
+            database.ensure_connection()
+            return
+        except OperationalError as error:
+            # libpq can omit the SQLSTATE when the server rejects the initial handshake.
+            cause = error.__cause__ or error
+            message = str(cause).lower()
+            if getattr(cause, 'pgcode', None) != '53300' and not any(text in message for text in (
+                'remaining connection slots are reserved', 'too many clients already',
+            )):
+                raise
+            if attempt == 6:
+                raise SystemExit('PostgreSQL connection slots are full. Database changes have not started.') from None
+            if attempt == 0:
+                print('PostgreSQL connection slots are full; waiting up to 30 seconds for an application slot.', flush=True)
+            sleep(5)
 
 
 def allowed_operation(operation):
@@ -40,6 +61,13 @@ if (
     or str(connection.settings_dict["PORT"]) != "5432"
 ):
     raise SystemExit("Production database differs from the configured backup target.")
+
+connect_with_capacity_retry(connection)
+if sys.argv[1:] == ["--check-connection"]:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+    print("Application PostgreSQL connection verified.", flush=True)
+    sys.exit(0)
 
 with connection.cursor() as cursor:
     cursor.execute("SET lock_timeout = '5s'")

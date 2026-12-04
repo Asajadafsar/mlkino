@@ -1,4 +1,5 @@
 import {DocumentFields, FileTechnicalFields} from './FileTechnicalFields'
+import CustomTechnicalFields from './CustomTechnicalFields'
 import {useContext} from 'react'
 import {FieldScope,fieldVisible} from '../FieldScope'
 import {FloorChoices} from '../components/CheckboxChoices'
@@ -23,14 +24,17 @@ export function TechnicalStep({property, setProperty, resource, mode}: ModeStepP
     const isLand=['زمین','زمین و کلنگی','کشاورزی'].includes(property.propertyType)
     const fieldScope=useContext(FieldScope)
     const {settings}=usePanelSettings()
+    const rules = mode === 'file' ? settings.technicalFields?.config?.[property.propertyType] : undefined
+    const hidden = new Set(rules?.hiddenBuiltins)
+    const custom = <CustomTechnicalFields fields={rules?.fields || []} property={property} setProperty={setProperty}/>
     if (mode === 'file' && property.propertyType !== 'آپارتمان') {
-        return <FileTechnicalFields property={property} setProperty={setProperty}/>
+        return <><FileTechnicalFields property={property} setProperty={setProperty} hidden={hidden}/>{custom}</>
     }
     return (
         <>
             {mode === 'request' && property.propertyType !== 'آپارتمان'
                 ? <FileTechnicalFields property={property} setProperty={setProperty} request/>
-                : <DocumentFields property={property} setProperty={setProperty}/>}
+                : !hidden.has('documentType') && <DocumentFields property={property} setProperty={setProperty}/>}
             <GridProducer
                 sx={{marginBottom: '16px'}}
                 data={[
@@ -164,10 +168,10 @@ export function TechnicalStep({property, setProperty, resource, mode}: ModeStepP
                             helperText="طبقات زیرزمین منفی، همکف ۰ و طبقات بالای همکف مثبت‌اند."
                         />,
                     ] : []),
-                ].filter(element=>!isLand||!['roomCount','occupancyStatus','bathroom','heating','cooling','flooring','facade','totalFloor','floor','floorPreferences'].includes(String(element.key)))}
+                ].filter(element=>!hidden.has(String(element.key)) && (!isLand||!['roomCount','occupancyStatus','bathroom','heating','cooling','flooring','facade','totalFloor','floor','floorPreferences'].includes(String(element.key))))}
             />
 
-            {fieldVisible(settings.fields,fieldScope,'amenities') && <AmenitiesGrid
+            {!hidden.has('amenities') && fieldVisible(settings.fields,fieldScope,'amenities') && <AmenitiesGrid
                 value={property.amenities}
                 onChange={(next) =>
                     setProperty((prev) => ({
@@ -178,6 +182,7 @@ export function TechnicalStep({property, setProperty, resource, mode}: ModeStepP
                 // در «آگهی» لیست نقاط قوت تبلیغاتی، جدا از امکانات فنی ساختمان است
                 options={mode === 'ad' ? AD_AMENITIES_OPTIONS : undefined}
             />}
+            {custom}
         </>
     )
 }

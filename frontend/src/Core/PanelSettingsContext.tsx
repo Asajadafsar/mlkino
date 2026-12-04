@@ -19,8 +19,20 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
     const dark = useMediaQuery('(prefers-color-scheme: dark)')
     useEffect(() => {
         let active = true
-        api.get(isAdmin?'settings/':'appearance/').then(response => {if (active) setSettings(normalizePanelSettings(response.data.data))}).catch(error => {if (active) setError(error.message || 'دریافت تنظیمات انجام نشد')}).finally(() => {if (active) setLoading(false)})
-        return () => {active = false}
+        const load = () => {
+            api.get(isAdmin?'settings/':'appearance/').then(response => {
+                if (active) {
+                    setSettings(normalizePanelSettings(response.data.data))
+                    setError('')
+                }
+            }).catch(error => {if (active) setError(error.message || 'دریافت تنظیمات انجام نشد')}).finally(() => {if (active) setLoading(false)})
+        }
+        load()
+        if (!isAdmin) window.addEventListener('focus', load)
+        return () => {
+            active = false
+            window.removeEventListener('focus', load)
+        }
     }, [isAdmin])
     useEffect(() => {
         document.documentElement.lang = 'fa-IR'
