@@ -60,7 +60,7 @@ def contact_json(r):
 class ContactsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request,pk=None):
-        feature('crm');qs=contact_scope(request.user)
+        feature('crm', request.user);qs=contact_scope(request.user)
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_contacts')
         if pk:return envelope(contact_json(get_object_or_404(qs,pk=pk)))
         national=normalize(request.query_params.get('national_code')).replace(' ','')
@@ -77,7 +77,7 @@ class ContactsView(APIView):
     def patch(self,request,pk):return self.save(request,pk)
     @transaction.atomic
     def save(self,request,pk=None):
-        feature('crm')
+        feature('crm', request.user)
         require_estate_write(request.user)
         if request.user.role not in ('agency','expert'):raise PermissionDenied('مدیریت CRM برای این نقش مجاز نیست.')
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_contacts')
@@ -159,7 +159,7 @@ def referral_json(r):
 class AssignmentsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
-        feature('assignments');qs=referral_scope(request.user)
+        feature('assignments', request.user);qs=referral_scope(request.user)
         if request.query_params.get('referral'):
             qs = qs.filter(pk=ident(request.query_params['referral']))
         if request.query_params.get('status'):qs=qs.filter(status=request.query_params['status'])
@@ -169,7 +169,7 @@ class AssignmentsView(APIView):
 class AssignmentRespondView(APIView):
     permission_classes=[IsAuthenticated]
     def post(self,request,pk):
-        feature('assignments');referral=get_object_or_404(referral_scope(request.user),pk=pk)
+        feature('assignments', request.user);referral=get_object_or_404(referral_scope(request.user),pk=pk)
         if request.user.role=='expert' and not is_customer_request(referral.property):
             require_expert_permission(request.user,'can_manage_files' if referral.property.kind=='file' else 'can_manage_requests')
         decision=request.data.get('decision')
@@ -179,7 +179,7 @@ class AssignmentReferView(APIView):
     permission_classes=[IsAuthenticated]
     @transaction.atomic
     def post(self,request,pk):
-        feature('assignments')
+        feature('assignments', request.user)
         if not is_superadmin(request.user):raise PermissionDenied('ارجاع دستی فقط برای سوپرادمین مجاز است.')
         ref=get_object_or_404(PropertyReferral,pk=pk)
         PropertyRecord.objects.select_for_update(of=('self',)).get(pk=ref.property_id)
@@ -193,7 +193,7 @@ class OwnerSubmissionView(APIView):
     @transaction.atomic
     def post(self,request):
         require_estate_write(request.user)
-        feature('files')
+        feature('files', request.user)
         d=validate_payload(request,'file',previous={
             'ownerName': request.user.full_name,
             'ownerPhone': request.user.phone,
@@ -269,7 +269,7 @@ class PropertyPublishView(APIView):
     permission_classes=[IsAuthenticated]
     @transaction.atomic
     def post(self,request,pk):
-        feature('files');row=get_object_or_404(PropertyRecord.objects.select_for_update(of=('self',)),pk=pk);can_manage(request.user,row)
+        feature('files', request.user);row=get_object_or_404(PropertyRecord.objects.select_for_update(of=('self',)),pk=pk);can_manage(request.user,row)
         if request.user.role=='expert':require_expert_permission(request.user,'can_publish',row.office_id)
         publish=request.data.get('publish')
         if not isinstance(publish,bool):raise ValidationError('وضعیت انتشار معتبر نیست.')
@@ -335,14 +335,14 @@ def slot_overlaps(expert_id, start, end, exclude=None):
 class VisitSlotsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
-        feature('visits');qs=VisitSlot.objects.filter(active=True,is_public=True,starts_at__gt=timezone.now()).select_related('property')
+        feature('visits', request.user);qs=VisitSlot.objects.filter(active=True,is_public=True,starts_at__gt=timezone.now()).select_related('property')
         if request.query_params.get('property_id'):
             row=view_property(request.user,ident(request.query_params['property_id']));qs=qs.filter(property=row)
         elif not is_superadmin(request.user):qs=qs.filter(Q(property__publication_state='published')|Q(expert=request.user))
         return envelope(results(qs,slot_json,request))
     @transaction.atomic
     def post(self,request):
-        feature('visits');row=get_object_or_404(PropertyRecord.objects.select_for_update(of=('self',)),pk=ident(request.data.get('property_id')),kind='file',archived_at=None);can_manage(request.user,row)
+        feature('visits', request.user);row=get_object_or_404(PropertyRecord.objects.select_for_update(of=('self',)),pk=ident(request.data.get('property_id')),kind='file',archived_at=None);can_manage(request.user,row)
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_visits',row.office_id)
         batch = request.data.get('slots')
         entries = [request.data] if batch is None else batch
@@ -369,7 +369,7 @@ class VisitSlotDetailView(APIView):
 
     @transaction.atomic
     def patch(self, request, pk):
-        feature('visits')
+        feature('visits', request.user)
         slot_ref = get_object_or_404(VisitSlot, pk=pk, active=True)
         row = get_object_or_404(PropertyRecord.objects.select_for_update(), pk=slot_ref.property_id,
                                 kind='file', archived_at__isnull=True)
@@ -403,7 +403,7 @@ def visit_json(r):
 class VisitsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
-        feature('visits');qs=visit_scope(request.user)
+        feature('visits', request.user);qs=visit_scope(request.user)
         if request.query_params.get('property_id'):qs=qs.filter(slot__property_id=ident(request.query_params['property_id']))
         return envelope(results(qs,visit_json,request))
     @transaction.atomic
@@ -411,13 +411,13 @@ class VisitsView(APIView):
         return self.book(request)
 
     def book(self, request, public_property_id=None):
-        feature('visits');User.objects.select_for_update(of=('self',)).get(pk=request.user.pk)
+        feature('visits', request.user);User.objects.select_for_update(of=('self',)).get(pk=request.user.pk)
         professional=public_property_id is None and request.user.role in ('expert','agency') and not is_superadmin(request.user)
         if professional and request.user.role=='expert':require_expert_permission(request.user,'can_manage_visits')
         if request.data.get('slot_id'):
             slots = VisitSlot.objects.select_for_update(of=('self',)).select_related('property').filter(active=True, is_public=True, property__kind='file', property__archived_at=None)
             if public_property_id is not None:
-                feature('files')
+                feature('files', request.user)
                 get_object_or_404(public_rows(), pk=public_property_id, kind='file')
                 slots = slots.filter(property_id=public_property_id)
             slot=get_object_or_404(slots,pk=ident(request.data.get('slot_id')))
@@ -455,7 +455,7 @@ class VisitsView(APIView):
         return envelope(visit_json(row),code=201)
     @transaction.atomic
     def patch(self,request,pk):
-        feature('visits')
+        feature('visits', request.user)
         visible_ids = visit_scope(request.user).filter(pk=pk).values('pk')
         row = get_object_or_404(PropertyVisit.objects.select_for_update(), pk__in=visible_ids)
         if request.data.get('decision'):
@@ -522,7 +522,7 @@ class PropertyChatView(APIView):
     permission_classes=[IsAuthenticated]
     @transaction.atomic
     def post(self,request,pk):
-        feature('chats');row=view_property(request.user,pk)
+        feature('chats', request.user);row=view_property(request.user,pk)
         if row.kind == 'file' and row.data.get('allowOnlineChat') is False:
             raise PermissionDenied('گفتگوی آنلاین برای این فایل غیرفعال است.')
         expert = property_contact(row) if row.kind == 'file' else row.assigned_expert or row.created_by
@@ -542,7 +542,7 @@ class PropertyChatView(APIView):
 class ArchiveView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
-        feature('archives')
+        feature('archives', request.user)
         from .estate_activity_api import visible,serialize
         properties=scope(request.user).filter(archived_at__isnull=False)
         activities=[x for x in visible(request.user) if x.data.get('archive')]
@@ -554,7 +554,7 @@ class ArchiveView(APIView):
         return envelope(paginate(data,request))
     @transaction.atomic
     def post(self,request):
-        feature('archives');kind=request.data.get('entity_type');pk=ident(request.data.get('id'));archived=request.data.get('archived')
+        feature('archives', request.user);kind=request.data.get('entity_type');pk=ident(request.data.get('id'));archived=request.data.get('archived')
         if not isinstance(archived,bool):raise ValidationError('وضعیت بایگانی معتبر نیست.')
         if kind=='property':
             require_estate_write(request.user)

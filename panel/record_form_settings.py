@@ -5,10 +5,10 @@ SECTIONS = {
     'file': {'base', 'financial', 'technical', 'description'},
     'request': {'base', 'financial', 'technical', 'applicant', 'description'},
 }
-PROTECTED = {
-    'file': {'contractType', 'propertyType', 'province', 'county', 'city', 'address',
+DEFAULT_REQUIRED = {
+    'file': {'contractType', 'propertyType', 'city', 'address',
              'area', 'ownerName', 'ownerPhone', 'totalPrice', 'mortgagePrice', 'monthlyRent'},
-    'request': {'contractType', 'propertyType', 'province', 'county', 'city'},
+    'request': {'contractType', 'propertyType', 'city'},
 }
 EDITABLE = BUILTINS | {
     'contractType', 'propertyType', 'status', 'priority', 'landUse', 'province', 'county',
@@ -39,14 +39,32 @@ def record_configuration_error(config):
             if not isinstance(builtins, dict) or set(builtins) - EDITABLE:
                 return 'یکی از فیلدهای پیش‌فرض معتبر نیست.'
             for key, change in builtins.items():
-                if not isinstance(change, dict) or set(change) - {'label', 'hint', 'unit', 'hidden', 'input'}:
+                if not isinstance(change, dict) or set(change) - {'label', 'hint', 'unit', 'hidden', 'input', 'required', 'defaultValue'}:
                     return 'تغییر یکی از فیلدهای پیش‌فرض معتبر نیست.'
                 for attribute, length in (('label', 80), ('hint', 200), ('unit', 24)):
                     if attribute in change and (not isinstance(change[attribute], str) or len(change[attribute]) > length):
                         return 'عنوان، راهنما یا واحد یکی از فیلدها معتبر نیست.'
                 hidden = change.get('hidden', False)
-                if type(hidden) is not bool or hidden and key in PROTECTED[kind]:
-                    return 'فیلدهای ضروری فرم را نمی‌توان پنهان کرد.'
+                if type(hidden) is not bool or type(change.get('required', False)) is not bool:
+                    return 'وضعیت نمایش و الزامی بودن فیلد معتبر نیست.'
+                if 'required' in change and key not in DEFAULT_REQUIRED[kind] | {'province', 'county'}:
+                    return 'تغییر الزام برای این فیلد در دسترس نیست.'
+                if 'defaultValue' in change:
+                    defaults = {'contractType': {'فروش', 'رهن و اجاره'}, 'propertyType': PROPERTY_TYPES}
+                    default = change['defaultValue']
+                    if (not isinstance(default, str) or len(default) > 120 or
+                            key not in defaults.keys() | {'province', 'county', 'city'} or
+                            default and key in defaults and default not in defaults[key]):
+                        return 'مقدار پیش‌فرض فیلد معتبر نیست.'
+                    if default and key in {'province', 'county', 'city'}:
+                        from .geography_api import catalog
+                        source = {'province': 'provinces', 'county': 'counties', 'city': 'cities-filtered'}[key]
+                        if not any(row['name'] == default for row in catalog(source)):
+                            return 'نام موقعیت پیش‌فرض را همان‌طور که در فهرست مکان‌ها آمده وارد کنید.'
+                if key in {'propertyType', 'contractType'} and property_type != '*' and (
+                    {'hidden', 'defaultValue', 'required'} & change.keys()
+                ):
+                    return 'نمایش و الزام نوع ملک و معامله را در تنظیمات مشترک تعیین کنید.'
                 allowed = {'default'}
                 if key in TEXT_INPUTS:
                     allowed.update(('text', 'textarea'))
@@ -87,15 +105,20 @@ def record_rules(kind, property_type):
     legacy = settings.get('technicalFields', {}).get('config', {}).get(property_type, {}) if kind == 'file' else {}
     hidden = set(legacy.get('hiddenBuiltins', []))
     keys = common.get('builtins', {}).keys() | specific.get('builtins', {}).keys()
+    builtins = {}
     for key in keys:
         global_change = common.get('builtins', {}).get(key, {})
         local_change = specific.get('builtins', {}).get(key, {})
+        builtins[key] = {**global_change, **local_change}
         if local_change.get('hidden', global_change.get('hidden', key in hidden)):
             hidden.add(key)
         else:
             hidden.discard(key)
     return {
         'hiddenBuiltins': hidden,
+        'builtins': builtins,
+        'required': (DEFAULT_REQUIRED[kind] | {key for key, rule in builtins.items() if rule.get('required')})
+        - hidden - {key for key, rule in builtins.items() if rule.get('required') is False},
         'fields': [{**field, 'shared': True} for field in common.get('fields', [])]
         + specific.get('fields', legacy.get('fields', [])),
     }

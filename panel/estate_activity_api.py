@@ -64,11 +64,20 @@ def clean(incoming,kind,previous=None):
 
 def serialize(row):return {**row.data,**({'expert_name':row.data.get('expert_name') or row.created_by.full_name} if row.kind=='follow-ups' else {}),'id':row.pk,'created_at':row.created_at.isoformat(),'updated_at':row.updated_at.isoformat(),'property_id':row.property_id,'party_ids':list(row.parties.values_list('id',flat=True)),'party_id':row.parties.values_list('id',flat=True).first(),'expert_id':row.assigned_expert_id,'office_id':row.office_id,'attachment_url':f'/panel/workflows/activities/{row.pk}/attachment/' if row.attachment else None}
 
+def check_activity_plan(user, kind):
+    if kind == 'contracts':
+        from accounts.office_entitlements import require_plan_feature
+        require_plan_feature(user, 'contracts')
+
+
 class EstateActivityListView(APIView):
     permission_classes=[IsAuthenticated]
-    def get(self,request,kind):return envelope({'results':[serialize(row) for row in visible(request.user).filter(kind=kind)],'total_results':visible(request.user).filter(kind=kind).count()})
+    def get(self,request,kind):
+        check_activity_plan(request.user, kind)
+        return envelope({'results':[serialize(row) for row in visible(request.user).filter(kind=kind)],'total_results':visible(request.user).filter(kind=kind).count()})
     @transaction.atomic
     def post(self,request,kind):
+        check_activity_plan(request.user, kind)
         can_write(request.user,kind)
         data=clean(request.data,kind)
         if kind=='follow-ups' and not data.get('expert_name'):data['expert_name']=request.user.full_name
@@ -78,9 +87,12 @@ class EstateActivityListView(APIView):
 
 class EstateActivityDetailView(APIView):
     permission_classes=[IsAuthenticated]
-    def get(self,request,kind,pk):return envelope(serialize(get_object_or_404(visible(request.user),kind=kind,pk=pk)))
+    def get(self,request,kind,pk):
+        check_activity_plan(request.user, kind)
+        return envelope(serialize(get_object_or_404(visible(request.user),kind=kind,pk=pk)))
     @transaction.atomic
     def patch(self,request,kind,pk):
+        check_activity_plan(request.user, kind)
         can_write(request.user,kind);row=get_object_or_404(visible(request.user),kind=kind,pk=pk)
         if row.created_by_id!=request.user.pk and not is_superadmin(request.user):raise PermissionDenied('ویرایش این پرونده مجاز نیست.')
         row.data=clean(request.data,kind,row.data);link_activity(row,request.user,row.data);row.save(update_fields=['data','updated_at'])

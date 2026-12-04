@@ -1,0 +1,14 @@
+html { font-size: calc(100% * var(--mlkino-body-scale, 1)); }
+html[data-mlkino-header-bg] .landing-config-header { background: var(--mlkino-header-bg); }
+html[data-mlkino-header-text] .landing-config-header a,
+html[data-mlkino-header-text] .landing-config-header button { color: var(--mlkino-header-text); }
+html[data-mlkino-hero-bg] .home-banner { background: var(--mlkino-hero-bg); }
+html[data-mlkino-hero-text] .home-banner .home-banner-copy :is(h1, p) { color: var(--mlkino-hero-text); }
+html[data-mlkino-accent] .home-banner .MuiButton-contained { background: var(--mlkino-accent); }
+html[data-mlkino-button-text] .home-banner .MuiButton-contained { color: var(--mlkino-button-text); }
+html .landing-config-header nav a,
+html .landing-config-drawer nav a { font-size: calc(14px * var(--mlkino-menu-scale, 1)); }
+html .landing-config-bottom .MuiBottomNavigationAction-label { font-size: calc(11px * var(--mlkino-menu-scale, 1)); }
+html[data-mlkino-sidebar-bg] .landing-config-drawer { background: var(--mlkino-sidebar-bg); }
+html[data-mlkino-sidebar-text] .landing-config-drawer :is(a, strong, button) { color: var(--mlkino-sidebar-text); }
+html[data-mlkino-sidebar-active] .landing-config-drawer a[aria-current=page] { background: var(--mlkino-sidebar-active); }

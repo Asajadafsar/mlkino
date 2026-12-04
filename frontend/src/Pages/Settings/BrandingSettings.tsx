@@ -15,14 +15,14 @@ interface BrandingSettingsProps {
 
 interface ImageUploadFieldProps {
     label: string
-    name: keyof PanelSettingsState['branding']
+    name: string
     value: string
     placeholder: string
     onChange: (value: string) => void
     previewHeight?: number
 }
 
-function ImageUploadField({
+export function ImageUploadField({
     label,
     name,
     value,
@@ -210,9 +210,15 @@ export function BrandingSettings({
             title="برندینگ"
             description="لوگوها و هویت بصری پنل را مدیریت کنید."
         >
-            <Stack spacing={3}><ImageUploadField label="تصویر اصلی لندینگ" name="heroImage" placeholder="https://example.com/hero.webp" value={settings.branding.heroImage} onChange={value=>update('heroImage',value)} previewHeight={220}/>
+            <Stack spacing={3}>
+                {([
+                    ['dashboardImage', 'تصویر آغاز پیشخوان'], ['sidebarImage', 'تصویر پایین منوی پنل'],
+                    ['landingLogo', 'لوگوی لندینگ'], ['landingMobileLogo', 'لوگوی موبایل لندینگ'],
+                ] as const).map(([name,label]) => <ImageUploadField key={name} name={name} label={label}
+                    value={settings.branding[name]} onChange={value => update(name, value)} placeholder="آدرس تصویر"/>)}
+                <ImageUploadField label="تصویر اصلی لندینگ" name="heroImage" placeholder="https://example.com/hero.webp" value={settings.branding.heroImage} onChange={value=>update('heroImage',value)} previewHeight={220}/>
                 <ImageUploadField
-                    label="Logo اصلی"
+                    label="لوگوی اصلی پنل"
                     name="logo"
                     placeholder="https://example.com/logo.png"
                     value={settings.branding.logo}
@@ -223,7 +229,7 @@ export function BrandingSettings({
                 />
 
                 <ImageUploadField
-                    label="Logo موبایل"
+                    label="لوگوی موبایل پنل"
                     name="mobileLogo"
                     placeholder="https://example.com/mobile-logo.png"
                     value={settings.branding.mobileLogo}
@@ -234,7 +240,7 @@ export function BrandingSettings({
                 />
 
                 <ImageUploadField
-                    label="Favicon"
+                    label="نماد مرورگر"
                     name="favicon"
                     placeholder="https://example.com/favicon.png"
                     value={settings.branding.favicon}

@@ -1,5 +1,6 @@
 from accounts.lookup_policy import identity_lookup,resolve_postal,service_error,outage
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, ValidationError as ApiValidationError
+from .identity_policy import check_national_code
 
 import logging
 import os
@@ -475,7 +476,11 @@ class CompleteRegisterView(APIView):
             except (ValueError, NotImplementedError):
                 pass
 
-        user = serializer.save()
+        try:
+            user = serializer.save()
+        except ApiValidationError as exc:
+            errors = _serializer_errors_to_list(exc.detail)
+            return error_response(message='؛ '.join(item['message'] for item in errors), errors=errors, status_code=400)
         user.refresh_from_db()
 
         if old_avatar_path:
@@ -1305,25 +1310,46 @@ class IdentityRetryView(APIView):
         changed=national_code != user.national_code
         if user.national_code_verified and changed:
             return error_response(message='کد ملیِ تأییدشده قابل تغییر نیست؛ برای اصلاح آن با پشتیبانی تماس بگیرید.',status_code=403)
-        if User.objects.filter(national_code=national_code).exclude(pk=user.pk).exists():
-            return error_response(message='این کد ملی قبلاً برای حساب دیگری ثبت شده است.',errors=[{'field':'national_code','message':'این کد ملی قبلاً ثبت شده است.'}],status_code=400)
-        if not user.national_code_verified:
-            try:
-                identity_lookup(national_code,user.phone,shahkar_match)
-            except JibitError as exc:
-                if outage(exc):
-                    user.national_code=national_code
-                    user.verification_status=User.VerificationStatus.PENDING
-                    user.profile_updated_at=timezone.now()
-                    user.save(update_fields=['national_code','verification_status','profile_updated_at'])
-                    return success_response(message='کد ملی ثبت شد؛ سرویس احراز هویت موقتاً در دسترس نیست و حساب در انتظار استعلام قرار گرفت.',data={'national_code':user.national_code,'national_code_verified':False,'verification_status':user.verification_status})
-                return error_response(message=str(exc),errors=[{'field':'national_code','message':str(exc)}],status_code=exc.status_code)
-            user.national_code=national_code
-            user.national_code_verified=True
-            user.verification_status=User.VerificationStatus.VERIFIED
-            user.profile_updated_at=timezone.now()
-            user.save(update_fields=['national_code','national_code_verified','verification_status','profile_updated_at'])
-        return success_response(message='تطبیق هویت با موفقیت انجام شد.',data={'national_code':user.national_code,'national_code_verified':user.national_code_verified,'verification_status':user.verification_status})
+        if user.national_code_verified:
+            return self.result(user)
+        try:
+            check_national_code(user.pk, national_code)
+            identity_lookup(national_code, user.phone, shahkar_match)
+            verified = True
+        except JibitError as exc:
+            if not outage(exc):
+                return error_response(message=str(exc), errors=[{'field': 'national_code', 'message': str(exc)}], status_code=exc.status_code)
+            verified = False
+        except ApiValidationError as exc:
+            return self.duplicate(exc)
+        try:
+            with transaction.atomic():
+                user = User.objects.select_for_update().get(pk=user.pk)
+                if user.national_code_verified:
+                    if user.national_code != national_code:
+                        return error_response(message='کد ملیِ تأییدشده قابل تغییر نیست.', status_code=403)
+                    return self.result(user)
+                check_national_code(user.pk, national_code, lock=True)
+                user.national_code = national_code
+                user.national_code_verified = verified
+                user.verification_status = User.VerificationStatus.VERIFIED if verified else User.VerificationStatus.PENDING
+                user.profile_updated_at = timezone.now()
+                user.save(update_fields=['national_code', 'national_code_verified', 'verification_status', 'profile_updated_at'])
+        except ApiValidationError as exc:
+            return self.duplicate(exc)
+        return self.result(user)
+
+    @staticmethod
+    def duplicate(error):
+        message = str(error.detail['national_code'][0])
+        return error_response(message=message, errors=[{'field': 'national_code', 'message': message}], status_code=400)
+
+    @staticmethod
+    def result(user):
+        message = ('تطبیق هویت با موفقیت انجام شد.' if user.national_code_verified else
+                   'کد ملی ثبت شد؛ سرویس احراز هویت موقتاً در دسترس نیست و حساب در انتظار استعلام قرار گرفت.')
+        return success_response(message=message, data={'national_code': user.national_code,
+            'national_code_verified': user.national_code_verified, 'verification_status': user.verification_status})
 
 
 class LandingSessionView(APIView):

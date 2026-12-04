@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
-import { Box, CssBaseline, ThemeProvider } from "@mui/material";
-import { cacheRtlOptions, theme } from "./theme";
+import { Box } from "@mui/material";
+import { cacheRtlOptions } from "./theme";
+import {LandingAppearanceProvider} from "./Core/Appearance";
 import Navbar from "./Components/Navbar/Navbar";
 import {LandingSessionProvider} from "./Core/Session";
 
@@ -20,8 +21,7 @@ export default function RootLayout({
     <html lang="fa" dir="rtl">
       <body style={{ margin: 0 }}>
         <AppRouterCacheProvider options={cacheRtlOptions}>
-          <ThemeProvider theme={theme}>
-            <CssBaseline />
+          <LandingAppearanceProvider>
 
             <LandingSessionProvider>
             <Box
@@ -39,7 +39,7 @@ export default function RootLayout({
 
             </Box>
             </LandingSessionProvider>
-          </ThemeProvider>
+          </LandingAppearanceProvider>
         </AppRouterCacheProvider>
       </body>
     </html>

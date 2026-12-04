@@ -21,8 +21,12 @@ EXPERT_PERMISSION_DEFAULTS={
     'can_publish':True,
 }
 def policy():return {**ROUTING_DEFAULTS,**system_settings().get('workflow',{}).get('routing',{})}
-def feature(key):
+def feature(key, user=None):
     if system_settings().get('features',{}).get(key,True) is False:raise PermissionDenied('این قابلیت توسط مدیر غیرفعال شده است.')
+    if user:
+        from accounts.office_entitlements import require_plan_feature
+        require_plan_feature(user, key)
+
 def workspaces(user):
     return {user.pk,*AgencyExpertLink.objects.filter(expert=user).values_list('agency_id',flat=True),*UserBusinessRole.objects.filter(user=user,role='finance').values_list('workspace_id',flat=True)}
 def workspace(user):

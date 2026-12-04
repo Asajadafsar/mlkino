@@ -38,7 +38,7 @@ class RecordFormSettingsTests(TestCase):
         appearance = self.client.get('/api/panel/appearance/').data['data']
         self.assertEqual(appearance['recordForms']['config'], config)
         invalid = [
-            {'file': {'*': {'builtins': {'ownerPhone': {'hidden': True}}}}},
+            {'file': {'*': {'builtins': {'ownerPhone': {'hidden': 'invalid'}}}}},
             {'file': {'*': {'builtins': {'totalPrice': {'input': 'textarea'}}}}},
             {'file': {'*': {'fields': [self.field(1, 'applicant', 'text')]}}},
             {'request': {'*': {'fields': [self.field(1, 'applicant', 'text')]},
@@ -47,6 +47,20 @@ class RecordFormSettingsTests(TestCase):
         for item in invalid:
             with self.subTest(item=item):
                 self.assertIn('recordForms.config', self.save(item, status=400).data['errors'])
+
+    def test_builtin_requirements_can_be_disabled_or_filled_automatically(self):
+        self.save({'file': {'*': {'builtins': {
+            'propertyType': {'hidden': True, 'defaultValue': 'ساختمان ویلایی'},
+            'contractType': {'hidden': True, 'defaultValue': 'رهن و اجاره'},
+            'ownerPhone': {'hidden': True}, 'ownerName': {'required': False},
+            'area': {'required': False}, 'address': {'hidden': True}, 'city': {'hidden': True},
+            'mortgagePrice': {'required': False}, 'monthlyRent': {'required': False},
+        }}}})
+        response = self.client.post(self.file_url, {}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['data']['propertyType'], 'ساختمان ویلایی')
+        self.assertEqual(response.data['data']['contractType'], 'رهن و اجاره')
+        self.assertNotIn('ownerPhone', response.data['data'])
 
     def test_custom_values_in_all_stages_and_private_national_code(self):
         file_fields = [

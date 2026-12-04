@@ -1,3 +1,4 @@
+import PresentationSettings from './PresentationSettings'
 import GatewaySettings from './GatewaySettings'
 import GeographySettings from './GeographySettings'
 import {FieldSettings} from './FieldSettings'
@@ -72,6 +73,7 @@ export default function PanelSettings() {
     const categories = [
         {id:'general',title:'تنظیمات عمومی',description:'نام پنل، زبان و زمان',icon:<SettingsOutlinedIcon/>},
         {id:'branding',title:'لوگو و هویت بصری',description:'لوگو، نسخه موبایل و آیکون',icon:<ImageOutlinedIcon/>},
+        {id:'presentation',title:'متن، اندازه و تصویر بخش‌ها',description:'نام بخش‌ها، عنوان صفحه‌ها و تصاویر',icon:<TuneRoundedIcon/>},
         {id:'theme',title:'رنگ و ظاهر',description:'رنگ‌های اصلی و پیش‌نمایش',icon:<PaletteOutlinedIcon/>},
         {id:'seo',title:'موتورهای جستجو',description:'عنوان، توضیحات و اشتراک‌گذاری',icon:<SearchOutlinedIcon/>},
         {id:'contact',title:'اطلاعات تماس',description:'آدرس و شبکه‌های اجتماعی',icon:<ContactMailOutlinedIcon/>},
@@ -93,6 +95,7 @@ export default function PanelSettings() {
                 <Stack component="fieldset" disabled={!isAdmin || saving || loading} sx={{border:0,p:0,m:0,minWidth:0}}>
                     {section==='general' && <div className="account-general-layout"><GeneralSettings settings={settings} setSettings={setSettings}/><SettingsHelp maintenance={settings.general.maintenanceMode}/></div>}
                     {section==='branding' && <BrandingSettings settings={settings} setSettings={setSettings}/>}
+                    {section==='presentation' && <PresentationSettings settings={settings} setSettings={setSettings}/>}
                     {section==='theme' && <ThemeSettings settings={settings} setSettings={setSettings} previewRef={previewRef}/>}
                     {section==='seo' && <SeoSettings settings={settings} setSettings={setSettings}/>}
                     {section==='contact' && <ContactSettings settings={settings} setSettings={setSettings}/>}

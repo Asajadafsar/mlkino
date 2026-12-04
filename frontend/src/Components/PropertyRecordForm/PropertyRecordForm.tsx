@@ -4,7 +4,7 @@ import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import {resolveRecordRules} from '../../Core/RecordFormTypes'
 import type {FormSection} from '../../Core/RecordFormTypes'
 import CustomTechnicalFields from './steps/CustomTechnicalFields'
-import {useRef, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {Box, Button, Stack, Tab, Tabs, Typography} from '@mui/material'
 import type {Dispatch, SetStateAction} from 'react'
 
@@ -38,9 +38,23 @@ export function PropertyRecordForm({
 
     const steps = STEPS_BY_MODE[mode]
     const {settings} = usePanelSettings()
-    const rules = mode !== 'ad' && property
-        ? resolveRecordRules(settings.recordForms?.config || {}, settings.technicalFields?.config || {}, mode, property.propertyType)
-        : null
+    const configured = settings.recordForms?.config || {}
+    const legacy = settings.technicalFields?.config || {}
+    const rules = mode !== 'ad' && property ? resolveRecordRules(configured, legacy, mode, property.propertyType) : null
+    const typeField = rules?.builtins.propertyType
+    const contractField = rules?.builtins.contractType
+    const inferredType = typeField?.hidden || typeField?.required === false ? typeField.defaultValue || 'آپارتمان' : ''
+    const inferredContract = contractField?.hidden || contractField?.required === false ? contractField.defaultValue || 'فروش' : ''
+    const defaultProvince = rules?.builtins.province?.hidden ? rules.builtins.province.defaultValue : undefined
+    const defaultCounty = rules?.builtins.county?.hidden ? rules.builtins.county.defaultValue : undefined
+    const defaultCity = rules?.builtins.city?.hidden ? rules.builtins.city.defaultValue : undefined
+    useEffect(() => {
+        if (!inferredType && !inferredContract && !defaultProvince && !defaultCounty && !defaultCity) return
+        setProperty(value => ({
+            ...value, propertyType: value.propertyType || inferredType, contractType: value.contractType || inferredContract,
+            province: value.province || defaultProvince, county: value.county || defaultCounty, city: value.city || defaultCity || '',
+        }))
+    }, [setProperty, inferredType, inferredContract, defaultProvince, defaultCounty, defaultCity])
     const section: FormSection = (mode === 'request'
         ? ['base', 'financial', 'technical', 'applicant', 'description'] as const
         : ['base', 'financial', 'technical', 'description'] as const)[activeTab] || 'base'
@@ -59,7 +73,7 @@ export function PropertyRecordForm({
     if (!property) return null
 
     // پیش از شروع فرم (چه ثبت فایل، چه ثبت درخواست)، نوع باید مشخص شود
-    if (choosingType || !property.contractType) {
+    if (!contract?.hidden && (choosingType || !property.contractType)) {
         return (
             <TypeGate
                 value={property.contractType}
@@ -125,9 +139,9 @@ export function PropertyRecordForm({
                     {MODE_TITLE[mode]} · {property.contractType}
                 </Typography>
 
-                <Button type="button" size="small" onClick={handleChangeType}>
+                {!contract?.hidden && <Button type="button" size="small" onClick={handleChangeType}>
                     تغییر نوع
-                </Button>
+                </Button>}
             </Stack>
 
             <Tabs
@@ -152,10 +166,10 @@ export function PropertyRecordForm({
             </Tabs>
 
             {mode !== 'ad' && <Stack direction="row" spacing={1} flexWrap="wrap">
-                <Button type="button" variant="outlined"
+                {(activeTab > 0 || !contract?.hidden) && <Button type="button" variant="outlined"
                     onClick={() => activeTab > 0 ? goToStep(activeTab - 1) : handleChangeType()}>
                     بازگشت به مرحلهٔ قبل
-                </Button>
+                </Button>}
                 {activeTab < steps.length - 1 && <Button type="button" variant="contained"
                     onClick={() => goToStep(activeTab + 1)}>
                     مرحلهٔ بعد

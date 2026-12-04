@@ -1,3 +1,4 @@
+import ExpertPublicProfile from '../Expert/ExpertPublicProfile'
 import {FavoritesProvider} from '../../Core/FavoritesContext'
 import {lazy,Suspense} from 'react'
 import {authEntry} from '../../Core/AuthDestination'
@@ -104,7 +105,8 @@ function FeatureRouteGuard({children}:{children:React.ReactNode}){
  const {settings,loading}=usePanelSettings(),location=useLocation();const key=location.pathname.split('/')[1];
  if(loading)return <Stack alignItems="center" p={5}><CircularProgress aria-label="دریافت تنظیمات دسترسی"/></Stack>
  if(key==='advertisements')return <ComingSoon/>
- const feature=({views:'visits','landlord-tenant':'landlordTenant'} as Record<string,string>)[key]||key
+ const feature=location.pathname==='/files/create' ? 'fileCreation' : location.pathname.startsWith('/users/expert')
+  ? 'experts' : ({views:'visits','landlord-tenant':'landlordTenant',owners:'crm',customers:'crm'} as Record<string,string>)[key]||key
  if(location.pathname === '/users/expert/collaboration' && settings.features['role-applications'] === false)
   return <Alert severity="info">درخواست همکاری موقتاً غیرفعال است.</Alert>
  if(key!=='settings'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
@@ -279,6 +281,7 @@ export function Home(props) {
                             <DashboardLayout />
                         </Stack>} />
                         <Route path="/profile" element={<Profile />} />
+                        <Route path="expert-profile/:id" element={<ExpertPublicProfile/>}/>
                         {/* ...........super users.......... */}
                         <Route
                             path="users/super-users/create"

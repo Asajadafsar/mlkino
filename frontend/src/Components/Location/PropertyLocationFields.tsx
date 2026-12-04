@@ -9,25 +9,22 @@ import {useRecordFields} from '../PropertyRecordForm/RecordFormScope'
 type Place = {id: number | string; name: string; district?: string}
 
 function usePlaces(level: string, params: Record<string, string | undefined>, enabled = true) {
-    const [rows, setRows] = useState<Place[]>([])
-    const [error, setError] = useState('')
+    const [state, setState] = useState<{key: string; rows: Place[]; error: string}>()
     const key = JSON.stringify(params)
     useEffect(() => {
-        setRows([])
-        setError('')
         if (!enabled) return
         const controller = new AbortController()
         api.get('locations/', {params: {level, ...JSON.parse(key)}, signal: controller.signal}).then(response => {
             if (!controller.signal.aborted) {
                 const results = response.data?.data?.results
-                setRows(Array.isArray(results) ? results : [])
+                setState({key, rows: Array.isArray(results) ? results : [], error: ''})
             }
         }).catch(() => {
-            if (!controller.signal.aborted) setError('دریافت فهرست مکان‌ها انجام نشد. اتصال را بررسی کنید.')
+            if (!controller.signal.aborted) setState({key, rows: [], error: 'دریافت فهرست مکان‌ها انجام نشد. اتصال را بررسی کنید.'})
         })
         return () => controller.abort()
     }, [level, key, enabled])
-    return {rows, error}
+    return enabled && state?.key === key ? state : {rows: [], error: ''}
 }
 
 export function PropertyLocationFields({property, setProperty, mode}: ModeStepProps) {
@@ -44,7 +41,7 @@ export function PropertyLocationFields({property, setProperty, mode}: ModeStepPr
         !!property.city && showNeighborhood)
     const needsDistrict = showDistrict && !!districts.rows.length && !selectedDistricts.length
     const choice = (label: string, key: 'province' | 'county' | 'city', rows: Place[], disabled: boolean) =>
-        <Autocomplete options={rows.map(row => row.name)} value={property[key] || null} disabled={disabled}
+        fields.visible(key) && <Autocomplete options={rows.map(row => row.name)} value={property[key] || null} disabled={disabled}
             onChange={(_, next) => setProperty(prev => ({
                 ...prev, [key]: next || '',
                 ...(key === 'province' ? {county: '', city: ''} : key === 'county' ? {city: ''} : {}),
@@ -57,7 +54,7 @@ export function PropertyLocationFields({property, setProperty, mode}: ModeStepPr
         <Box sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', sm: 'repeat(2,1fr)', lg: 'repeat(3,1fr)'}, gap: 2}}>
             {choice('استان', 'province', provinces.rows, false)}
             {choice('شهرستان', 'county', counties.rows, !property.province)}
-            {choice('شهر', 'city', cities.rows, !property.county)}
+            {choice('شهر', 'city', cities.rows, !property.province)}
             {mode === 'request' ? <>
                 {showDistrict && <CheckboxChoices label={fields.label('district', 'منطقه‌های موردنظر')}
                     options={['همه مناطق', ...districts.rows.map(row => row.name)]} value={selectedDistricts}

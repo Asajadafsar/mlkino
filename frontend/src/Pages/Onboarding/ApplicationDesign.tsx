@@ -61,9 +61,9 @@ export function ActivityAreas({office}: {office: Office}) {
     const [options, setOptions] = useState<string[]>(office.district ? [office.district] : [])
     useEffect(() => {
         const controller = new AbortController()
-        if (office.city) api.get('locations/', {signal: controller.signal, params: {level: 'district', city: office.city, all: true}}).then(({data}) => {if (!controller.signal.aborted && Array.isArray(data?.data?.results)) setOptions(data.data.results.map((row: {name: string}) => row.name))}).catch(() => {})
+        if (office.city) api.get('locations/', {signal: controller.signal, params: {level: 'district', province: office.province, city: office.city}}).then(({data}) => {if (!controller.signal.aborted && Array.isArray(data?.data?.results)) setOptions(data.data.results.map((row: {name: string}) => row.name))}).catch(() => {})
         return () => controller.abort()
-    }, [office.city])
+    }, [office.province, office.city])
     const [selected, setSelected] = useState<string[]>([])
     return <div className="workflow-areas"><input type="hidden" name="focus_areas" value={selected.join('، ')}/><Autocomplete multiple freeSolo size="small" options={options} value={selected} onChange={(_, value) => setSelected(value)} renderInput={params => <TextField {...params} label="مناطق فعالیت" placeholder="انتخاب یا نوشتن منطقه"/>}/></div>
 }
@@ -84,7 +84,7 @@ export function PlanComparison({plans}: {plans: Plan[]; active?: string}) {
     return <div className="application-comparison-scroll"><table><caption>مقایسه امکانات پلن‌ها</caption><thead><tr><th>امکانات</th>{plans.map(plan => <th key={plan.id} className={'plan-' + plan.id}>{planLabel(plan)}</th>)}</tr></thead><tbody>
         {features.map(feature => <tr key={feature}><th>{feature}</th>{plans.map(plan => <td key={plan.id}>{plan.features?.includes(feature) ? <CheckCircleOutline aria-label="دارد" className="feature-enabled"/> : <LockOutlined aria-label="ندارد"/>}</td>)}</tr>)}
         <tr><th>فایل ویژه هم‌زمان</th>{plans.map(plan => <td key={plan.id}>{number(plan.promotions)}</td>)}</tr>
-        <tr><th>پیشنهاد متن آگهی</th>{plans.map(plan => <td key={plan.id}>{plan.id === 'diamond' ? <CheckCircleOutline aria-label="دارد" className="feature-enabled"/> : <LockOutlined aria-label="ندارد"/>}</td>)}</tr>
+        <tr><th>پیشنهاد متن آگهی</th>{plans.map(plan => <td key={plan.id}>{plan.ai_copy ? <CheckCircleOutline aria-label="دارد" className="feature-enabled"/> : <LockOutlined aria-label="ندارد"/>}</td>)}</tr>
     </tbody></table></div>
 }
 export function WorkflowJourney() {

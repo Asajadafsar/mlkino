@@ -25,7 +25,9 @@ from .record_form_settings import record_configuration_error
 
 DEFAULTS = json.loads((Path(__file__).parent / "settings_defaults.json").read_text(encoding="utf-8"))
 MAX_IMAGE = 5 * 1024 * 1024
-IMAGE_KEYS = {("branding", "logo"), ("branding", "mobileLogo"), ("branding", "favicon"), ("branding", "heroImage"), ("seo", "ogImage")}
+IMAGE_KEYS = {('branding', key) for key in DEFAULTS['branding']} | {('seo', 'ogImage')}
+PRESENTATION_KEY = re.compile(r'[a-z][a-zA-Z0-9._/-]{0,89}\Z')
+
 LENGTHS = {
     "general": {"panelName": 100, "shortName": 50, "description": 2000, "language": 35, "timezone": 64, "dateFormat": 32},
     "seo": {"title": 200, "description": 2000, "keywords": 1000},
@@ -33,7 +35,7 @@ LENGTHS = {
 }
 ROBOTS = {"index, follow", "noindex, follow", "index, nofollow", "noindex, nofollow"}
 MODES = {"light", "dark", "system"}
-DATA_RE = re.compile(r"^data:image/(png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon);base64,([A-Za-z0-9+/\r\n=]+)$", re.I)
+DATA_RE = re.compile(r"^data:image/(png|jpeg|webp|gif|avif|x-icon|vnd\.microsoft\.icon);base64,([A-Za-z0-9+/\r\n=]+)$", re.I)
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 def inherit_fields(result, stored):
@@ -69,6 +71,21 @@ def validate_value(group, key, value):
     if (group, key) == ('technicalFields', 'config'):
         return configuration_error(value)
     if (group,key)==("general","language") and value not in ("fa","fa-IR"):return "زبان پنل باید فارسی باشد."
+    if (group, key) == ('general', 'allowSharedNationalCode'):
+        return None if type(value) is bool else 'حالت ثبت کد ملی باید روشن یا خاموش باشد.'
+    if group == 'typography':
+        return None if type(value) is int and 80 <= value <= 140 else 'اندازه متن باید بین ۸۰ تا ۱۴۰ درصد باشد.'
+    if group == 'presentation':
+        if not isinstance(value, dict) or len(value) > 400:
+            return 'تنظیمات متن یا تصاویر بخش‌ها معتبر نیست.'
+        for name, entry in value.items():
+            if not isinstance(name, str) or not PRESENTATION_KEY.fullmatch(name) or not isinstance(entry, str):
+                return 'شناسه یا مقدار تنظیم ظاهر معتبر نیست.'
+            if key == 'labels' and len(entry) > 300:
+                return 'متن هر بخش حداکثر ۳۰۰ نویسه است.'
+            if key == 'sectionImages' and entry and not (http_url(entry) or DATA_RE.fullmatch(entry)):
+                return 'آدرس یا فایل تصویر این بخش معتبر نیست.'
+        return None
     if isinstance(value, bool):
         return None if (group, key) == ("general", "maintenanceMode") or group in ("features", "fields") else "مقدار این فیلد معتبر نیست."
     if (group, key) == ("general", "maintenanceMode") or group in ("features", "fields"):
@@ -84,7 +101,7 @@ def validate_value(group, key, value):
     if group == "theme":
         if key == "mode":
             return None if value in MODES else "حالت نمایش انتخاب‌شده معتبر نیست."
-        return None if HEX_RE.fullmatch(value) else "کد رنگ باید مانند #1E61CD باشد."
+        return None if (not value and DEFAULTS['theme'][key] == '') or HEX_RE.fullmatch(value) else "کد رنگ باید مانند #1E61CD باشد."
     max_length = LENGTHS.get(group, {}).get(key, 2048)
     if len(value) > max_length:
         return f"این فیلد نباید بیشتر از {max_length} کاراکتر باشد."
@@ -229,6 +246,14 @@ class PanelSettingsView(APIView):
                         value, saved = convert_image(value, group, key, request.build_absolute_uri("/").rstrip("/"))
                         if saved:
                             created_files.append(saved)
+                    if (group, key) == ('presentation', 'sectionImages'):
+                        images = {}
+                        for name, source in value.items():
+                            image, saved = convert_image(source, group, key, request.build_absolute_uri('/').rstrip('/'))
+                            images[name] = image
+                            if saved:
+                                created_files.append(saved)
+                        value = images
                     updated[group][key] = value
             obj.data = updated
             obj.updated_by = request.user
@@ -253,7 +278,11 @@ class PanelAppearanceView(APIView):
         obj=PanelSettings.objects.filter(pk=1).first()
         result=copy.deepcopy(DEFAULTS)
         if obj and isinstance(obj.data,dict):
-            for group in ('general','branding','theme','seo','features','fields','technicalFields','recordForms'):
+            for group in ('general','branding','theme','seo','features','fields','technicalFields','recordForms','typography','presentation'):
                 if isinstance(obj.data.get(group),dict):result[group].update({key:value for key,value in obj.data[group].items() if key in result[group]})
         inherit_fields(result, obj.data if obj else {})
-        return envelope(data={key:result[key] for key in ('general','branding','theme','seo','features','fields','technicalFields','recordForms')})
+        from accounts.office_entitlements import user_plan_features
+        for key, allowed in user_plan_features(request.user).items():
+            result['features'][key] = result['features'].get(key, True) and allowed
+
+        return envelope(data={key:result[key] for key in ('general','branding','theme','seo','features','fields','technicalFields','recordForms','typography','presentation')})

@@ -21,6 +21,7 @@ import BedOutlined from "@mui/icons-material/BedOutlined";
 import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRounded";
 import { CATEGORIES, LAND_SUBTYPES } from "./categories";
 import { PROVINCES } from "@/app/data/iran/geography";
+import {useLandingLabel} from "@/app/Core/Appearance";
 import { apiOrigin } from "@/app/Core/Session";
 import AdvancedFilterPanel, { EMPTY_FILTERS, type FilterState } from "../Filter/AdvancedFilterPanel";
 import styles from "./search.module.css";
@@ -68,6 +69,7 @@ export default function PropertySearch({ compact = false, initialDeal = "buy", d
   compact?: boolean; initialDeal?: string; dealValue?: string; onDealChange?: (value: string) => void; hideDeals?: boolean;
 }) {
   const router = useRouter();
+  const labelFor = useLandingLabel();
   const [localDeal, setLocalDeal] = useState(DEALS.some(item => item.value === initialDeal) ? initialDeal : "buy");
   const deal = dealValue ?? localDeal;
   const setDeal = (value: string) => { setLocalDeal(value); onDealChange?.(value); };
@@ -131,14 +133,14 @@ export default function PropertySearch({ compact = false, initialDeal = "buy", d
   }
 
   return <section className={compact ? styles.compact : styles.page} aria-label="جستجوی ملک">
-    {!compact && <header className={styles.heading}><div><h1><TuneRounded /> جستجوی پیشرفته ملک</h1><p>با فیلترهای دقیق، ملک دلخواه خود را سریع‌تر پیدا کنید.</p></div><Link href="/" aria-label="بستن جستجو"><CloseRounded /></Link></header>}
+    {!compact && <header className={styles.heading}><div><h1><TuneRounded /> {labelFor("page.search", "جستجوی پیشرفته ملک")}</h1><p>با فیلترهای دقیق، ملک دلخواه خود را سریع‌تر پیدا کنید.</p></div><Link href="/" aria-label="بستن جستجو"><CloseRounded /></Link></header>}
     <form onSubmit={submit}>
       {!hideDeals && <DealTabs value={deal} onChange={setDeal} />}
       <div className={`${styles.fields} ${property === "زمین" ? styles.withLand : ""}`}>
         <SearchSelect label="نوع ملک" value={property} onChange={value => {setProperty(value);if(value !== "زمین")setLandSubtype("");}} options={[{value:"",label:"همه املاک"},...CATEGORIES.map(item => ({value:item.label,label:item.label}))]} Icon={ApartmentOutlined} compact={compact} />
         {property === "زمین" && <SearchSelect label="کاربری زمین" value={landSubtype} onChange={setLandSubtype} options={[{value:"",label:"همه کاربری‌ها"},...LAND_SUBTYPES.map(value => ({value,label:value}))]} Icon={LandscapeOutlined} compact={compact} />}
         <SearchSelect label="استان" value={province} onChange={value => changeLocation("province", value)} options={[{value:"",label:"همه استان‌ها"},...PROVINCES.map(({name}) => ({value:name,label:name}))]} Icon={LocationOnOutlined} compact={compact} />
-        {(compact ? (["city"] as const) : LOCATION_LEVELS).map(level => <SearchSelect key={level} label={LOCATION_LABELS[level]} value={places[level] || ""} onChange={value => changeLocation(level, value)} options={[{value:"",label:"همه"},...Array.from(new Set([places[level],...(placeOptions[level] || [])].filter(Boolean))).map(value => ({value,label:value}))]} Icon={LocationOnOutlined} compact={compact} disabled={!province || ((level === "district" || level === "neighborhood") && !city)} />)}
+        {(compact ? (city ? LOCATION_LEVELS : province ? LOCATION_LEVELS.slice(0, 2) : (["city"] as const)) : LOCATION_LEVELS).map(level => <SearchSelect key={level} label={LOCATION_LABELS[level]} value={places[level] || ""} onChange={value => changeLocation(level, value)} options={[{value:"",label:"همه"},...Array.from(new Set([places[level],...(placeOptions[level] || [])].filter(Boolean))).map(value => ({value,label:value}))]} Icon={LocationOnOutlined} compact={compact} disabled={!province || ((level === "district" || level === "neighborhood") && !city)} />)}
         {compact ? <fieldset className={`${styles.range} ${styles.priceRange}`}><legend><PaymentsOutlined /> بازه قیمت (تومان)</legend>
           <TextField label="از" size="small" fullWidth type="number" value={priceFrom} onChange={event => setPriceFrom(event.target.value)} placeholder="حداقل" error={invalidPrice} slotProps={{inputLabel:{shrink:true},htmlInput:{"aria-label":"حداقل قیمت",inputMode:"numeric",min:0,max:priceTo || undefined,step:1}}} />
           <TextField label="تا" size="small" fullWidth type="number" value={priceTo} onChange={event => setPriceTo(event.target.value)} placeholder="حداکثر" error={invalidPrice} slotProps={{inputLabel:{shrink:true},htmlInput:{"aria-label":"حداکثر قیمت",inputMode:"numeric",min:priceFrom || 0,step:1}}} />

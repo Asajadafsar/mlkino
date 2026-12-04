@@ -43,6 +43,30 @@ class RegistrationContractTests(TestCase):
 
     @patch('accounts.views.postal_lookup')
     @patch('accounts.views.shahkar_match', return_value=True)
+    def test_multiple_verified_phones_can_share_a_national_code_when_enabled(self, identity, postal):
+        from panel.settings_models import PanelSettings
+        PanelSettings.objects.update_or_create(pk=1, defaults={'data': {'general': {'allowSharedNationalCode': True}}})
+        other = User.objects.create_user('09127005072', national_code=self.payload['national_code'], national_code_verified=True)
+        postal.return_value = self.address
+        result = self.complete()
+        self.assertEqual(result.status_code, 201, result.data)
+        identity.assert_called_once_with('1234567891', self.user.phone)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.national_code, other.national_code)
+        self.assertTrue(self.user.national_code_verified)
+
+    @patch('accounts.views.shahkar_match')
+    def test_shared_id_still_requires_matching_phone(self, identity):
+        from panel.settings_models import PanelSettings
+        PanelSettings.objects.update_or_create(pk=1, defaults={'data': {'general': {'allowSharedNationalCode': True}}})
+        User.objects.create_user('09127005072', national_code=self.payload['national_code'])
+        identity.side_effect = JibitError('شماره متعلق به صاحب کد ملی نیست.', code='shahkar_mismatch', status_code=400)
+        self.assertEqual(self.complete().status_code, 400)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.national_code_verified)
+
+    @patch('accounts.views.postal_lookup')
+    @patch('accounts.views.shahkar_match', return_value=True)
     def test_verified_registration_preserves_exact_password(self, identity, postal):
         postal.return_value = self.address
         response = self.complete()

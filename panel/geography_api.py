@@ -107,10 +107,19 @@ class IranLocationsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         q=request.query_params;level=q.get('level','province')
-        provinces=catalog('provinces');province=choose(provinces,q.get('province',''))
-        counties=[r for r in catalog('counties') if province and r['province_id']==province['id']]
-        county=choose(counties,q.get('county',''))
-        cities=[r for r in catalog('cities-filtered') if ((province and r['province_id']==province['id']) or q.get('all')=='true') and (not county or r['county_id']==county['id'])]
+        provinces = catalog('provinces')
+        province_value = q.get('province', '')
+        county_value = q.get('county', '')
+        province = choose(provinces, province_value) if province_value else None
+        counties = [row for row in catalog('counties') if province and row['province_id'] == province['id']]
+        county = choose(counties, county_value) if county_value else None
+        cities = []
+        if not (county_value and not county):
+            if province:
+                cities = [row for row in catalog('cities-filtered')
+                          if row['province_id'] == province['id'] and (not county or row['county_id'] == county['id'])]
+            elif not province_value and q.get('all') in ('true', '1') and level == 'city':
+                cities = catalog('cities-filtered')
         city=choose(cities,q.get('city',''))
         if level=='province': rows=provinces
         elif level=='county': rows=counties

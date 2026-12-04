@@ -7,7 +7,7 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import {TECHNICAL_FIELD_TYPES, type TechnicalFieldKind} from '../../Core/TechnicalFieldTypes'
 import {
-    editableInputs, inheritedRecordRules, PROTECTED_FIELDS, resolveRecordRules,
+    editableInputs, inheritedRecordRules, DEFAULT_REQUIRED_FIELDS, resolveRecordRules,
     type BuiltinInput, type BuiltinOverride, type FormField, type FormKind, type FormRules, type FormSection,
 } from '../../Core/RecordFormTypes'
 import {PROPERTY_TYPE_OPTIONS} from '../../Components/PropertyRecordForm/constants'
@@ -83,11 +83,14 @@ function createField(section: FormSection): FormField {
     return {id, label: '', type: 'text', options: [], hint: '', unit: '', section}
 }
 
-function BuiltinEditor({kind, id, label, value, local, onChange, onReset}: {
-    kind: FormKind; id: string; label: string; value: BuiltinOverride; local?: BuiltinOverride
+function BuiltinEditor({kind, id, label, value, local, shared, onChange, onReset}: {
+    kind: FormKind; id: string; label: string; value: BuiltinOverride; local?: BuiltinOverride; shared: boolean
     onChange: (override: BuiltinOverride) => void; onReset: () => void
 }) {
-    const required = PROTECTED_FIELDS[kind].includes(id)
+    const required = value.required ?? DEFAULT_REQUIRED_FIELDS[kind].includes(id)
+    const typeChoices = id === 'propertyType' ? PROPERTY_TYPE_OPTIONS : id === 'contractType' ? ['فروش', 'رهن و اجاره'] : []
+    const locationDefault = ['province', 'county', 'city'].includes(id)
+    const cannotScopeType = (id === 'propertyType' || id === 'contractType') && !shared
     const inputs = editableInputs(id)
     return <Accordion disableGutters variant="outlined" sx={{'&:before': {display: 'none'}}}>
         <AccordionSummary expandIcon={<ExpandMoreRoundedIcon/>}>
@@ -110,9 +113,19 @@ function BuiltinEditor({kind, id, label, value, local, onChange, onReset}: {
                 </TextField>}
                 {(inputs.includes('number') || id === 'floorPrices') && <TextField label="واحد نمایشی"
                     value={value.unit ?? ''} inputProps={{maxLength: 24}} onChange={event => onChange({unit: event.target.value})}/>}
-                <FormControlLabel label={required ? 'نمایش فیلد ضروری' : 'نمایش در فرم'}
-                    control={<Checkbox checked={required || !value.hidden} disabled={required}
+                <FormControlLabel label="نمایش در فرم"
+                    control={<Checkbox checked={!value.hidden} disabled={cannotScopeType}
                         onChange={(_, checked) => onChange({hidden: !checked})}/>}/>
+                {(DEFAULT_REQUIRED_FIELDS[kind].includes(id) || id === 'province' || id === 'county') && <FormControlLabel label="مقدار الزامی است" control={<Checkbox checked={required && !value.hidden}
+                    disabled={value.hidden || cannotScopeType} onChange={(_, checked) => onChange({required: checked})}/>}/>}
+                {value.hidden && !cannotScopeType && (typeChoices.length > 0 || locationDefault) &&
+                    <TextField label="مقدار پیش‌فرض هنگام پنهان بودن" select={typeChoices.length > 0}
+                        value={value.defaultValue || ''} inputProps={{maxLength: 120}}
+                        onChange={event => onChange({defaultValue: event.target.value})}>
+                        {typeChoices.length > 0 && <MenuItem value="">پیش‌فرض سامانه</MenuItem>}
+                        {typeChoices.map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
+                    </TextField>}
+                {cannotScopeType && <Typography variant="caption">نمایش این فیلد را در «همهٔ انواع ملک» تنظیم کنید.</Typography>}
                 {local && <Button sx={{alignSelf: 'flex-start'}} onClick={onReset}>بازگردانی این فیلد</Button>}
             </Stack>
         </AccordionDetails>
@@ -159,11 +172,11 @@ export default function RecordFormSettings({settings, setSettings}: {settings: P
                     {Object.entries(details).map(([id, title]) => <MenuItem key={id} value={id}>{title}</MenuItem>)}
                 </TextField>
             </Stack>
-            <Typography variant="body2" color="text.secondary">تنظیمات یک نوع ملک بر تنظیمات مشترک مقدم است. فیلدهای ضروری برای ثبت پرونده و انتخاب موقعیت همیشه نمایش داده می‌شوند.</Typography>
+            <Typography variant="body2" color="text.secondary">تنظیمات یک نوع ملک بر تنظیمات مشترک مقدم است. فیلد پنهان در فرم الزامی نیست. می‌توانید برای نوع ملک، معامله و موقعیت پنهان مقدار پیش‌فرض تعیین کنید.</Typography>
             <Stack gap={1} component="section" aria-label="فیلدهای پیش‌فرض">
                 <Typography fontWeight={700}>فیلدهای پیش‌فرض</Typography>
                 {builtinFields(kind, section, propertyType).map(([id, title]) =>
-                    <BuiltinEditor key={`${kind}:${propertyType}:${id}`} kind={kind} id={id} label={title}
+                    <BuiltinEditor key={`${kind}:${propertyType}:${id}`} kind={kind} id={id} label={title} shared={propertyType === '*'}
                         value={effective[id] || {}} local={scope.builtins?.[id]}
                         onChange={change => update({builtins: {...scope.builtins, [id]: {...scope.builtins?.[id], ...change}}})}
                         onReset={() => update({builtins: Object.fromEntries(

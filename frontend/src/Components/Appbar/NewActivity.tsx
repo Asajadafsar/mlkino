@@ -1,3 +1,4 @@
+import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
 import ArrowBackIosRoundedIcon from '@mui/icons-material/ArrowBackIosRounded'
@@ -42,6 +43,8 @@ const addOptions = [
 
 const NewActivity = () => {
     const role=useSelector(selectRole)
+    const {settings} = usePanelSettings()
+    const labels = settings.presentation?.labels || {}
     const [anchorEl, setAnchorEl] =
         useState<null | HTMLElement>(null)
 
@@ -82,7 +85,7 @@ const NewActivity = () => {
                 aria-controls={open?'panel-create-menu':undefined}
             >
                 <span className="button-text">
-                    جدید
+                    {labels['panel.quick.create'] || 'جدید'}
                 </span>
             </Button>
 
@@ -135,7 +138,7 @@ const NewActivity = () => {
                 <Divider />
 
                 <Stack p={0.75}>
-                    {addOptions.filter(item=>item.link==='users/create'?role==='superadmin':['agency','expert'].includes(role||'')).map((item) => (
+                    {addOptions.filter(item=>item.link==='users/create'?role==='superadmin':['agency','expert'].includes(role||'') && (item.link==='files/create' ? settings.features.fileCreation!==false && settings.features.files!==false : settings.features.requests!==false)).map((item) => (
                         <MenuItem
                             key={item.link}
                             onClick={() =>
@@ -186,7 +189,7 @@ const NewActivity = () => {
                                     fontSize={13}
                                     fontWeight={700}
                                 >
-                                    {item.title}
+                                    {labels[item.link==='files/create' ? 'panel.quick.file' : item.link==='requests/create' ? 'panel.quick.request' : ''] || item.title}
                                 </Typography>
 
                                 <Typography

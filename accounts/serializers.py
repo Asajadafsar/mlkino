@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from .identity_policy import check_national_code
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.services.jibit import (
@@ -166,22 +167,17 @@ class CompleteRegisterSerializer(serializers.Serializer):
                     "رمز عبور و تکرار آن یکسان نیستند."
             })
 
-        if User.objects.filter(
-            national_code=attrs["national_code"]
-        ).exclude(
-            pk=user.pk
-        ).exists():
-            raise serializers.ValidationError({
-                "national_code":
-                    "این کد ملی قبلاً ثبت شده است."
-            })
+        check_national_code(user.pk, attrs['national_code'])
 
         return attrs
 
     @transaction.atomic
     def save(self, **kwargs):
-        user = self.context["request"].user
+        user = User.objects.select_for_update().get(pk=self.context['request'].user.pk)
         data = self.validated_data
+        if user.has_profile:
+            raise serializers.ValidationError({'national_code': 'پروفایل شما قبلاً تکمیل شده است.'})
+        check_national_code(user.pk, data['national_code'], lock=True)
 
         postal = self.context["postal_address"]
 

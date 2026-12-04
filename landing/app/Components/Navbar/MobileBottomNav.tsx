@@ -1,4 +1,5 @@
 "use client";
+import {useLandingLabel} from "../../Core/Appearance";
 import {useLandingSession} from "../../Core/Session";
 
 import { useEffect, useState } from "react";
@@ -13,6 +14,7 @@ import styles from "./mobile-bottom.module.css";
 type SubmitAnchor = { element: HTMLElement; pathname: string };
 
 export default function MobileBottomNav() {
+  const labelFor = useLandingLabel();
   const pathname = usePathname();
   const {user}=useLandingSession();
   const [menu, setMenu] = useState<SubmitAnchor | null>(null);
@@ -33,7 +35,7 @@ export default function MobileBottomNav() {
   if (/^\/(property|requests)\/[^/]+/.test(pathname)) return null;
 
   return <>
-    <nav className={styles.bottom} aria-label="ناوبری پایین صفحه">
+    <nav className={`landing-config-bottom ${styles.bottom}`} aria-label="ناوبری پایین صفحه">
       <BottomNavigation className={styles.bar} showLabels value={selected}>
         {NAV_ITEMS.map(({ key, href, label, icon: Icon, activeIcon: ActiveIcon }) => {
           if (key === "submit") return <BottomNavigationAction
@@ -41,7 +43,7 @@ export default function MobileBottomNav() {
             value={key}
             id="bottom-submit-trigger"
             className={`${styles.action} ${styles.submitAction}`}
-            label="ثبت"
+            label={labelFor("nav.submit", "ثبت")}
             icon={<span className={styles.submitIcon}><AddRounded /></span>}
             aria-label="ثبت ملک یا درخواست ملک"
             aria-haspopup="menu"
@@ -59,7 +61,7 @@ export default function MobileBottomNav() {
             component={Link}
             href={href}
             className={styles.action}
-            label={label}
+            label={labelFor(`nav.${key}`, label)}
             aria-current={active ? "page" : undefined}
             onClick={() => setMenu(null)}
             icon={<span className={styles.icon}>{key==="profile"&&user?.avatar?<img src={user.avatar} alt="عکس پروفایل" width={28} height={28} style={{borderRadius:"50%",objectFit:"cover"}}/>:active ? <ActiveIcon /> : <Icon />}</span>}

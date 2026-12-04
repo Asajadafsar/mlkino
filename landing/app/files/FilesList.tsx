@@ -3,11 +3,14 @@ import { Grid, Pagination, Paper, Typography } from "@mui/material";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import FileToolbar from "../Components/Sort/Sort";
 import CardFile from "../Components/Card/CardFile";
+import {useLandingAppearance} from "../Core/Appearance";
 import { usePublicFiles } from "../Core/usePublicFiles";
 import ResponsiveFilter from "../Components/Filter/ResponsiveFilter";
 
 export default function FilesList({featured = false, kind = "file"}: {featured?: boolean; kind?: "file" | "request"}) {
   const router = useRouter(), pathname = usePathname();
+  const appearance = useLandingAppearance();
+  const configuredTitle = appearance.labels?.[kind === "request" ? "landing.page.requests" : "landing.page.files"];
   const searchParams = useSearchParams();
   const filters = new URLSearchParams();
   for (const key of ["page", "province", "county", "city", "district", "neighborhood", "propertyType", "contractType", "areaFrom", "areaTo", "priceFrom", "priceTo", "roomCount", "buildYear", "totalFloor", "floor"]) {
@@ -35,6 +38,7 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
         rowSpacing={2}
         columnSpacing={1}
       >
+        {configuredTitle && <Grid size={12}><Typography component="h1" variant="h5">{configuredTitle}</Typography></Grid>}
         <FileToolbar />
         {properties.map((item) => (
           <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }} key={item.id}>

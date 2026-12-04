@@ -1,7 +1,6 @@
 import {createContext, useContext} from 'react'
 import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import type {BuiltinOverride, FormKind} from '../../Core/RecordFormTypes'
-import {PROTECTED_FIELDS} from '../../Core/RecordFormTypes'
 import {FieldScope, fieldVisible} from './FieldScope'
 
 export const RecordFormScope = createContext<{kind: FormKind; builtins: Record<string, BuiltinOverride>} | null>(null)
@@ -14,8 +13,8 @@ export function useRecordFields() {
     return {
         form,
         field,
+        required: (key: string, fallback = false) => field(key)?.hidden !== true && (field(key)?.required ?? fallback),
         visible: (key: string) => {
-            if (form && PROTECTED_FIELDS[form.kind].includes(key)) return true
             return !(field(key)?.hidden ?? !fieldVisible(settings.fields, legacyScope, key))
         },
         label: (key: string, fallback: string) => field(key)?.label?.trim() || fallback,

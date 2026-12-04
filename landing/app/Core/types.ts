@@ -136,6 +136,7 @@ export type PropertyType = {
     strongPoint?: string
 
     advisorName?: string
+    advisorId?: number
 
     agencyName?: string
 

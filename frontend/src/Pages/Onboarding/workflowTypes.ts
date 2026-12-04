@@ -1,6 +1,6 @@
 import type {GatewayOptions} from '../Settings/GatewaySettings'
-export type Plan = {id: string; label: string; price: number; promotions: number; color?: string; description?: string; features?: string[]}
-export type Office = {name: string; logo?: string; address: string; active_experts: number; city?: string; district?: string}
+export type Plan = {id: string; label: string; price: number; promotions: number; ai_copy?: boolean; color?: string; description?: string; features?: string[]}
+export type Office = {name: string; logo?: string; address: string; active_experts: number; province?: string; city?: string; district?: string}
 export type ApplicationDocumentKind = 'logo' | 'license' | 'resume'
 export type Application = {
     id: number; created_at: string; kind: 'expert' | 'office' | 'upgrade'; status: 'pending' | 'await_pay' | 'fix' | 'approved' | 'rejected'
@@ -13,7 +13,7 @@ export type Application = {
 }
 export type WorkflowState = {
     demo_gateway: GatewayOptions; own: Application[]; incoming: Application[]; reviewed: Application[]; plans: Plan[]; terms: string
-    subscription?: {office_name?: string; logo?: string; code: string; tier: string; active_tier: string; paid_until?: string; started_at?: string; ai_available: boolean; promoted_files: number[]}
+    subscription?: {office_name?: string; logo?: string; code: string; tier: string; active_tier: string; paid_until?: string; started_at?: string; ai_available: boolean; ai_entitled?: boolean; promotion_limit?: number; promoted_files: number[]}
 }
 export const applicationNames = {expert: 'درخواست همکاری', office: 'درخواست دفتر املاک', upgrade: 'تمدید یا ارتقای اشتراک'}
 export const statuses = {pending: 'در انتظار بررسی', await_pay: 'در انتظار پرداخت', fix: 'نیاز به اطلاعات بیشتر', approved: 'تأیید شده', rejected: 'رد شده'}

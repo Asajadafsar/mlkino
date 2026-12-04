@@ -70,7 +70,8 @@ def property_contact(row):
     )
 
 
-def require_file_fields(data):
+def require_file_fields(data, rules=None):
+    required_keys = (rules or record_rules('file', property_type(data.get('propertyType'))))['required']
     required = {
         'area': 'متراژ',
         'address': 'آدرس',
@@ -78,11 +79,11 @@ def require_file_fields(data):
         'ownerPhone': 'شماره موبایل مالک',
     }
     missing = {key: f'{label} الزامی است.' for key, label in required.items()
-               if not data.get(key) or not str(data[key]).strip()}
+               if key in required_keys and (not data.get(key) or not str(data[key]).strip())}
     if data.get('contractType') == 'رهن و اجاره':
-        if not (data.get('mortgagePrice') or data.get('monthlyRent')):
+        if required_keys & {'mortgagePrice', 'monthlyRent'} and not (data.get('mortgagePrice') or data.get('monthlyRent')):
             missing['mortgagePrice'] = 'مبلغ رهن یا اجاره الزامی است.'
-    elif not data.get('totalPrice'):
+    elif 'totalPrice' in required_keys and not data.get('totalPrice'):
         missing['totalPrice'] = 'قیمت ملک الزامی است.'
     if missing:
         raise ValidationError(missing)
@@ -95,18 +96,29 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
     else: incoming=request.data
     if not isinstance(incoming,dict): raise ValidationError('اطلاعات فرم معتبر نیست.')
     data={**{key:value for key,value in (previous or {}).items() if key not in PARTY_IDS}, **{key:value for key,value in incoming.items() if key in FIELDS}}
-    for key in ('contractType', 'propertyType'):
-        if not isinstance(data.get(key),str) or not data[key].strip(): raise ValidationError({key:'این فیلد الزامی است.'})
-    if data['contractType'] not in ('فروش','رهن و اجاره'): raise ValidationError({'contractType':'نوع معامله معتبر نیست.'})
-    data['propertyType'] = property_type(data['propertyType'])
-    if data['propertyType'] not in PROPERTY_TYPES and data['propertyType'] != property_type((previous or {}).get('propertyType')):
-        raise ValidationError({'propertyType':'نوع ملک معتبر انتخاب کنید.'})
-    rules = record_rules(kind, data['propertyType'])
-    hidden = set(rules.get('hiddenBuiltins', []))
+    existing = previous or {}
+    common = record_rules(kind, '')
+    prospective_type = property_type(data.get('propertyType'))
+    type_rule = common['builtins'].get('propertyType', {})
+    if 'propertyType' in common['hiddenBuiltins']:
+        prospective_type = property_type(existing.get('propertyType') or type_rule.get('defaultValue') or 'آپارتمان')
+    elif type_rule.get('required') is False and not prospective_type:
+        prospective_type = type_rule.get('defaultValue') or 'آپارتمان'
+    if not prospective_type or prospective_type not in PROPERTY_TYPES and prospective_type != property_type(existing.get('propertyType')):
+        raise ValidationError({'propertyType': 'نوع ملک معتبر انتخاب کنید.'})
+    data['propertyType'] = prospective_type
+    rules = record_rules(kind, prospective_type)
+    hidden = rules['hiddenBuiltins'] - {'propertyType', 'contractType'}
+    contract_rule = rules['builtins'].get('contractType', {})
+    if contract_rule.get('hidden'):
+        data['contractType'] = existing.get('contractType') or contract_rule.get('defaultValue') or 'فروش'
+    elif contract_rule.get('required') is False and not data.get('contractType'):
+        data['contractType'] = contract_rule.get('defaultValue') or 'فروش'
+    if data.get('contractType') not in ('فروش', 'رهن و اجاره'):
+        raise ValidationError({'contractType': 'نوع معامله معتبر نیست.'})
     if kind == 'file' and request.user.role not in ('agency', 'expert'):
         # The owner workflow uses explicit draft and submit actions outside the form.
         hidden.discard('publicationStatus')
-    existing = previous or {}
     saved_for_type = previous if previous and property_type(previous.get('propertyType')) == data['propertyType'] else {}
     if 'documentType' in hidden:
         hidden.add('documentTypeOther')
@@ -129,10 +141,13 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
             data[key] = saved[key]
         else:
             data.pop(key, None)
-    if data.get('publicationStatus') != 'draft' and (
-        not isinstance(data.get('city'), str) or not data['city'].strip()
-    ):
-        raise ValidationError({'city': 'این فیلد الزامی است.'})
+    for key in ('province', 'county', 'city'):
+        if key in hidden and not data.get(key) and rules['builtins'].get(key, {}).get('defaultValue'):
+            data[key] = rules['builtins'][key]['defaultValue']
+    if data.get('publicationStatus') != 'draft':
+        for key in rules['required'] & {'province', 'county', 'city'}:
+            if not isinstance(data.get(key), str) or not data[key].strip():
+                raise ValidationError({key: 'این فیلد الزامی است.'})
     for key in (FIELDS-NUMBERS-{'district','neighborhood','amenities','images','virtualTourLink','external_links','floorPreferences','technical'}) & data.keys():
         if data[key] is None: data[key]=''
         if not isinstance(data[key],str) or len(data[key])>10000: raise ValidationError({key:'متن معتبر وارد کنید.'})
@@ -218,7 +233,7 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
             elif by_floor:
                 data.pop('totalPrice', None)
     if kind == 'file' and require_complete and data.get('publicationStatus') != 'draft':
-        require_file_fields(data)
+        require_file_fields(data, rules)
     if kind == 'file' and data.get('totalFloor') is not None and data.get('floor', 0) > data['totalFloor']:
         if not previous or any(str(data.get(key)) != str(previous.get(key)) for key in ('floor', 'totalFloor')):
             raise ValidationError({'floor':'شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.'})
@@ -303,6 +318,7 @@ def serialize(row,user=None):
         result.pop('work_phone', None)
         result['workPhone'] = contact.phone if contact else None
         result['contact_user_id'] = contact.pk if contact else None
+        result['expert_profile_id'] = contact.pk if contact and contact.role == 'expert' else None
     for key in ('propertyType', 'direction', 'landUse'):
         if (value := record_field(row.data, key)) is not None:
             result[key] = value
@@ -315,7 +331,7 @@ class PropertyListView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request,kind):
         from .workflow_services import feature,require_expert_permission
-        feature('files' if kind=='file' else 'requests')
+        feature('files' if kind=='file' else 'requests', request.user)
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_files' if kind=='file' else 'can_manage_requests')
         rows=list(scope(request.user).filter(kind=kind).select_related('created_by'))
         stats={'total':len(rows),'active':sum(r.data.get('requestStatus',r.data.get('status','')) in ('فعال','تایید شده','تأیید شده','تایید شده توسط کارشناس') for r in rows),'customer':sum(r.data.get('requesterType','customer')=='customer' for r in rows),'owner':sum(r.data.get('requesterType')=='owner' for r in rows)}
@@ -387,8 +403,18 @@ class PropertyListView(APIView):
         require_estate_write(request.user)
         if kind=='file' and request.user.role not in ('agency','expert'): raise PermissionDenied('ثبت فایل برای این نقش مجاز نیست.')
         from .workflow_services import dispatch,feature,audit,workspace,require_expert_permission,touch_contact
-        feature('files' if kind=='file' else 'requests')
+        feature('files' if kind=='file' else 'requests', request.user)
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_files' if kind=='file' else 'can_manage_requests')
+        if kind == 'file':
+            feature('fileCreation', request.user)
+        if request.user.role in ('agency', 'expert'):
+            from accounts.office_entitlements import office_id_for, require_plan_capacity
+            from accounts.models import User
+            office_id = office_id_for(request.user)
+            if office_id:
+                User.objects.select_for_update().get(pk=office_id)
+                require_plan_capacity(office_id, 'files_limit' if kind == 'file' else 'requests_limit',
+                                      PropertyRecord.objects.filter(office_id=office_id, kind=kind, archived_at=None))
         data=validate_payload(request,kind,require_complete=True)
         professional=request.user.role in ('agency','expert')
         data['source']='panel' if professional else 'landing'
@@ -403,6 +429,8 @@ class PropertyListView(APIView):
 class PropertyDetailView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request,kind,pk):
+        from .workflow_services import feature
+        feature('files' if kind == 'file' else 'requests', request.user)
         row=get_object_or_404(scope(request.user),kind=kind,pk=pk)
         if request.user.role=='expert':
             from .workflow_services import require_expert_permission
@@ -411,6 +439,8 @@ class PropertyDetailView(APIView):
     @transaction.atomic
     def patch(self,request,kind,pk):
         require_estate_write(request.user)
+        from .workflow_services import feature
+        feature('files' if kind == 'file' else 'requests', request.user)
         row=get_object_or_404(scope(request.user).select_for_update(of=('self',)),kind=kind,pk=pk)
         if request.user.role=='expert':
             from .workflow_services import require_expert_permission

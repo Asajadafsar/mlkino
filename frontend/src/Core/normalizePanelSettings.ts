@@ -16,6 +16,13 @@ export function normalizePanelSettings(value:unknown):PanelSettingsState {
  merged.general.language='fa-IR';merged.general.dateFormat='YYYY/MM/DD'
  try{new Intl.DateTimeFormat('fa-IR',{timeZone:merged.general.timezone}).format()}catch{merged.general.timezone='Asia/Tehran'}
  if(!['light','dark','system'].includes(merged.theme.mode))merged.theme.mode='light'
- for(const key of ['primary','secondary','success','warning','error','background','text'])if(!/^#[0-9a-f]{6}$/i.test(merged.theme[key]))merged.theme[key]=(SETTINGS_DEFAULTS.theme as any)[key]
+ for (const [key, fallback] of Object.entries(SETTINGS_DEFAULTS.theme)) {
+  if (key !== 'mode' && !/^#[0-9a-f]{6}$/i.test(merged.theme[key])) merged.theme[key] = fallback
+ }
+ for (const key of Object.keys(SETTINGS_DEFAULTS.typography)) {
+  const size=merged.typography[key]
+  if (!Number.isInteger(size) || size<80 || size>140) merged.typography[key]=100
+ }
+ for (const key of ['labels','sectionImages']) if (!object(merged.presentation[key])) merged.presentation[key]={}
  return merged
 }

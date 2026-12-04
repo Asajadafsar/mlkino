@@ -13,12 +13,17 @@ export interface PanelSettingsState {
         timezone: string
         dateFormat: string
         maintenanceMode: boolean
+        allowSharedNationalCode: boolean
     }
     branding: {
         logo: string
         mobileLogo: string
         favicon: string
         heroImage: string
+        dashboardImage: string
+        sidebarImage: string
+        landingLogo: string
+        landingMobileLogo: string
     }
     theme: {
         mode: ThemeMode
@@ -29,6 +34,18 @@ export interface PanelSettingsState {
         error: string
         background: string
         text: string
+        paper: string
+        textSecondary: string
+        divider: string
+        info: string
+        sidebarBackground: string
+        sidebarText: string
+        sidebarActive: string
+        headerBackground: string
+        headerText: string
+        heroBackground: string
+        heroText: string
+        buttonText: string
     }
     seo: {
         title: string
@@ -48,6 +65,8 @@ export interface PanelSettingsState {
         linkedin: string
         whatsapp: string
     }
+    typography: {body: number; heading: number; menu: number}
+    presentation: {labels: Record<string, string>; sectionImages: Record<string, string>}
     fields: Record<string, boolean>
     recordForms: {config: RecordFormConfig}
     technicalFields: {config: TechnicalFieldConfig}
