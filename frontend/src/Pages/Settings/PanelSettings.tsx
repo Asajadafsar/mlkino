@@ -1,5 +1,6 @@
 import PresentationSettings from './PresentationSettings'
 import GatewaySettings from './GatewaySettings'
+import OfficeTransitionSettings from './OfficeTransitionSettings'
 import GeographySettings from './GeographySettings'
 import {FieldSettings} from './FieldSettings'
 import RecordFormSettings from './RecordFormSettings'
@@ -77,7 +78,8 @@ export default function PanelSettings() {
         {id:'theme',title:'رنگ و ظاهر',description:'رنگ‌های اصلی و پیش‌نمایش',icon:<PaletteOutlinedIcon/>},
         {id:'seo',title:'موتورهای جستجو',description:'عنوان، توضیحات و اشتراک‌گذاری',icon:<SearchOutlinedIcon/>},
         {id:'contact',title:'اطلاعات تماس',description:'آدرس و شبکه‌های اجتماعی',icon:<ContactMailOutlinedIcon/>},
-        {id:'gateway',title:'درگاه پرداخت',description:'تنظیمات پرداخت آزمایشی',icon:<SettingsOutlinedIcon/>},
+        {id:'gateway',title:'درگاه پرداخت',description:'روش پرداخت و مرچنت زیبال',icon:<SettingsOutlinedIcon/>},
+        {id:'office-transition',title:'قوانین تبدیل کارشناس',description:'بندهای پذیرش هنگام تبدیل به املاکی',icon:<SettingsOutlinedIcon/>},
         {id:'geography',title:'مناطق و محله‌ها',description:'ثبت منطقه و محله هر شهر',icon:<TuneRoundedIcon/>},
         {id:'fields',title:'فیلدهای فرم‌ها',description:'نمایش فیلدها در هر بخش',icon:<TuneRoundedIcon/>},
         {id:'technical-fields',title:'فرم ثبت فایل و درخواست',description:'ویرایش مراحل، فیلدها و نوع ورودی',icon:<TuneRoundedIcon/>},
@@ -100,13 +102,14 @@ export default function PanelSettings() {
                     {section==='seo' && <SeoSettings settings={settings} setSettings={setSettings}/>}
                     {section==='contact' && <ContactSettings settings={settings} setSettings={setSettings}/>}
                     {section==='gateway' && isAdmin && <GatewaySettings/>}
+                    {section==='office-transition' && isAdmin && <OfficeTransitionSettings/>}
                     {section==='geography' && isAdmin && <GeographySettings/>}
                     {section==='fields' && <FieldSettings settings={settings} setSettings={setSettings}/>}
                     {section==='technical-fields' && <RecordFormSettings settings={settings} setSettings={setSettings}/>}
                     {section==='features' && <FeatureSettings settings={settings} setSettings={setSettings}/>}
                 </Stack>
                 {section==='theme' && <PanelPreview ref={previewRef} settings={settings}/>}
-                {section!=='geography' && section!=='gateway' && <Paper className="account-save-bar" variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction="row" justifyContent="flex-end" gap={1}><Button variant="outlined" onClick={resetSettings} disabled={saving||loading}>بازگرداندن تغییرات ذخیره‌نشده</Button>{isAdmin&&<Button variant="contained" startIcon={<SaveOutlinedIcon/>} onClick={saveChanges} disabled={saving||loading}>{saving?'در حال ذخیره…':'ذخیره تنظیمات'}</Button>}</Stack></Paper>}
+                {!['geography', 'gateway', 'office-transition'].includes(section) && <Paper className="account-save-bar" variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction="row" justifyContent="flex-end" gap={1}><Button variant="outlined" onClick={resetSettings} disabled={saving||loading}>بازگرداندن تغییرات ذخیره‌نشده</Button>{isAdmin&&<Button variant="contained" startIcon={<SaveOutlinedIcon/>} onClick={saveChanges} disabled={saving||loading}>{saving?'در حال ذخیره…':'ذخیره تنظیمات'}</Button>}</Stack></Paper>}
             </Stack>
         </Box>
     </Stack>

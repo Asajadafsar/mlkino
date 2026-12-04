@@ -806,3 +806,32 @@ class SmsOtpReservation(models.Model):
     recipient = models.CharField(max_length=64, primary_key=True)
     otp_id = models.PositiveBigIntegerField(null=True, blank=True)
     reserved_until = models.DateTimeField(null=True, blank=True)
+
+
+class ExpertOfficeHandover(models.Model):
+    office = models.ForeignKey(User, on_delete=models.PROTECT, related_name='expert_handovers')
+    former_expert = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    successor = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+', null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    assigned_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ['-id']
+
+
+class ZibalCheckout(models.Model):
+    application = models.ForeignKey(RoleApplication, on_delete=models.PROTECT, related_name='zibal_checkouts')
+    public_id = models.UUIDField(unique=True, editable=False)
+    # The amount sent to the provider is in rial.
+    amount = models.PositiveBigIntegerField()
+    encrypted_merchant = models.TextField()
+    track_id = models.PositiveBigIntegerField(unique=True, null=True)
+    verified_at = models.DateTimeField(null=True)
+    review_required_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PaymentGatewayConfiguration(models.Model):
+    singleton_id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    provider = models.CharField(max_length=12, default='manual')
+    encrypted_merchant = models.TextField(blank=True)

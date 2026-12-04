@@ -1,7 +1,7 @@
 """Anonymous catalog intentionally excludes owner/contact/internal and draft data."""
 from decimal import Decimal,InvalidOperation
 from django.utils import timezone
-from accounts.models import OfficeSubscription
+from accounts.models import ExpertOfficeHandover, OfficeSubscription
 from accounts.office_availability import paused_experts, paused_offices
 from django.shortcuts import get_object_or_404
 from django.db.models import Q,Exists,OuterRef,F,Count
@@ -21,6 +21,9 @@ def public_rows():
     membership=AgencyExpertLink.objects.filter(agency_id=OuterRef('office_id'),expert_id=OuterRef('assigned_expert_id'))
     from accounts.office_entitlements import public_promotion_policy
     from accounts.plan_catalog import catalog as plan_catalog
+    pending_handover = ExpertOfficeHandover.objects.filter(
+        office_id=OuterRef('office_id'), former_expert_id=OuterRef('assigned_expert_id'), successor__isnull=True,
+    )
     promotions = OfficeSubscription.objects.filter(
         public_promotion_policy(plan_catalog()), promoted_files=OuterRef('pk'), office_id=OuterRef('office_id'),
         office__role='agency', office__is_active=True, office__account_status='active',
@@ -30,7 +33,7 @@ def public_rows():
     ).exclude(office_id__in=paused_offices().values('office_id')).exclude(
         assigned_expert_id__in=paused_experts().values('pk'),
     ).annotate(_expert_membership=Exists(membership)).filter(
-        Q(assigned_expert__isnull=True) |
+        Q(assigned_expert__isnull=True) | Q(Exists(pending_handover)) |
         Q(assigned_expert__role='expert', assigned_expert__is_active=True, assigned_expert__account_status='active')
         & (Q(office__isnull=True) | Q(office_id=F('assigned_expert_id')) | Q(_expert_membership=True))
     ).select_related('assigned_expert', 'office__agency_profile', 'created_by')
@@ -151,6 +154,13 @@ class PublicCatalogView(APIView):
         rows=filter_catalog(list(qs),request.query_params)
         return envelope({'results':[public_serialize(r) for r in rows[(page-1)*size:page*size]],'total_results':len(rows),'page':page,'page_size':size,'has_more':page*size<len(rows)})
 
+def bookable_office_slots(slots):
+    former = ExpertOfficeHandover.objects.filter(
+        office_id=OuterRef('property__office_id'), former_expert_id=OuterRef('expert_id'),
+    )
+    return slots.exclude(Exists(former))
+
+
 class PublicVisitSlotsView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -160,7 +170,7 @@ class PublicVisitSlotsView(APIView):
         feature('visits')
         row = get_object_or_404(public_rows(), pk=pk, kind='file')
         slots = VisitSlot.objects.filter(property=row, active=True, is_public=True, starts_at__gt=timezone.now())
-        slots = slots.annotate(reserved=Count('bookings', filter=Q(bookings__status__in=ACTIVE_BOOKINGS))).filter(reserved__lt=F('capacity'))
+        slots = bookable_office_slots(slots).annotate(reserved=Count('bookings', filter=Q(bookings__status__in=ACTIVE_BOOKINGS))).filter(reserved__lt=F('capacity'))
         response = envelope({'results': [
             {'id': pk, 'starts_at': start.isoformat(), 'ends_at': end.isoformat()}
             for pk, start, end in slots.order_by('starts_at', 'pk').values_list('pk', 'starts_at', 'ends_at')

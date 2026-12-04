@@ -20,7 +20,9 @@ const base = {
 
 function show(role: string, data: object) {
     (useSelector as jest.Mock).mockReturnValue(role)
-    ;(api.get as jest.Mock).mockResolvedValue({data})
+    ;(api.get as jest.Mock).mockImplementation((url: string) => Promise.resolve({data: url.endsWith('/office-handovers/')
+        ? ((data as {handoverState?: object}).handoverState || {handovers: [], experts: []})
+        : data}))
     ;(api.post as jest.Mock).mockResolvedValue({})
     render(<CurrentUserContext.Provider value={{user:{first_name:'آرش',last_name:'نمونه',phone:'09120000001'} as any,setUser:jest.fn()}}><MemoryRouter><Onboarding/></MemoryRouter></CurrentUserContext.Provider>)
 }
@@ -52,6 +54,7 @@ test('mobile applicant opens expert and office forms in a dialog', async () => {
         fireEvent.click(screen.getByRole('button', {name: 'درخواست املاکی'}))
         const office = within(screen.getByRole('dialog', {name: 'درخواست تبدیل به املاکی'}))
         expect(office.getByRole('group', {name: 'پلن دفتر'})).toBeVisible()
+        expect(office.queryByLabelText('نوع فعالیت', {exact: false})).not.toBeInTheDocument()
     } finally {
         window.matchMedia = original
     }
@@ -183,4 +186,41 @@ test('office documents open inside the review panel and decision options remain 
         if (createUrl) Object.defineProperty(URL, 'createObjectURL', createUrl)
         if (revokeUrl) Object.defineProperty(URL, 'revokeObjectURL', revokeUrl)
     }
+})
+
+test('office conversion requires accepting the current rules and sends their version', async () => {
+    show('expert', {...base, office_transition: {rules: ['پرونده‌ها در دفتر قبلی می‌ماند.'], version: 'latest-version'}})
+    fireEvent.click(await screen.findByRole('button', {name: 'درخواست املاکی'}))
+    const form = screen.getByRole('form', {name: 'درخواست دفتر املاک'})
+    expect(within(form).getByText('پرونده‌ها در دفتر قبلی می‌ماند.')).toBeVisible()
+    fireEvent.click(within(form).getByRole('checkbox', {name: 'قوانین ملکینو را می‌پذیرم.'}))
+    const submit = within(form).getByRole('button', {name: 'ارسال درخواست و ارتقای حساب'})
+    expect(submit).toBeDisabled()
+    fireEvent.click(within(form).getByRole('checkbox', {name: 'قوانین تبدیل کارشناس به املاکی را خواندم و می‌پذیرم.'}))
+    expect(submit).toBeEnabled()
+    fireEvent.submit(form)
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    const payload = (api.post as jest.Mock).mock.calls[0][1] as FormData
+    expect(payload.get('accept_transition_terms')).toBe('true')
+    expect(payload.get('transition_rules_version')).toBe('latest-version')
+})
+
+test('old office can choose a replacement expert and see the completed handover', async () => {
+    const row = {id: 12, former_expert: 'کارشناس پیشین', successor: null, created_at: '2026-12-01'}
+    show('agency', {...base, handoverState: {handovers: [row], experts: [{id: 34, name: 'مینا مرادی'}]}})
+    expect(await screen.findByText('کارشناس پیشین')).toBeVisible()
+    const assign = screen.getByRole('button', {name: 'واگذاری پرونده‌ها'})
+    expect(assign).toBeDisabled()
+    fireEvent.mouseDown(screen.getByRole('combobox', {name: 'کارشناس جایگزین'}))
+    fireEvent.click(await screen.findByRole('option', {name: 'مینا مرادی'}))
+    ;(api.post as jest.Mock).mockResolvedValueOnce({data: {...row, successor: 'مینا مرادی', assigned_at: '2026-12-02'}})
+    fireEvent.click(assign)
+    expect(await screen.findByText(/به مینا مرادی واگذار شد/)).toBeVisible()
+    expect(api.post).toHaveBeenCalledWith(expect.stringContaining('/office-handovers/12/'), {expert_id: '34'})
+})
+
+test('Zibal is offered for paid applications without the manual receipt field', async () => {
+    show('agency', {...base, payment_provider: 'zibal', own: [{...request, status: 'await_pay'}]})
+    expect(await screen.findByRole('button', {name: 'پرداخت از طریق زیبال'})).toBeVisible()
+    expect(screen.queryByLabelText('شناسه پیگیری پرداخت')).not.toBeInTheDocument()
 })

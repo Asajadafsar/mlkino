@@ -355,3 +355,17 @@
 .mobile-application-body > .workflow-panel { width: 100%; min-width: 0; margin-block: 8px; }
 .mobile-application-body .workflow-panel-body { min-width: 0; }
 .onboarding-page.mobile-application-body { width: 100%; max-width: none; }
+
+.workflow-transition-terms {
+    padding: 12px;
+    border: 1px solid #dce5f2;
+    border-radius: 12px;
+}
+.workflow-transition-terms ol {
+    margin: 8px 0;
+    padding-inline-start: 24px;
+}
+.workflow-transition-terms li {
+    margin-block-end: 6px;
+    overflow-wrap: anywhere;
+}

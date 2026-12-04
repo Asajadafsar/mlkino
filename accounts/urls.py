@@ -1,6 +1,9 @@
 from .plan_catalog import PlanCatalogView
 from .onboarding_api import Applications, ApplicationDecision, ApplicationDocument, ApplicationPayment, OfficeAvailability, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
 from .private_media import PrivateDocumentView
+from .office_handover_api import OfficeHandovers
+from .office_transition_rules import TransitionRulesSettings
+from .zibal import StartZibalCheckout, ZibalCallback
 from django.urls import path
 from .profile_api import PreferencesView, SessionsView, NotificationsView, OwnActivityView
 
@@ -19,10 +22,15 @@ urlpatterns = [
     path("role-applications/<int:pk>/payment/", ApplicationPayment.as_view()),
     path("role-applications/<int:pk>/resume/", ApplicationDocument.as_view(), name="application-resume"),
     path("role-applications/<int:pk>/documents/<str:kind>/", ApplicationDocument.as_view(), name="application-document"),
+    path("office-handovers/", OfficeHandovers.as_view()),
+    path("office-handovers/<int:pk>/", OfficeHandovers.as_view()),
     path("office-code/", OfficeCode.as_view()),
     path("office-availability/", OfficeAvailability.as_view()),
     path("office-lookup/", OfficeLookup.as_view()),
     path("office-promotions/", OfficePromotions.as_view()),
+    path("office-transition-rules/", TransitionRulesSettings.as_view()),
+    path("role-applications/<int:pk>/zibal/", StartZibalCheckout.as_view()),
+    path("zibal/callback/<uuid:order>/", ZibalCallback.as_view(), name="zibal-callback"),
     path("gateway-settings/", GatewaySettings.as_view()),
     path("demo-checkout/", DemoCheckout.as_view()),
     path("diamond-ad-copy/", DiamondAdCopy.as_view()),
