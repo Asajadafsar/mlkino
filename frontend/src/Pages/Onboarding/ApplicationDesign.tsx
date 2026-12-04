@@ -32,6 +32,7 @@ export function DocumentUpload({name, label, accept, required = false, logo = fa
     const [preview, setPreview] = useState('')
     const [error, setError] = useState('')
     const input = useRef<HTMLInputElement>(null)
+    const pdfAllowed = accept.includes('application/pdf')
     useEffect(() => {
         if (!file?.type.startsWith('image/')) {setPreview('');return}
         const url = URL.createObjectURL(file)
@@ -40,13 +41,15 @@ export function DocumentUpload({name, label, accept, required = false, logo = fa
     }, [file])
     const validate = (selected?: File) => {
         setFile(selected)
-        const valid = !selected || (selected.size <= 10 * 1024 * 1024 && (selected.type.startsWith('image/') || (accept.includes('application/pdf') && selected.type === 'application/pdf')))
-        const message = valid ? '' : 'فایل باید تصویر یا PDF مجاز و حداکثر ۱۰ مگابایت باشد.'
+        const isPdf = selected?.type === 'application/pdf'
+        const valid = !selected || (selected.size > 0 && selected.size <= (isPdf ? 10 : 5) * 1024 * 1024 &&
+            (selected.type.startsWith('image/') || (pdfAllowed && isPdf)))
+        const message = valid ? '' : pdfAllowed ? 'تصویر باید حداکثر ۵ و PDF حداکثر ۱۰ مگابایت باشد.' : 'یک فایل تصویری حداکثر ۵ مگابایت انتخاب کنید.'
         setError(message)
         input.current?.setCustomValidity(message)
     }
     return <div className={'application-upload-field ' + (logo ? 'workflow-logo-upload' : '')}><label htmlFor={'upload-' + name}>{label}{required && ' *'}</label><div className={'application-upload ' + (file ? 'has-file' : '')}>
-        {preview && logo ? <img src={preview} alt="پیش‌نمایش لوگوی دفتر"/> : <CloudUploadOutlined/>}<span>{logo ? 'بارگذاری لوگوی دفتر' : 'رزومه، مدارک تحصیلی، گواهینامه‌ها و …'}<small>{logo ? 'PNG / JPG' : 'PDF یا تصویر'} · حداکثر ۱۰ مگابایت</small></span>
+        {preview && logo ? <img src={preview} alt="پیش‌نمایش لوگوی دفتر"/> : <CloudUploadOutlined/>}<span>{label}<small>{pdfAllowed ? 'تصویر تا ۵ مگابایت یا PDF تا ۱۰ مگابایت' : 'تصویر تا ۵ مگابایت'}</small></span>
         <input ref={input} id={'upload-' + name} name={name} aria-label={label} type="file" accept={accept} required={required} onChange={event => validate(event.target.files?.[0])}/>
     </div>{file && <div className="workflow-uploaded-file"><DescriptionOutlined/><div><bdi>{file.name}</bdi><small>{number(Math.round(file.size / 1024))} کیلوبایت</small></div><IconButton size="small" aria-label={'حذف ' + file.name} onClick={() => {if (input.current) input.current.value = '';validate(undefined)}}><DeleteOutline/></IconButton></div>}{error && <span role="alert" className="application-upload-error">{error}</span>}</div>
 }

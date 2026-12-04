@@ -1,9 +1,12 @@
 import type {GatewayOptions} from '../Settings/GatewaySettings'
 export type Plan = {id: string; label: string; price: number; promotions: number; color?: string; description?: string; features?: string[]}
 export type Office = {name: string; logo?: string; address: string; active_experts: number; city?: string; district?: string}
+export type ApplicationDocumentKind = 'logo' | 'license' | 'resume'
 export type Application = {
     id: number; created_at: string; kind: 'expert' | 'office' | 'upgrade'; status: 'pending' | 'await_pay' | 'fix' | 'approved' | 'rejected'
-    tier: string; resume_url?: string; name: string; phone: string; office_name?: string; terms_accepted_at?: string
+    tier: string; name: string; phone: string; office_name?: string; terms_accepted_at?: string
+    documents?: Partial<Record<ApplicationDocumentKind, string>>
+    review_actions?: Array<'approve' | 'reject' | 'fix' | 'confirm_payment'>
     details: {office_approved?: boolean; job_title?: string; specialties?: string[]; experience_years?: number; job_details?: string; monthly_price?: number; review_note?: string; payment_reference?: string; focus_areas?: string; property_types?: string}
     profile?: Record<string, string | boolean | null>
     completion_percent?: number

@@ -55,6 +55,12 @@ install -d -o root -g root -m 0755 "$helpers"
 install -o root -g root -m 0644 "$tools/check_dependencies.py" "$checker"
 runuser -u mlkino -g www-data -- "$venv/bin/python" -I "$checker" "$active" "$work/src"
 
+# Application resumes live outside Nginx's public media tree.
+private_resumes=/var/lib/mlkino/private-resumes
+test ! -L "$private_resumes"
+install -d -o mlkino -g www-data -m 0700 "$private_resumes"
+runuser -u mlkino -g www-data -- test -w "$private_resumes"
+
 build=$(mktemp -d /var/tmp/mlkino-build.XXXXXX)
 cp -a "$work/src" "$build/src"
 chown -R nobody:nogroup "$build"

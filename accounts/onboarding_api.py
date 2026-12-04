@@ -6,8 +6,8 @@ from datetime import timedelta
 from uuid import UUID
 
 from django.db import transaction
-from django.http import FileResponse
-from accounts.private_media import PrivateDocumentField
+from django.urls import reverse
+from accounts.private_media import PrivateDocumentField, private_file_response
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -30,6 +30,8 @@ from panel.settings_models import PanelSettings
 from .plan_catalog import CatalogPrices, catalog, code_for, plan_by_code, entitlement
 PLANS = CatalogPrices()
 TERMS = "اطلاعات دفتر و مدارک باید صحیح باشند. اشتراک پولی پس از تأیید پرداخت فعال می‌شود. با پایان اعتبار، امکانات پایه باقی می‌ماند و امکانات پولی تا تمدید غیرفعال می‌شود."
+DECISION_ACTIONS = {'pending': ('approve', 'reject', 'fix'), 'await_pay': ('confirm_payment', 'reject', 'fix')}
+OFFICE_DOCUMENT_FIELDS = {'logo': 'logo', 'license': 'license_image'}
 
 
 class ResumeSerializer(serializers.Serializer):
@@ -112,12 +114,40 @@ def office_info(office, request):
             'district': profile.office_district if profile else ''}
 
 
-def application_data(row, request):
-    result = {'id': row.id, 'kind': row.kind, 'status': row.status, 'tier': row.tier, 'details': row.details,
+def can_review_application(row, user, office_active):
+    if row.applicant_id == user.pk:
+        return False
+    if row.kind != 'expert' or row.details.get('office_approved'):
+        return is_superadmin(user)
+    return row.office_id == user.pk and office_active
+
+
+def office_submission_data(row):
+    snapshot = row.details.get('office_submission')
+    if snapshot is not None:
+        return snapshot
+    profile = getattr(row.applicant, 'agency_profile', None)
+    return snapshot_office_submission(profile) if profile else {}
+
+
+def snapshot_office_submission(profile):
+    data = dict(OfficeApplicationSerializer(profile).data)
+    for field in OFFICE_DOCUMENT_FIELDS.values():
+        file = getattr(profile, field)
+        data[field] = file.name if file else None
+    return data
+
+
+def application_data(row, request, *, can_review=False):
+    details = {key: value for key, value in row.details.items() if key != 'office_submission'}
+    result = {'id': row.id, 'kind': row.kind, 'status': row.status, 'tier': row.tier, 'details': details,
               'created_at': row.created_at, 'reviewed_at': row.reviewed_at, 'terms_accepted_at': row.terms_accepted_at,
-              'name': row.applicant.full_name, 'phone': row.applicant.phone}
+              'name': row.applicant.full_name, 'phone': row.applicant.phone,
+              'review_actions': DECISION_ACTIONS.get(row.status, ()) if can_review else (),
+              'documents': {}}
     if row.resume:
-        result['resume_url'] = request.build_absolute_uri(f'/api/accounts/role-applications/{row.pk}/resume/')
+        result['resume_url'] = request.build_absolute_uri(reverse('accounts:application-resume', args=[row.pk]))
+        result['documents']['resume'] = result['resume_url']
     if row.office_id and hasattr(row.office, 'agency_profile'):
         result['office_name'] = row.office.agency_profile.agency_name
     if row.kind == 'office':
@@ -127,8 +157,14 @@ def application_data(row, request):
             submitted_percent if submitted_percent is not None
             else OfficeApplicationSerializer.completion_percent(profile)
         )
-        if profile:
-            result['profile'] = OfficeApplicationSerializer(profile, context={'request': request}).data
+        submitted = office_submission_data(row)
+        if submitted:
+            result['profile'] = {**submitted}
+            for kind, field in OFFICE_DOCUMENT_FIELDS.items():
+                url = request.build_absolute_uri(reverse('accounts:application-document', args=[row.pk, kind])) if submitted.get(field) else None
+                result['profile'][field] = url
+                if url:
+                    result['documents'][kind] = url
     return result
 
 
@@ -197,10 +233,16 @@ class Applications(APIView):
                             'code': sub.collaboration_code, 'tier': sub.tier, 'active_tier': sub.active_tier, 'paid_until': sub.paid_until,
                             'promoted_files': list(sub.promoted_files.values_list('id', flat=True)),
                             'ai_available': bool(os.environ.get('OPENAI_API_KEY') and os.environ.get('MLKINO_AD_COPY_MODEL'))}
+        managed = getattr(request._request, 'impersonation_session', None) is not None
+        office_active = user.role == User.Role.AGENCY and active_offices().filter(pk=user.pk).exists()
+
+        def serialize_incoming(row):
+            return application_data(row, request, can_review=not managed and can_review_application(row, user, office_active))
+
         return Response({
             'own': [application_data(row, request) for row in records.filter(applicant=user)[:30]],
-            'incoming': [application_data(row, request) for row in incoming.filter(status__in=['pending', 'await_pay'])[:100]],
-            'reviewed': [application_data(row, request) for row in incoming.exclude(status__in=['pending', 'await_pay'])[:50]],
+            'incoming': [serialize_incoming(row) for row in incoming.filter(status__in=['pending', 'await_pay'])[:100]],
+            'reviewed': [serialize_incoming(row) for row in incoming.exclude(status__in=['pending', 'await_pay'])[:50]],
             'subscription': subscription,
             'plans': [{'id': key, 'label': label, 'price': PLANS[key][0], 'promotions': PLANS[key][1], 'color': plan_by_code(key)['color'], 'description': plan_by_code(key)['description'], 'accesses': plan_by_code(key)['accesses'],
                                 'features': [cap['name'] for cap in catalog()['capabilities'] if cap['is_active']
@@ -257,6 +299,7 @@ class Applications(APIView):
                 serializer.is_valid(raise_exception=True)
                 profile = serializer.save(manager=user)
                 application.details['office_completion_percent'] = serializer.completion_percent(profile)
+                application.details['office_submission'] = snapshot_office_submission(profile)
         application.details["applicant_role"] = user.role
         application.save()
         return Response(application_data(application, request), status=201)
@@ -267,23 +310,17 @@ class ApplicationDecision(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        if active_impersonation(request):
+        if getattr(request._request, 'impersonation_session', None) or active_impersonation(request):
             raise PermissionDenied()
         row = RoleApplication.objects.select_for_update().filter(pk=pk).first()
         reviewer = request.user
         if not row:
             raise NotFound()
-        if row.kind == 'expert':
-            office_approved = row.details.get('office_approved', False)
-            allowed = (is_superadmin(reviewer) if office_approved else
-                       row.office_id == reviewer.pk and active_offices().filter(pk=reviewer.pk).exists())
-        else:
-            allowed = is_superadmin(reviewer)
-        if not allowed or row.applicant_id == reviewer.pk:
+        office_active = reviewer.role == User.Role.AGENCY and active_offices().filter(pk=reviewer.pk).exists()
+        if not reviewer.is_active or reviewer.account_status != User.AccountStatus.ACTIVE or not can_review_application(row, reviewer, office_active):
             raise NotFound()
         decision = request.data.get('decision')
-        allowed_decisions = {'pending': ('approve', 'reject', 'fix'), 'await_pay': ('confirm_payment', 'reject', 'fix')}
-        if decision not in allowed_decisions.get(row.status, ()):
+        if decision not in DECISION_ACTIONS.get(row.status, ()):
             raise ValidationError('این اقدام با وضعیت درخواست سازگار نیست.')
         was_awaiting_payment = row.status == 'await_pay'
         applicant = User.objects.select_for_update().get(pk=row.applicant_id)
@@ -377,29 +414,26 @@ class ApplicationDecision(APIView):
         return Response(application_data(row, request))
 
 
-class ApplicationResume(APIView):
+class ApplicationDocument(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get(self, request, pk):
-        row = RoleApplication.objects.filter(pk=pk, kind='expert').first()
-        if not row or not row.resume:
+    def get(self, request, pk, kind='resume'):
+        user = request.user
+        row = RoleApplication.objects.select_related('applicant__agency_profile').filter(pk=pk).first()
+        if not row or not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
             raise NotFound()
-        if row.applicant_id != request.user.pk and not (
-            row.office_id == request.user.pk and active_offices().filter(pk=request.user.pk).exists()
-        ):
+        destination_office = row.kind == 'expert' and user.role == User.Role.AGENCY and row.office_id == user.pk
+        if row.applicant_id != user.pk and not destination_office and not can_review_application(row, user, False):
             raise NotFound()
-        try:
-            document = row.resume.open('rb')
-        except OSError:
-            raise NotFound()
-        pdf = row.resume.name.endswith('.pdf')
-        response = FileResponse(document, as_attachment=True,
-                                filename='resume.pdf' if pdf else 'resume.webp',
-                                content_type='application/pdf' if pdf else 'image/webp')
-        response['Cache-Control'] = 'private, no-store'
-        response['X-Content-Type-Options'] = 'nosniff'
-        response['Content-Security-Policy'] = "sandbox; default-src 'none'"
-        return response
+        if row.kind == 'expert' and kind == 'resume' and row.resume:
+            return private_file_response(row.resume.storage, row.resume.name, 'resume', inline_image=True)
+        if row.kind == 'office' and kind in OFFICE_DOCUMENT_FIELDS:
+            field = OFFICE_DOCUMENT_FIELDS[kind]
+            name = office_submission_data(row).get(field)
+            if name:
+                storage = AgencyProfile._meta.get_field(field).storage
+                return private_file_response(storage, name, kind, inline_image=True)
+        raise NotFound('این مدرک در درخواست موجود نیست.')
 
 
 class ApplicationPayment(APIView):

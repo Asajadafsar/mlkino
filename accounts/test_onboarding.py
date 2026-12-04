@@ -1,7 +1,9 @@
 import tempfile
+from contextlib import closing
 from datetime import timedelta
 from io import BytesIO, StringIO
 from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
@@ -156,17 +158,37 @@ class OfficeOnboardingTests(TestCase):
         code = OfficeSubscription.objects.create(office=destination).code
         params = {'kind': 'expert', 'code': str(code), 'confirm_office': True, 'job_title': 'مشاور',
                   'specialties': ['فروش'], 'experience_years': 2, 'job_details': 'سابقه فروش ملک'}
-        response = self.client.post(self.url, params, format='json')
-        self.assertEqual(response.status_code, 201, response.data)
-        pk = response.data['id']
-        self.as_user(self.admin)
-        self.assertEqual(self.decision(pk).status_code, 404)
-        self.as_user(destination)
-        self.assertEqual(self.decision(pk).data['status'], 'pending')
-        self.office.refresh_from_db()
-        self.assertEqual(self.office.role, 'agency')
-        self.as_user(self.admin)
-        self.assertEqual(self.decision(pk).data['status'], 'approved')
+        storage = RoleApplication._meta.get_field('resume').storage
+        with tempfile.TemporaryDirectory() as root, patch.object(storage, 'base_location', root), patch.object(storage, 'location', root):
+            pdf = b'%PDF-1.4\n%%EOF\n'
+            response = self.client.post(self.url, {
+                **params, 'confirm_office': 'true', 'specialties': 'فروش',
+                'resume': SimpleUploadedFile('resume.pdf', pdf, content_type='application/pdf'),
+            })
+            self.assertEqual(response.status_code, 201, response.data)
+            pk = response.data['id']
+            resume_url = urlsplit(response.data['documents']['resume']).path
+            self.assertTrue(resume_url.startswith('/api/accounts/'))
+            self.as_user(self.admin)
+            self.assertEqual(self.client.get(resume_url).status_code, 404)
+            self.assertEqual(self.decision(pk).status_code, 404)
+            self.as_user(destination)
+            office_queue = self.client.get(self.url).data['incoming']
+            self.assertIn('approve', office_queue[0]['review_actions'])
+            with closing(self.client.get(resume_url)) as download:
+                self.assertEqual(b''.join(download.streaming_content), pdf)
+            self.assertEqual(self.decision(pk).data['status'], 'pending')
+            self.assertFalse(self.client.get(self.url).data['incoming'][0]['review_actions'])
+            self.office.refresh_from_db()
+            self.assertEqual(self.office.role, 'agency')
+            self.as_user(self.admin)
+            admin_queue = self.client.get(self.url).data['incoming']
+            self.assertIn('approve', admin_queue[0]['review_actions'])
+            with closing(self.client.get(resume_url)) as download:
+                self.assertEqual(download.status_code, 200)
+                self.assertEqual(download['Cache-Control'], 'private, no-store')
+                self.assertEqual(b''.join(download.streaming_content), pdf)
+            self.assertEqual(self.decision(pk).data['status'], 'approved')
         self.office.refresh_from_db()
         self.assertEqual(self.office.role, 'expert')
         self.assertTrue(AgencyExpert.objects.filter(expert=self.office, agency=destination, is_active=True).exists())
@@ -208,15 +230,35 @@ class OfficeOnboardingTests(TestCase):
             self.assertEqual(self.client.post(self.url, {**application_data, 'accept_terms': 'false'}).status_code, 400)
             application_data['tier'] = 'pro'
             application_data['logo'].seek(0)
+            application_data.update({
+                'has_business_license': 'true', 'license_number': 'license-7', 'license_expires_at': '2030-01-01',
+                'license_image': SimpleUploadedFile('license.png', buffer.getvalue(), content_type='image/png'),
+            })
             response = self.client.post(self.url, application_data)
             self.assertEqual(response.status_code, 201, response.data)
             self.assertEqual(response.data['completion_percent'], 100)
             self.assertEqual(self.client.get(self.url).data['own'][0]['completion_percent'], 100)
             application = response.data['id']
+            self.assertNotIn('office_submission', response.data['details'])
+            urls = {kind: urlsplit(url).path for kind, url in response.data['documents'].items()}
+            self.assertEqual(set(urls), {'logo', 'license'})
             self.as_user(self.office)
             self.assertEqual(self.decision(application).status_code, 404)
+            self.assertEqual(self.client.get(urls['license']).status_code, 404)
             self.as_user(self.admin)
-            self.assertEqual(self.client.get(self.url).data['incoming'][0]['completion_percent'], 100)
+            submitted = self.client.get(self.url).data['incoming'][0]
+            self.assertEqual(submitted['completion_percent'], 100)
+            self.assertEqual(submitted['profile']['agency_name'], 'دفتر جدید')
+            self.assertIn('approve', submitted['review_actions'])
+            # Keep reviewing the original submission after the office profile changes.
+            AgencyProfile.objects.filter(manager=self.user).update(agency_name='نام فعلی', logo=None, license_image=None)
+            for url in urls.values():
+                with closing(self.client.get(url)) as download:
+                    self.assertEqual(download.status_code, 200)
+                    self.assertEqual(download['Content-Type'], 'image/webp')
+                    self.assertIn('inline', download['Content-Disposition'])
+                    self.assertEqual(download['Cache-Control'], 'private, no-store')
+                    self.assertTrue(b''.join(download.streaming_content).startswith(b'RIFF'))
             self.assertEqual(self.client.get(self.url).data['incoming'][0]['profile']['agency_name'], 'دفتر جدید')
             self.assertEqual(self.decision(application).data['status'], 'await_pay')
             self.assertEqual(self.decision(application, decision='reject', review_note='نتیجه بررسی').status_code, 200)

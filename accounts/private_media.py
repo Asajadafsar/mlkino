@@ -2,6 +2,7 @@
 from pathlib import PurePosixPath
 from django.contrib.auth import get_user_model
 from django.http import FileResponse, Http404
+from django.urls import reverse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -13,8 +14,25 @@ MIMES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
 
 
 def document_url(user_id, kind, request=None):
-    path=f'/accounts/documents/{user_id}/{kind}/'
+    path = reverse('accounts:private-document', kwargs={'user_id': user_id, 'kind': kind})
     return request.build_absolute_uri(path) if request is not None else path
+
+
+def private_file_response(storage, name, filename, *, inline_image=False):
+    try:
+        handle = storage.open(name, 'rb')
+    except OSError:
+        raise Http404
+    suffix = PurePosixPath(name).suffix.lower()
+    content_type = MIMES.get(suffix, 'application/octet-stream')
+    response = FileResponse(
+        handle, as_attachment=not (inline_image and content_type.startswith('image/')),
+        filename=filename + (suffix if suffix in MIMES else '.bin'), content_type=content_type,
+    )
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Content-Security-Policy'] = "sandbox; default-src 'none'"
+    return response
 
 
 class PrivateDocumentView(APIView):
@@ -40,17 +58,7 @@ class PrivateDocumentView(APIView):
             raise Http404
         if not value:
             raise Http404
-        try:
-            handle = value.storage.open(value.name, 'rb')
-        except (FileNotFoundError, OSError):
-            raise Http404
-        suffix = PurePosixPath(value.name).suffix.lower()
-        response = FileResponse(handle, as_attachment=True, filename=kind + (suffix if suffix in MIMES else '.bin'),
-                                content_type=MIMES.get(suffix, 'application/octet-stream'))
-        response['Cache-Control'] = 'private, no-store'
-        response['X-Content-Type-Options'] = 'nosniff'
-        response['Content-Security-Policy'] = "sandbox; default-src 'none'"
-        return response
+        return private_file_response(value.storage, value.name, kind)
 
 
 from rest_framework import serializers
