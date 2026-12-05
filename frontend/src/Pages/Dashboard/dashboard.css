@@ -316,3 +316,7 @@
 .dash-search-action { padding: 14px; }
 .dash-explorer-online { margin-block: 4px 10px; }
 .dash-explorer-sort { min-width: 130px; }
+
+.dash-welcome-edit { position:absolute; inset-inline-end:18px; inset-block-start:13px; z-index:1; }
+.dashboard-welcome:has(.dash-welcome-edit) { padding-block-start:54px; }
+@media(max-width:599px){.dash-welcome-edit{inset-inline-end:10px;inset-block-start:9px}.dash-welcome-edit button{font-size:11px}}

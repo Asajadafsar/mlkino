@@ -22,10 +22,13 @@ export const drawerWidth = 264
 export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, collapsed = false}: {collapsed?: boolean; user?: any; setSelectedTitle: (title: string) => void; drawerOpen: boolean; setDrawerOpen: (open: boolean) => void}) {
     const role = useSelector(selectRole)
     const {settings} = usePanelSettings()
-    const {pendingRoleReviews = 0} = useRealtime()
-    const reviewCount = role === 'superadmin' || role === 'agency' ? pendingRoleReviews : 0
-    const reviewLabel = reviewCount ? `${reviewCount.toLocaleString('fa-IR')} درخواست در انتظار بررسی` : undefined
-    const reviewBadge = reviewCount > 0 && <span className="sidebar-review-count" aria-hidden="true">{reviewCount.toLocaleString('fa-IR')}</span>
+    const {pendingRoleReviews = 0, pendingProfileReviews = 0} = useRealtime()
+    const reviewCounts: Record<string, number> = {
+        'role-applications': role === 'superadmin' || role === 'agency' ? pendingRoleReviews : 0,
+        'profile-review': role === 'superadmin' ? pendingProfileReviews : 0,
+    }
+    const labelCount = (count: number) => count ? `${count.toLocaleString('fa-IR')} درخواست در انتظار بررسی` : undefined
+    const reviewBadge = (count: number) => count > 0 && <span className="sidebar-review-count" aria-hidden="true">{count.toLocaleString('fa-IR')}</span>
     const labels = settings.presentation?.labels || {}
     const label = (key: string, fallback: string) => labels[key]?.trim() || fallback
     const theme = useTheme()
@@ -60,12 +63,13 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
     const navigationItem = (item: DrawerItemType, child = false) => {
         const active = selected?.link === item.link
         const title = label(`panel.nav.${item.link}`, item.title)
-        const isReviewItem = item.link === 'role-applications'
-        return <Tooltip key={item.link} title={rail ? [title, isReviewItem ? reviewLabel : undefined].filter(Boolean).join('، ') : ''} placement="left">
-            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-description={isReviewItem ? reviewLabel : undefined} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
+        const count = reviewCounts[item.link] || 0
+        const reviewLabel = labelCount(count)
+        return <Tooltip key={item.link} title={rail ? [title, reviewLabel].filter(Boolean).join('، ') : ''} placement="left">
+            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-description={reviewLabel} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
                 <ListItemIcon className="sidebar-menu-icon">{item.icon}</ListItemIcon>
                 {!rail && <Typography component="span" className="sidebar-menu-label">{title}</Typography>}
-                {isReviewItem && reviewBadge}
+                {reviewBadge(count)}
             </ListItemButton>
         </Tooltip>
     }
@@ -85,10 +89,10 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
                     const items = visible.filter(item => item.groupId === group.id)
                     if (!items.length) return null
                     const expanded = rail || openGroups.includes(group.id)
-                    const hasHiddenReviews = !expanded && items.some(item => item.link === 'role-applications')
+                    const hiddenCount = expanded ? 0 : items.reduce((total, item) => total + (reviewCounts[item.link] || 0), 0)
                     return <Box key={group.id} className={'sidebar-group ' + (selected?.groupId === group.id ? 'sidebar-group-active' : '')}>
-                        {!rail && <ListItemButton className="sidebar-menu-button sidebar-group-toggle" aria-label={label(`panel.group.${group.id}`, group.title)} aria-expanded={expanded} aria-description={hasHiddenReviews ? reviewLabel : undefined} aria-controls={'sidebar-group-' + group.id} onClick={() => toggleGroup(group.id)}>
-                            <ListItemIcon className="sidebar-menu-icon">{group.icon}</ListItemIcon><Typography component="span" className="sidebar-menu-label">{label(`panel.group.${group.id}`, group.title)}</Typography>{hasHiddenReviews && reviewBadge}{expanded ? <ExpandLessRoundedIcon className="sidebar-chevron"/> : <ExpandMoreRoundedIcon className="sidebar-chevron"/>}
+                        {!rail && <ListItemButton className="sidebar-menu-button sidebar-group-toggle" aria-label={label(`panel.group.${group.id}`, group.title)} aria-expanded={expanded} aria-description={labelCount(hiddenCount)} aria-controls={'sidebar-group-' + group.id} onClick={() => toggleGroup(group.id)}>
+                            <ListItemIcon className="sidebar-menu-icon">{group.icon}</ListItemIcon><Typography component="span" className="sidebar-menu-label">{label(`panel.group.${group.id}`, group.title)}</Typography>{reviewBadge(hiddenCount)}{expanded ? <ExpandLessRoundedIcon className="sidebar-chevron"/> : <ExpandMoreRoundedIcon className="sidebar-chevron"/>}
                         </ListItemButton>}
                         <Collapse in={expanded} timeout="auto" unmountOnExit={!rail}><List id={'sidebar-group-' + group.id} className="sidebar-submenu" disablePadding>{items.map(item => navigationItem(item, true))}</List></Collapse>
                     </Box>

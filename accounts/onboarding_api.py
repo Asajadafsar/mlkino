@@ -30,9 +30,10 @@ from panel.settings_models import PanelSettings
 
 # Introductory monthly prices in toman.
 from .office_transition_rules import transition_rules
+from .review_applicant import applicant_for_admin
 from .role_application_notices import ADMIN_REVIEWABLE, DECISION_NOTICE, application_link, notify_reviewers
 from .zibal import configured_merchant, encrypt, gateway_configuration, gateway_data, valid_merchant
-from .models import PaymentGatewayConfiguration
+from .models import PaymentGatewayConfiguration, ZibalCheckout
 from panel.workflow_services import audit
 
 from .plan_catalog import CatalogPrices, catalog, code_for, plan_by_code, entitlement
@@ -148,18 +149,16 @@ def snapshot_office_submission(profile):
     return data
 
 
-def application_data(row, request, *, can_review=False, summary_only=False):
+def application_data(row, request, *, can_review=False):
     details = {key: value for key, value in row.details.items() if key != 'office_submission'}
     result = {'id': row.id, 'kind': row.kind, 'status': row.status, 'tier': row.tier, 'details': details,
               'created_at': row.created_at, 'reviewed_at': row.reviewed_at, 'terms_accepted_at': row.terms_accepted_at,
               'name': row.applicant.full_name, 'phone': row.applicant.phone,
               'review_actions': DECISION_ACTIONS.get(row.status, ()) if can_review else (),
               'documents': {}}
-    if summary_only:
-        return {**result, 'details': {}, 'phone': '', 'summary_only': True, 'awaiting_office_review': row.status == 'pending'}
     owns_application = request.user.pk == row.applicant_id
     if row.kind in ('office', 'upgrade') and row.status == 'await_pay' and (owns_application or can_review):
-        checkout = row.zibal_checkouts.order_by('-id').first()
+        checkout = row._recent_checkout if hasattr(row, '_recent_checkout') else row.zibal_checkouts.order_by('-id').first()
         if checkout:
             result['zibal_checkout'] = {
                 'review_required': checkout.review_required_at is not None,
@@ -268,10 +267,10 @@ class Applications(APIView):
         office_active = user.role == User.Role.AGENCY and active_offices().filter(pk=user.pk).exists()
 
         def serialize_incoming(row):
-            return application_data(
-                row, request, can_review=not managed and can_review_application(row, user, office_active),
-                summary_only=admin and row.kind == 'expert' and not row.details.get('office_approved'),
-            )
+            data = application_data(row, request, can_review=not managed and can_review_application(row, user, office_active))
+            if admin and row.kind == 'expert' and row.status == 'pending' and not row.details.get('office_approved'):
+                data['awaiting_office_review'] = True
+            return data
 
         targeted = request.query_params.get('application', '')
         target_id = int(targeted) if targeted.isascii() and targeted.isdecimal() and len(targeted) <= 19 else None
@@ -291,10 +290,21 @@ class Applications(APIView):
             in_progress = in_progress.alias(
                 review_priority=Case(When(ADMIN_REVIEWABLE, status='pending', then=Value(0)), default=Value(1)),
             ).order_by('review_priority', '-pk')
+        own_rows = with_target(records.filter(applicant=user), 30)
+        incoming_rows = with_target(in_progress, 100)
+        reviewed_rows = with_target(incoming.exclude(status__in=['pending', 'await_pay']), 50)
+        awaiting = [row for row in own_rows + incoming_rows if row.status == 'await_pay' and row.kind in ('office', 'upgrade')]
+        if awaiting:
+            latest = {}
+            checkouts = ZibalCheckout.objects.filter(application_id__in=[row.pk for row in awaiting]).order_by('application_id', '-pk')
+            for checkout in checkouts.only('application', 'track_id', 'public_id', 'verified_at', 'review_required_at'):
+                latest.setdefault(checkout.application_id, checkout)
+            for row in awaiting:
+                row._recent_checkout = latest.get(row.pk)
         return Response({
-            'own': [application_data(row, request) for row in with_target(records.filter(applicant=user), 30)],
-            'incoming': [serialize_incoming(row) for row in with_target(in_progress, 100)],
-            'reviewed': [serialize_incoming(row) for row in with_target(incoming.exclude(status__in=['pending', 'await_pay']), 50)],
+            'own': [application_data(row, request) for row in own_rows],
+            'incoming': [serialize_incoming(row) for row in incoming_rows],
+            'reviewed': [serialize_incoming(row) for row in reviewed_rows],
             'subscription': subscription,
             'plans': [{
                 'id': code_for(plan['id']), 'label': plan['name'], 'price': plan['monthly_price'],
@@ -542,6 +552,22 @@ class ApplicationDecision(APIView):
         return Response(application_data(row, request))
 
 
+class AdminApplicationDetail(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        if not is_superadmin(request.user) or active_impersonation(request) or getattr(request._request, 'impersonation_session', None) or (
+            request.user.account_status != User.AccountStatus.ACTIVE
+        ):
+            raise PermissionDenied()
+        row = RoleApplication.objects.select_related('applicant__agency_profile', 'office__agency_profile').filter(pk=pk).first()
+        if not row:
+            raise NotFound()
+        response = Response(applicant_for_admin(row.applicant, request))
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+
 class ApplicationDocument(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -551,7 +577,7 @@ class ApplicationDocument(APIView):
         if not row or not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
             raise NotFound()
         destination_office = row.kind == 'expert' and user.role == User.Role.AGENCY and row.office_id == user.pk
-        if row.applicant_id != user.pk and not destination_office and not can_review_application(row, user, False):
+        if row.applicant_id != user.pk and not destination_office and not is_superadmin(user):
             raise NotFound()
         if row.kind == 'expert' and kind == 'resume' and row.resume:
             return private_file_response(row.resume.storage, row.resume.name, 'resume', inline_image=True)

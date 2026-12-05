@@ -8,7 +8,7 @@ import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
-import {Link,useNavigate,useSearchParams} from 'react-router-dom'
+import {Link,Navigate,useNavigate,useSearchParams} from 'react-router-dom'
 import {useSelector} from 'react-redux'
 import {selectImpersonation} from '../../redux/ImpersonationSlice'
 import {CurrentUserContext} from '../../Core/CurrentUser'
@@ -19,6 +19,7 @@ import {useRealtime} from '../../Core/RealtimeContext'
 import {AccountHero} from '../../Components/AccountWorkspace/AccountHero'
 import {OfficeCodeCard} from '../../Components/OfficeCodeCard'
 import {ProfileDetailsForm,ProfileIdentityHero} from './ProfileDetailsForm'
+import OfficeNationalCard from './OfficeNationalCard'
 import ProfessionalProfile from './ProfessionalProfile'
 import PasswordOtpFlow from '../Auth/ChangePassword/PasswordOtpFlow'
 
@@ -71,10 +72,16 @@ export default function Profile(){
  }
  const revoke=(id?:string)=>run(async()=>{await api.delete(`${ACCOUNTS_URL}/sessions/${id?id+'/':''}`);const data=await request('sessions');setDevices(data.results);setMessage('نشست انتخاب‌شده بسته شد.')})
  const heading=profileSections.find(section=>section.id===tab)!
+ if (user.role==='superadmin' && tab==='professional' && !readonly) {
+  const change = params.get('change')
+  return <Navigate replace to={change ? '/profile-review?change=' + encodeURIComponent(change) : '/profile-review'}/>
+ }
  return <Box className="account-workspace profile-workspace"><AccountHero profile/><Box className="account-layout profile-layout" sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',lg:'minmax(0,1fr) 235px'},gap:2.5,alignItems:'start'}}>
   <Stack className="account-main profile-main" spacing={2.5} sx={{minWidth:0,order:{xs:2,lg:1}}}>
    <div className="profile-identity-strip"><ProfileIdentityHero value={profile} title={profile.full_name||[profile.first_name,profile.last_name].filter(Boolean).join(' ')||'حساب کاربری'} description={({superadmin:'مدیر سیستم',agency:'مدیر دفتر املاک',expert:'کارشناس املاک',user:'کاربر'} as Record<string,string>)[user.role]||'حساب کاربری'} onChange={!readonly&&tab==='profile'?setProfile:undefined}/><div className="profile-date-stat"><span>تاریخ عضویت</span><strong>{formatDate(profile.date_joined)}</strong></div><div className="profile-date-stat"><span>آخرین به‌روزرسانی</span><strong>{formatDate(user.profile_updated_at||profile.profile_updated_at||profile.date_joined)}</strong></div></div>
    {tab==='profile'&&user.role==='agency'&&<OfficeCodeCard key={user.office_code} readOnly={readonly}/>}
+   {tab==='profile'&&user.role==='agency'&&!readonly&&<OfficeNationalCard image={typeof profile.national_code_image==='string'?profile.national_code_image:null}
+    onChange={image=>{setProfile((value:any)=>({...value,national_code_image:image}));setUser({...user,national_code_image:image})}}/>}
    {error&&<Alert severity="error" action={<Button onClick={loadSection}>تلاش مجدد</Button>}>{error}</Alert>}{message&&<Alert severity="success" onClose={()=>setMessage('')}>{message}</Alert>}
    {readonly&&<Alert severity="info">در ورود مدیریتی، پروفایل قابل مشاهده است. برای ویرایش از پرونده کاربر و برای تنظیمات امنیتی از نشست اصلی استفاده کنید.</Alert>}
    <Paper className="profile-form-panel" variant="outlined" sx={{borderRadius:4,overflow:'hidden'}}>

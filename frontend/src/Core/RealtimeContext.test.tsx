@@ -136,3 +136,25 @@ test('a reviewer notice updates the pending count and a completed review clears 
     await waitFor(() => expect(screen.getByTestId('pending-reviews').textContent).toBe('0'))
     view.unmount()
 })
+
+test('a dismissed role notice stays closed after the provider remounts while the inbox keeps it', async () => {
+    Object.defineProperty(window, 'WebSocket', {configurable: true, value: Socket})
+    const user = {id: 34, role: 'agency'} as any
+    const latest = {id: 2441, kind: 'role_application', title: 'نقش املاکی فعال شد', body: 'به پنل جدید خوش آمدید.'}
+    localStorage.removeItem('mlkino:shown-account-notices:34')
+    ;(api.get as jest.Mock).mockImplementation(async (path: string) => ({
+        data: {data: path.includes('view=role-decisions') ? {user_id: 34, role: 'agency', latest} : []},
+    }))
+    const show = () => render(<Provider store={store}><CurrentUserContext.Provider value={{user, setUser: jest.fn()}}>
+        <RealtimeProvider><ReviewCounter/></RealtimeProvider>
+    </CurrentUserContext.Provider></Provider>)
+    const first = show()
+    expect(await screen.findByText(latest.title)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', {name: 'بستن اعلان'}))
+    first.unmount()
+    const second = show()
+    await act(async () => {})
+    expect(screen.queryByText(latest.title)).toBeNull()
+    second.unmount()
+    localStorage.removeItem('mlkino:shown-account-notices:34')
+})

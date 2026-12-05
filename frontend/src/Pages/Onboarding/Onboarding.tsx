@@ -23,6 +23,7 @@ import {ActivityAreas, ApplicationHeading, ChoiceChips, DocumentUpload, Expertis
 import {Application, Office, WorkflowState, applicationNames, date, number, profileLabels, statuses} from './workflowTypes'
 import OfficeLocation from './OfficeLocation'
 import OfficeHandovers from './OfficeHandovers'
+import {ReviewApplicant, type Applicant} from '../Profile/ReviewApplicant'
 import ReviewDocuments from './ReviewDocuments'
 import DemoCheckout from './DemoCheckout'
 import './onboarding.css'
@@ -82,16 +83,34 @@ export default function Onboarding() {
     const [teamRevision, setTeamRevision] = useState(0)
     const [reference, setReference] = useState<Record<number, string>>({})
     const [expandedResume, setExpandedResume] = useState(false)
+    const [openApplicant, setOpenApplicant] = useState<number>()
+    const [applicant, setApplicant] = useState<Applicant>()
+    const [applicantError, setApplicantError] = useState('')
+    useEffect(() => {
+        if (!openApplicant) return
+        const controller = new AbortController()
+        setApplicant(undefined)
+        setApplicantError('')
+        api.get<Applicant>(applicationsUrl + openApplicant + '/', {signal: controller.signal}).then(({data}) => {
+            if (!controller.signal.aborted) setApplicant(data)
+        }).catch(() => {
+            if (!controller.signal.aborted) setApplicantError('اطلاعات متقاضی دریافت نشد.')
+        })
+        return () => controller.abort()
+    }, [openApplicant])
     const [files, setFiles] = useState<{id: number; title: string}[]>()
     const [facts, setFacts] = useState('')
     const [copy, setCopy] = useState('')
     const [demoTier, setDemoTier] = useState('pro')
     const hasLoaded = useRef(false)
-    const load = useCallback(async () => {
-        const {data} = await api.get<WorkflowState>(applicationsUrl,
-            linkedApplication ? {params: {application: linkedApplication}} : undefined)
-        hasLoaded.current = true
-        setState(data)
+    const load = useCallback(async (signal?: AbortSignal) => {
+        const {data} = await api.get<WorkflowState>(applicationsUrl, {
+            params: linkedApplication ? {application: linkedApplication} : undefined, signal,
+        })
+        if (!signal?.aborted) {
+            hasLoaded.current = true
+            setState(data)
+        }
     }, [linkedApplication])
     const run = async (action: () => Promise<void>) => {
         setBusy(true);setError('');setNotice('')
@@ -101,11 +120,19 @@ export default function Onboarding() {
         ? lastEvent.data.id : undefined
     const applicationNotice = lastEvent?.event === 'account.notification'
         && ['role_application', 'role_application_review'].includes(lastEvent.data?.kind)
+        && lastEvent.data?.link?.startsWith('/role-applications')
         ? lastEvent.data.id : undefined
-    useEffect(() => {void run(load)}, [role, load])
     useEffect(() => {
-        if (hasLoaded.current) void load().catch(() => {})
-    }, [applicationNotice, pendingRoleReviews, load])
+        const controller = new AbortController()
+        const initial = !hasLoaded.current
+        if (initial) setBusy(true)
+        const timer = window.setTimeout(async () => {
+            try {await load(controller.signal)} catch (reason: any) {
+                if (!controller.signal.aborted && initial) setError(fieldErrors(reason.response?.data) || 'دریافت درخواست‌ها انجام نشد.')
+            } finally {if (!controller.signal.aborted && initial) setBusy(false)}
+        }, initial ? 0 : 100)
+        return () => {controller.abort(); window.clearTimeout(timer)}
+    }, [role, load, applicationNotice, pendingRoleReviews])
     useEffect(() => {
         if (!linkedApplication) return
         setReviewHistory(undefined)
@@ -129,11 +156,12 @@ export default function Onboarding() {
         const data = new FormData(event.currentTarget)
         if (mode === 'expert' && !reuseProfile && !String(data.get('specialties') || '').trim()) {setError('حداقل یک مهارت را انتخاب کنید.');return}
         void run(async () => {
+            let submitted: Application | undefined
             if (mode === 'expert') {
                 data.set('kind', 'expert');data.set('code', code.trim());data.set('confirm_office', String(confirmed))
                 if (reuseProfile) {
                     data.set('reuse_profile', 'true')
-                    await api.post(applicationsUrl, data)
+                    submitted = (await api.post<Application>(applicationsUrl, data)).data
                 } else {
                     data.set('specialties', String(data.get('specialties')).split(/[,،]/).map(value => value.trim()).filter(Boolean).join('|'))
                     // Preserve these choices in the API's existing, reviewer-visible resume text.
@@ -142,7 +170,7 @@ export default function Onboarding() {
                     data.delete('cooperation_types');data.delete('transaction_types')
                     const resume = data.get('resume')
                     if (resume instanceof File && !resume.size) data.delete('resume')
-                    await api.post(applicationsUrl, data)
+                    submitted = (await api.post<Application>(applicationsUrl, data)).data
                 }
             } else if (mode === 'office') {
                 data.set('kind', 'office');data.set('tier', tier);data.set('accept_terms', String(terms));data.set('has_business_license', String(license))
@@ -151,7 +179,7 @@ export default function Onboarding() {
                     data.set('transition_rules_version', acceptedTransitionVersion)
                 }
                 try {
-                    await api.post(applicationsUrl, data)
+                    submitted = (await api.post<Application>(applicationsUrl, data)).data
                 } catch (reason: any) {
                     if (reason.response?.data?.transition_rules) {
                         setAcceptedTransitionVersion('')
@@ -160,9 +188,15 @@ export default function Onboarding() {
                     throw reason
                 }
             } else {
-                await api.post(applicationsUrl, {kind: 'upgrade', tier, accept_terms: terms})
+                submitted = (await api.post<Application>(applicationsUrl, {kind: 'upgrade', tier, accept_terms: terms})).data
             }
-            setMode(null);await load();setNotice('درخواست برای بررسی ارسال شد. نتیجه در بخش اطلاعیه‌های من اعلام می‌شود.')
+            if (submitted?.id) {
+                const row = submitted
+                setState(current => current && {...current, own: [row, ...current.own.filter(item => item.id !== row.id)]})
+            }
+            setMode(null)
+            setNotice('درخواست برای بررسی ارسال شد. نتیجه در بخش اطلاعیه‌های من اعلام می‌شود.')
+            void load().catch(() => {})
         })
     }
     const decide = (row: Application, decision: string) => run(async () => {
@@ -224,7 +258,10 @@ export default function Onboarding() {
                 <SectionTitle>قوانین پذیرفته‌شده هنگام ارسال</SectionTitle>
                 <ol>{row.details.office_transition_rules.map((rule, index) => <li key={index}>{rule}</li>)}</ol>
             </section>}
+            {row.awaiting_office_review && <Alert severity="info">این درخواست در انتظار بررسی دفتر مقصد است.</Alert>}
             {row.kind !== 'upgrade' && <ReviewDocuments row={row}/>}
+            {role === UserRole.SUPERADMIN && <Button size="small" variant="outlined" onClick={() => setOpenApplicant(row.id)}
+                sx={{mt: 1}}>مشاهدهٔ پروندهٔ کامل متقاضی</Button>}
             </div><aside className="workflow-review-aside">{row.kind === 'expert' ? <><span className="workflow-aside-icon"><PersonAddAltRounded/></span><p>با تأیید این درخواست، نقش کاربر به «کارشناس» تغییر داده شده و به دفتر املاک شما افزوده می‌شود.</p></> : <><SectionTitle>نتیجه بررسی</SectionTitle>{[['اطلاعات دفتر', !!profile.agency_name], ['نشانی دفتر', !!profile.office_address], ['لوگوی دفتر', !!profile.logo], ['پذیرش قوانین', !!row.terms_accepted_at]].map(([label, present]) => <p key={String(label)} className={present ? 'document-present' : ''}>{present ? <CheckCircleRounded/> : <DescriptionOutlined/>}{label}</p>)}</>}</aside></div>
             {row.kind !== 'expert' && actionable && <Alert severity="info">{row.kind === 'office' && row.status === 'pending' ? 'با تأیید، نقش املاکی و کد دفتر فوراً فعال می‌شود.' : ''} {row.tier !== 'free' && row.status !== 'approved' ? `امکانات پلن ${planName(row.tier)} پس از تأیید پرداخت فعال می‌شود.` : ''}</Alert>}
             {row.zibal_checkout?.review_required && <Alert severity="warning">پرداخت زیبال نیاز به بررسی دارد. شناسهٔ تراکنش <bdi>{row.zibal_checkout.track_id}</bdi></Alert>}
@@ -344,6 +381,15 @@ export default function Onboarding() {
             {section === 'history' && <Paper className="workflow-panel"><div className="workflow-panel-body">{ownHistory}</div></Paper>}
             {section === 'demo' && state.demo_gateway?.enabled && <Paper className="workflow-panel"><div className="workflow-panel-body"><SectionTitle>پیش‌نمایش پرداخت اشتراک</SectionTitle><Alert severity="info">این پرداخت آزمایشی است و روی اعتبار اشتراک واقعی اثر ندارد.</Alert><TextField select label="پلن نمونه" value={demoTier} onChange={event => setDemoTier(event.target.value)}>{state.plans.filter(plan => plan.price > 0).map(plan => <MenuItem key={plan.id} value={plan.id}>{plan.label}</MenuItem>)}</TextField>{state.plans.filter(plan => plan.id === demoTier).map(plan => <DemoCheckout key={plan.id} gateway={state.demo_gateway} tier={plan.id} label={plan.label} amount={plan.price}/>)}</div></Paper>}
         </>}
+        <Dialog open={Boolean(openApplicant)} onClose={() => setOpenApplicant(undefined)} fullWidth maxWidth="md">
+            <DialogTitle sx={{display:'flex', alignItems:'center', justifyContent:'space-between'}}>پروندهٔ متقاضی
+                <IconButton aria-label="بستن پروندهٔ متقاضی" onClick={() => setOpenApplicant(undefined)}><CloseRounded/></IconButton>
+            </DialogTitle>
+            <DialogContent dividers>
+                {applicantError ? <Alert severity="error">{applicantError}</Alert> :
+                    applicant ? <ReviewApplicant applicant={applicant}/> : <CircularProgress size={24} aria-label="دریافت پرونده"/>}
+            </DialogContent>
+        </Dialog>
         <WorkflowJourney/>
         {state?.demo_gateway?.enabled && section === 'main' && <Button sx={{alignSelf:'flex-start'}} onClick={() => setSection('demo')}>محیط آزمایشی</Button>}
     </div>

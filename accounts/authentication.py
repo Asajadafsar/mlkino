@@ -12,7 +12,7 @@ BLOCKED_PATH_PARTS = (
     '/impersonation/stop/', '/admin/',
 )
 PAUSE_EXCEPTIONS = (
-    '/accounts/office-availability/', '/accounts/profile/', '/accounts/password/',
+    '/accounts/office-availability/', '/accounts/office-identity-card/', '/accounts/profile/', '/accounts/password/',
     '/accounts/change-password/', '/accounts/token/refresh/', '/accounts/logout/',
     '/accounts/preferences/', '/accounts/sessions/', '/accounts/notifications/',
     '/panel/impersonation/exit/',

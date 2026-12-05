@@ -5,7 +5,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import AccountPreferences, DeviceSession, AccountNotification, ActivityLog, User
+from .models import AccountPreferences, DeviceSession, AccountNotification, ActivityLog, ProfessionalProfileChange, User
+from panel.settings_api import is_superadmin
 from .notices import NOTIFICATION_DEFAULTS, PRIVACY_DEFAULTS
 from .office_availability import office_operations_paused
 from .role_application_notices import DECISION_NOTICE, REVIEW_NOTICE, pending_reviews
@@ -91,6 +92,9 @@ class NotificationsView(APIView):
                 'role': request.user.role,
                 'office_paused': request.user.role == User.Role.EXPERT and office_operations_paused(request.user),
                 'latest': self.notice_data(latest) if latest else None,
+                'profile_review_pending_count': ProfessionalProfileChange.objects.filter(status='pending').exclude(
+                    applicant=request.user,
+                ).count() if not managed and is_superadmin(request.user) else 0,
                 'review_pending_count': 0 if managed else pending_reviews(request.user),
             })
         else:

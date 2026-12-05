@@ -82,7 +82,7 @@ class UserManagementScopeTests(TestCase):
         self.assertTrue(created.is_staff)
         self.assertFalse(created.is_superuser)
 
-    def test_superadmin_can_create_agency_with_manager_and_national_card_images(self):
+    def test_superadmin_creates_agency_with_avatar_and_owner_uploads_card(self):
         media = self.enterContext(TemporaryDirectory())
         self.enterContext(override_settings(MEDIA_ROOT=media))
         self.client.force_authenticate(self.admin)
@@ -95,14 +95,13 @@ class UserManagementScopeTests(TestCase):
             'user_type': 'investor', 'agency_name': 'املاک نمونه',
             'occupancy_type': 'owner', 'office_address': 'تهران، خیابان نمونه',
             'avatar': SimpleUploadedFile('manager.png', png, content_type='image/png'),
-            'national_code_image': SimpleUploadedFile('national-card.png', png, content_type='image/png'),
         }
         response = self.client.post('/panel/users/', payload, format='multipart')
         self.assertEqual(response.status_code, 201, response.data)
         created = User.objects.get(pk=response.data['data']['id'])
         self.assertEqual(created.user_type, User.UserType.CONSUMER)
         self.assertTrue(created.avatar.name)
-        self.assertTrue(created.national_code_image.name)
+        self.assertFalse(created.national_code_image)
         self.assertEqual(response.data['data']['agency_profile']['agency_name'], 'املاک نمونه')
         self.assertEqual(OfficeSubscription.objects.get(office=created).active_tier, 'free')
         agency_client = APIClient()

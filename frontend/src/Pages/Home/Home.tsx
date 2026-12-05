@@ -89,6 +89,7 @@ import {useDispatch, useStore} from 'react-redux'
 import axios from 'axios'
 import { LogsEdit } from '../Logs/Edit/LogsEdit'
 
+const ProfessionalReviewQueue=lazy(()=>import('../Profile/ProfessionalReviewQueue'))
 const Onboarding=lazy(()=>import('../Onboarding/Onboarding'))
 const PlansList=lazy(()=>import('../Plans/PlansList'))
 const PlanEditor=lazy(()=>import('../Plans/PlanEditor'))
@@ -256,6 +257,7 @@ export function Home(props) {
                         ? <Button sx={{mt: 2}} component={Link} to="/role-applications?request=expert">درخواست همکاری با دفتر جدید</Button>
                         : <Suspense fallback={<Stack alignItems="center" p={5}><CircularProgress aria-label="بارگذاری صفحه"/></Stack>}><Routes>
                         <Route path="my-announcements" element={<Navigate to="/profile?tab=notifications" replace/>}/>
+                        <Route path="profile-review" element={<ProfessionalReviewQueue/>}/>
                         <Route path="role-applications" element={<Onboarding/>}/>
                         <Route path="users/expert/collaboration" element={<Onboarding/>}/>
                         <Route path="plans" element={<PlansList/>}/>

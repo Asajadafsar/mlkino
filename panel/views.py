@@ -592,8 +592,6 @@ class PanelUserGroupsView(APIView):
 
 
 class PanelUserCreateSerializer(serializers.ModelSerializer):
-    national_code_image = PrivateDocumentField("national-card",images_only=True,required=False,allow_null=True)
-
     def validate_avatar(self,value):
         from accounts.media_processing import optimized_avatar
         return optimized_avatar(value)
@@ -606,7 +604,7 @@ class PanelUserCreateSerializer(serializers.ModelSerializer):
         fields = (
             "phone", "password", "first_name", "last_name", "email",
             "role", "agency_id", "user_type", "national_code",
-            "national_code_image", "birth_date", "province", "city", "postal_code", "address", "avatar",
+            "birth_date", "province", "city", "postal_code", "address", "avatar",
             "admin_level", "is_staff", "is_superuser",
         )
         extra_kwargs = {
@@ -632,18 +630,16 @@ class PanelUserCreateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context["request"]
         role = attrs.get("role")
+        if 'national_code_image' in self.initial_data:
+            raise serializers.ValidationError({'national_code_image': 'تصویر کارت ملی را مدیر دفتر در حساب خودش بارگذاری می‌کند.'})
         if role not in (User.Role.SUPER_ADMIN, User.Role.AGENCY, User.Role.EXPERT, User.Role.USER):
             raise serializers.ValidationError({"role": "ایجاد این نقش مجاز نیست."})
         if role == User.Role.AGENCY:
             missing_documents = {}
             if not attrs.get("avatar"):
                 missing_documents["avatar"] = "تصویر مدیر دفتر الزامی است؛ آن را در بخش تصویر پروفایل بارگذاری کنید."
-            if not attrs.get("national_code_image"):
-                missing_documents["national_code_image"] = "تصویر کارت ملی مدیر دفتر الزامی است."
             if missing_documents:
                 raise serializers.ValidationError(missing_documents)
-        elif attrs.get("national_code_image"):
-            raise serializers.ValidationError({"national_code_image": "تصویر کارت ملی فقط برای ثبت املاکی قابل استفاده است."})
         if _is_agency(request.user):
             raise serializers.ValidationError({"role": "کارشناس فقط از مسیر درخواست همکاری به دفتر اضافه می‌شود."})
         if not _is_superadmin(request.user):
@@ -939,7 +935,9 @@ class PanelUserDetailView(APIView):
 
         submitted_fields = set(payload.keys())
         role_profile_key = "agency_profile" if user.role == User.Role.AGENCY else "expert_profile" if user.role == User.Role.EXPERT else None
-        extra_fields = {"avatar", "national_code_image"}
+        if "national_code_image" in submitted_fields:
+            return error_response(message='تصویر کارت ملی را مدیر دفتر در حساب خودش بارگذاری می‌کند.', status_code=403)
+        extra_fields = {"avatar"}
         if is_admin:
             extra_fields.update({"is_staff", "is_superuser"})
         if role_profile_key:

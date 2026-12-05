@@ -21,6 +21,7 @@ from .models import AgencyProfile, ExpertProfile, ProfessionalProfileChange, Use
 from .notices import notify
 from .private_media import private_file_response
 from .role_application_notices import DECISION_NOTICE, REVIEW_NOTICE
+from .review_applicant import applicant_for_admin
 
 
 class OfficeEditSerializer(AgencyProfileSerializer):
@@ -152,7 +153,8 @@ class ProfessionalProfileChanges(APIView):
                                      is_active=True, account_status=User.AccountStatus.ACTIVE).exclude(pk=user.pk)
         for admin in admins.iterator():
             notify(admin, REVIEW_NOTICE, 'درخواست ویرایش پروفایل حرفه‌ای',
-                   f'درخواست {user.full_name or user.get_role_display()} برای بررسی آماده است.', link(row), required=True)
+                   f'درخواست {user.full_name or user.get_role_display()} برای بررسی آماده است.',
+                   f'/profile-review?change={row.pk}', required=True)
         return Response(serialize(row, request), status=201)
 
 
@@ -207,7 +209,7 @@ class ProfessionalProfileDecision(APIView):
         row.reviewed_at = now
         row.save(update_fields=['reviewer', 'reviewed_at', 'status', 'reason'])
         notify(applicant, DECISION_NOTICE, title, body, link(row), required=True)
-        return Response(serialize(row, request))
+        return Response({**serialize(row, request), 'applicant_profile': applicant_for_admin(applicant, request)})
 
 
 class ProfessionalProfileFile(APIView):
@@ -222,3 +224,50 @@ class ProfessionalProfileFile(APIView):
         if kind not in ('logo', 'document') or not (value := getattr(row, kind)):
             raise PermissionDenied()
         return private_file_response(value.storage, value.name, kind, inline_image=True)
+
+
+
+class ProfessionalReviewQueue(APIView):
+    permission_classes = [IsAuthenticated]
+    page_size = 20
+
+    def get(self, request):
+        require_original(request)
+        if not is_superadmin(request.user):
+            raise PermissionDenied()
+        state = request.query_params.get('status', 'pending')
+        role = request.query_params.get('role', '')
+        search = request.query_params.get('search', '').strip()[:100]
+        page = serializers.IntegerField(min_value=1, max_value=100000).run_validation(request.query_params.get('page', 1))
+        rows = ProfessionalProfileChange.objects.exclude(applicant=request.user)
+        if state in ('pending', 'approved', 'rejected'):
+            rows = rows.filter(status=state)
+        if role in (User.Role.EXPERT, User.Role.AGENCY):
+            rows = rows.filter(role=role)
+        if search:
+            rows = rows.filter(Q(applicant__first_name__icontains=search) |
+                               Q(applicant__last_name__icontains=search) | Q(applicant__phone__contains=search))
+        start = (page - 1) * self.page_size
+        batch = list(rows.values(
+            'id', 'applicant__first_name', 'applicant__last_name', 'applicant__phone', 'role', 'status', 'created_at',
+        )[start:start + self.page_size + 1])
+        results = [{
+            'id': row['id'], 'applicant': ' '.join(filter(None, (row['applicant__first_name'], row['applicant__last_name']))),
+            'phone': row['applicant__phone'], 'role': row['role'], 'status': row['status'], 'created_at': row['created_at'],
+        } for row in batch[:self.page_size]]
+        response = Response({'results': results, 'has_next': len(batch) > self.page_size})
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+
+class ProfessionalReviewDetail(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        require_original(request)
+        if not is_superadmin(request.user):
+            raise PermissionDenied()
+        row = get_object_or_404(ProfessionalProfileChange.objects.select_related('applicant').exclude(applicant=request.user), pk=pk)
+        response = Response({**serialize(row, request), 'applicant_profile': applicant_for_admin(row.applicant, request)})
+        response['Cache-Control'] = 'private, no-store'
+        return response
