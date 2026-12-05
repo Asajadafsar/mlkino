@@ -29,7 +29,7 @@ type Row = {id: number; record_id: number; status: string; draft: Draft; photos:
 type Option = {slug: string; display: string}
 type Rule = {type?: string; title?: string; enum?: (string | number | boolean)[]; enumNames?: string[]; items?: Rule}
 type Schema = {properties?: Record<string, Rule>; required?: string[]}
-type Listing = {configured: boolean; connected: boolean; results: Row[]}
+type Listing = {configured: boolean; connected: boolean; ai_allowed: boolean; ai_configured: boolean; results: Row[]}
 type Quote = {cost_rials: number; allowed: boolean}
 
 export default function Divarkoob() {
@@ -209,10 +209,12 @@ export default function Divarkoob() {
                             <Chip label={statuses[row.status] || statuses.unknown} color={row.status==='published'?'success':'default'}/>
                         </Stack>
                         {row.status==='draft' ? <>
-                            <Button disabled={busy} variant="outlined" startIcon={<AutoAwesomeOutlined/>} sx={{alignSelf:'flex-start'}} onClick={()=>run(async()=>{
+                            {state?.ai_allowed && state.ai_configured ? <Button disabled={busy} variant="outlined" startIcon={<AutoAwesomeOutlined/>} sx={{alignSelf:'flex-start'}} onClick={()=>run(async()=>{
                                 const {data}=await api.post<Pick<Draft,'title'|'description'>>(endpoint+row.id+'/copy/', {})
                                 patch(data);setNotice('پیشنهاد هوش مصنوعی آماده است. متن را بررسی و در صورت نیاز ویرایش کنید.')
-                            })}>پیشنهاد عنوان و متن با هوش مصنوعی</Button>
+                            })}>پیشنهاد عنوان و متن با هوش مصنوعی</Button> : <Typography variant="caption" color="text.secondary">
+                                {state?.ai_allowed ? 'پیشنهاد هوش مصنوعی پس از راه‌اندازی سرویس در دسترس است.' : 'پیشنهاد هوش مصنوعی در پلن فعال دفتر در دسترس نیست.'}
+                            </Typography>}
                             <TextField required label="عنوان آگهی" value={draft.title} inputProps={{maxLength:100}} onChange={event=>patch({title:event.target.value})}/>
                             <TextField required label="توضیحات آگهی" value={draft.description} inputProps={{maxLength:4000}} multiline minRows={4} onChange={event=>patch({description:event.target.value})}/>
                             {catalog && <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'1fr 1fr'},gap:1.5}}>

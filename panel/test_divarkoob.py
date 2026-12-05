@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
 
@@ -7,7 +8,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import User
+from accounts.models import OfficeSubscription, User
 from . import divar_client
 from .models import DivarConnection, DivarListing, PropertyRecord, WorkflowEvent
 from .settings_models import PanelSettings
@@ -187,6 +188,26 @@ class DivarkoobTests(TestCase):
         self.assertNotIn('09120000555', str(request_data))
         self.assertNotIn('نشانی دقیق آزمایشی', str(request_data))
         self.assertEqual(DivarListing.objects.get(pk=row['id']).draft['title'], row['draft']['title'])
+
+    def test_office_ai_respects_plan_and_expiry(self):
+        office = User.objects.create_user(phone='09120000123', password='fixture-password', role='agency')
+        record = PropertyRecord.objects.create(kind='file', created_by=office, office=office, data={
+            'contractType': 'فروش', 'propertyType': 'آپارتمان',
+        })
+        self.client.force_authenticate(office)
+        row = self.draft(record)
+        self.assertFalse(self.client.get(BASE).data['ai_allowed'])
+        self.action(row, 'copy', 403)
+        subscription = OfficeSubscription.objects.create(
+            office=office, tier='diamond', paid_until=timezone.now() + timedelta(days=1),
+        )
+        self.assertTrue(self.client.get(BASE).data['ai_allowed'])
+        copy = {'title': 'آپارتمان برای فروش', 'description': 'آپارتمان در بازار فروش.'}
+        with patch('panel.divar_client.call', return_value={'choices': [{'message': {'content': json.dumps(copy)}}]}):
+            self.assertEqual(self.action(row, 'copy'), copy)
+        subscription.paid_until = timezone.now() - timedelta(days=1)
+        subscription.save(update_fields=['paid_until'])
+        self.action(row, 'copy', 403)
 
     def test_submission_payment_and_review_are_separate_and_consented(self):
         self.connect()

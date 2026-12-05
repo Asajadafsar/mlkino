@@ -21,6 +21,8 @@ from rest_framework.views import APIView
 
 from accounts.models import User
 from accounts.office_availability import office_operations_paused
+from accounts.office_entitlements import office_access, office_id_for
+from accounts.plan_catalog import entitlement
 from accounts.professional_profile_api import require_original
 from accounts.validators import validate_iranian_mobile
 from . import divar_client as kenar
@@ -246,6 +248,16 @@ def payment_cap():
         return 0
 
 
+def ai_allowed(user):
+    if user.role == User.Role.USER:
+        return True
+    office_id = office_id_for(user)
+    if not office_id:
+        return False
+    _, plan, plans = office_access(office_id)
+    return bool(entitlement(plan, 'ai_copy', data=plans))
+
+
 class DivarView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = [DivarThrottle]
@@ -331,6 +343,8 @@ class DivarListingView(DivarView):
             connected = False
         rows = DivarListing.objects.filter(owner=request.user, record_id__in=scope(request.user).values('pk')).select_related('record')
         return Response({'configured': kenar.configured(), 'connected': connected,
+                         'ai_allowed': ai_allowed(request.user),
+                         'ai_configured': bool(os.environ.get('OPENAI_API_KEY') and os.environ.get('MLKINO_AD_COPY_MODEL')),
                          'results': [dto(row) for row in rows[:100]]}, headers={'Cache-Control': 'private, no-store'})
 
     def post(self, request):
@@ -356,6 +370,8 @@ class DivarCopyView(DivarView):
         can_use(request.user, row.record)
         if row.status != 'draft':
             raise ValidationError('ویرایش متن فقط برای پیش‌نویس در دسترس است.')
+        if not ai_allowed(request.user):
+            raise PermissionDenied('پیشنهاد متن با هوش مصنوعی در پلن فعال دفتر در دسترس نیست.')
         key, model = os.environ.get('OPENAI_API_KEY'), os.environ.get('MLKINO_AD_COPY_MODEL')
         if not key or not model:
             raise ValidationError('سرویس هوش مصنوعی آماده نیست. متن پیشنهادی بر پایهٔ اطلاعات پرونده قابل ویرایش است.')
