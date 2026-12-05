@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Dialog, IconButton, Snackbar, TextField, useMediaQuery } from "@mui/material";
 import LocationOnOutlined from "@mui/icons-material/LocationOnOutlined";
@@ -37,6 +37,8 @@ import { formatNumber, getDisplayArea, getPriceInfo } from "../Card/cardFileUtil
 import ListingCard from "../Card/ListingCard";
 import VisitRequestModal from "../Card/VisitRequestModal";
 import VirtualTourModal from "../Card/VirtualTourModal";
+import PublicMap, {type MapPoint} from "../PublicMap";
+import {apiOrigin} from "@/app/Core/Session";
 import PropertyGallery from "./PropertyGallery";
 import styles from "./detail.module.css";
 
@@ -108,7 +110,28 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
   const related = (catalog?.data?.items || []).filter(item => item.id !== data.id).slice(0, 4);
   const photos = data.images.filter((image): image is string => typeof image === "string");
   const mapAddress = (data.address && data.address.startsWith(data.city)) ? data.address : [data.city, neighborhood, !isRequest && data.address].filter(Boolean).join("، ");
-  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`;
+  const [detailPoint, setDetailPoint] = useState<MapPoint>();
+  const latitude = Number(data.latitude), longitude = Number(data.longitude);
+  const exact = Number.isFinite(latitude) && latitude >= 23 && latitude <= 42 &&
+    Number.isFinite(longitude) && longitude >= 42 && longitude <= 65;
+  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(exact ? `${latitude},${longitude}` : mapAddress)}`;
+  useEffect(() => {
+    if (exact || !data.city) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({level: "city", province: data.province || "", city: data.city});
+    fetch(apiOrigin() + "/api/panel/public/locations/?" + params, {signal: controller.signal}).then(response => {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(response => {
+      const row = response?.data?.results?.find((city: {name: string}) => city.name === data.city);
+      if (!controller.signal.aborted && row?.latitude && row?.longitude) {
+        setDetailPoint({title: "مرکز تقریبی شهر " + data.city, latitude: Number(row.latitude), longitude: Number(row.longitude)});
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [data.city, data.province, exact]);
+  const points = useMemo(() => exact ? [{title: "محدودهٔ ملک", latitude, longitude}] : detailPoint ? [detailPoint] : [],
+    [exact, latitude, longitude, detailPoint]);
   const price = isRequest ? (["خرید", "فروش"].includes(data.contractType) ? range(data.totalPriceFrom, data.totalPriceTo, "تومان") : range(data.mortgagePriceFrom, data.mortgagePriceTo, "تومان ودیعه")) : `${getPriceInfo(data).value} تومان`;
 
   async function copy(text: string) {
@@ -130,8 +153,9 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
     {!isRequest && <button type="button" onClick={() => setTourOpen(true)}><ThreeSixtyRounded /><span>تور مجازی</span></button>}
     {isRequest && <button type="button" onClick={share}><LinkRounded /><span>اشتراک درخواست</span></button>}
   </div>;
-  const addressView = <div className={styles.addressView}>
-    <a href={mapUrl} target="_blank" rel="noreferrer" className={styles.streetMap} aria-label="باز کردن محدوده ملک روی نقشه"><svg viewBox="0 0 320 190" aria-hidden="true"><rect width="320" height="190" fill="#f4f1e7" /><g transform="rotate(24 160 95)" stroke="#fff" strokeWidth="6">{Array.from({length:14},(_,i) => <path key={`v${i}`} d={`M${i*32-64} -100V300`} />)}{Array.from({length:10},(_,i) => <path key={`h${i}`} d={`M-100 ${i*30-50}H420`} />)}</g><path d="M0 135L320 52" stroke="#d8ebcf" strokeWidth="35" /><path d="M0 60L320 132" stroke="#fff" strokeWidth="10" /><path d="M70 0L152 190" stroke="#fff" strokeWidth="10" /></svg><span><LocationOnOutlined /></span><small>محدوده ملک</small></a>
+  const wideMap = useMediaQuery("(min-width: 1100px)");
+  const addressView = (showMap: boolean) => <div className={styles.addressView}>
+    {showMap && points.length > 0 && <div className={styles.locationMap}><PublicMap points={points} height="240px"/></div>}
     <p>{mapAddress}<button type="button" aria-label="کپی آدرس" onClick={() => copy(mapAddress)}><ContentCopyOutlined /></button></p><a className={styles.mapLink} href={mapUrl} target="_blank" rel="noreferrer"><LocationOnOutlined />مشاهده روی نقشه</a>
   </div>;
 
@@ -182,14 +206,14 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
               {!isRequest && <div className={styles.relatedLinks}><h2><LinkRounded />لینک‌های مرتبط</h2>{socialLinks}</div>}
             </div>
             <DetailSection {...sectionOptions} id="description" label="توضیحات" icon={<DescriptionOutlined />} className={styles.description}><p>{data.description || "توضیحی برای این مورد ثبت نشده است."}</p></DetailSection>
-            <DetailSection {...sectionOptions} id="address" label={isRequest ? "محدوده درخواستی" : "موقعیت و آدرس"} icon={<LocationOnOutlined />} className={styles.mobileAddress}>{addressView}</DetailSection>
+            <DetailSection {...sectionOptions} id="address" label={isRequest ? "محدوده درخواستی" : "موقعیت و آدرس"} icon={<LocationOnOutlined />} className={styles.mobileAddress}>{addressView(!wideMap && (desktop || expanded.includes("address")))}</DetailSection>
           </div>
         </div>
       </div>
       <aside className={styles.sidebar}>
         <div className={styles.advisor}><div className={styles.advisorHeading}><img src="/images/profile.webp" alt="" loading="lazy" decoding="async" /><div><h2>{name}</h2><p>{isRequest ? "متقاضی ملک" : "کارشناس املاک"}</p></div></div><div className={styles.advisorMeta}><span><VerifiedUserOutlined />{isRequest ? "درخواست ثبت‌شده" : data.agencyName || "مشاور ملکینو"}</span><span>کد {formatNumber(data.id)}</span></div>{phone && <a href={`tel:${phone}`} className={styles.blueButton}><PhoneInTalkOutlined /><span>{isRequest ? "تماس با متقاضی" : "تماس تلفنی با کارشناس"}</span>{!isRequest && <bdi>{phone}</bdi>}</a>}{chatEnabled && <button type="button" className={styles.softButton} onClick={() => setMessageOpen(true)}><ChatOutlined />گفتگو در ملکینو</button>}{!isRequest && data.advisorId && <a className={styles.softButton}
           href={`${process.env.NEXT_PUBLIC_PANEL_URL || "https://mlkino.com/panel"}/expert-profile/${data.advisorId}`}>مشاهدهٔ پروفایل کارشناس</a>}{!isRequest && socialLinks}</div>
-        <section id="sidebar-address" className={styles.sidebarAddress}><h2><LocationOnOutlined />{isRequest ? "محدوده درخواستی" : "موقعیت و آدرس"}</h2>{addressView}</section>
+        <section id="sidebar-address" className={styles.sidebarAddress}><h2><LocationOnOutlined />{isRequest ? "محدوده درخواستی" : "موقعیت و آدرس"}</h2>{addressView(wideMap)}</section>
       </aside>
     </div>
 

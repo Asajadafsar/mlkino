@@ -96,11 +96,6 @@
 .advisor .socialLinks svg{font-size:21px;}
 .sidebarAddress{padding:14px 12px;border:1px solid #fff;border-radius:22px;background:#ffffffba;box-shadow:0 4px 9px #6d79d720;scroll-margin-top:20px;}
 .sidebarAddress h2{font-size:16px;}
-.streetMap{display:block;position:relative;width:100%;aspect-ratio:1.6;overflow:hidden;border-radius:16px;border:1px solid #e4e9df;background:#f0f1e8;}
-.streetMap svg{display:block;width:100%;height:100%;}
-.streetMap >span{position:absolute;top:40%;left:46%;color:#075bff;background:#fff;border-radius:50%;width:40px;height:40px;display:grid;place-items:center;box-shadow:0 3px 10px #1659aa30;}
-.streetMap >span svg{font-size:32px;width:32px;height:32px;}
-.streetMap small{position:absolute;bottom:8px;right:8px;padding:3px 7px;border-radius:8px;background:#ffffffd9;font-size:9px;color:#6c7995;}
 .addressView p{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;line-height:1.9;margin-block:10px;color:#3f4c79;}
 .addressView p button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:10px;background:#eeeefe;color:#13275f;flex-shrink:0;cursor:pointer;}
 .addressView p button svg{font-size:18px;}
@@ -138,7 +133,7 @@
 .page :focus-visible,.messageDialog :focus-visible{outline:3px solid #176eff;outline-offset:3px;}
 @media(min-width:1600px){.layout{grid-template-columns:minmax(0,1fr) 280px}.summary{padding:26px}.galleryStage{aspect-ratio:1.8}.sectionBody{padding:20px}}
 @media(max-width:1199px){.page{padding-inline:24px}.layout{grid-template-columns:minmax(0,1fr) 220px;gap:16px}.overview{gap:14px}.summary{padding:16px}.titleRow{gap:8px}.titleRow h1{font-size:20px}.summaryBadge{font-size:10px;padding:5px 8px}.summaryBadge svg{font-size:17px}.primaryActions{gap:8px}.primaryActions a,.primaryActions button{font-size:12px}.metrics{gap:6px}.metrics >div{padding:8px 2px}.specs{gap:4px 10px}.specs dt,.specs dd{font-size:10px}.sectionBody{padding:12px}.relatedLinks{padding:10px}.socialLinks{gap:5px}}
-@media(max-width:1099px){.layout{grid-template-columns:minmax(0,1fr)}.sidebar{display:none}.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.summary{padding:20px}.titleRow h1{font-size:23px}.galleryStage{aspect-ratio:1.3}.mobileSocial{display:block;margin-top:16px}.mobileAddress{display:block;grid-column:1 / -1}.addressView .streetMap{max-height:220px}.relatedCards{grid-auto-columns:calc((100% - 32px)/3)}}
+@media(max-width:1099px){.layout{grid-template-columns:minmax(0,1fr)}.sidebar{display:none}.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.summary{padding:20px}.titleRow h1{font-size:23px}.galleryStage{aspect-ratio:1.3}.mobileSocial{display:block;margin-top:16px}.mobileAddress{display:block;grid-column:1 / -1}.relatedCards{grid-auto-columns:calc((100% - 32px)/3)}}
 @media(max-width:899px){
  .information{padding:0;margin-top:16px;background:transparent;box-shadow:none;border:0;}
  .detailTabs{display:none;}
@@ -221,3 +216,5 @@
 
 .primaryActions .blueButton span{white-space:nowrap;}
 .contactNumber{align-self:flex-end;color:#1554a0;margin-top:6px;font-size:13px;line-height:1.5;}
+
+.locationMap{overflow:hidden;border:1px solid #e4e9df;border-radius:16px;}

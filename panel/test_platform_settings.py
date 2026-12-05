@@ -94,7 +94,7 @@ class PlatformSettingsTests(TestCase):
             'theme': {'sidebarBackground': '#123abc', 'paper': '#eeeeee'},
             'branding': {'heroImage': 'https://mlkino.com/media/hero.webp'},
             'presentation': {'labels': {'landing.home.title': 'ملک در قم', 'panel.nav.owners': 'مالکان'}},
-            'typography': {'heading': 120},
+            'typography': {'heading': 120, 'family': 'vazirmatn'},
         }
         response = self.client.patch('/api/panel/settings/', update, format='json')
         self.assertEqual(response.status_code, 200, response.data)
@@ -102,6 +102,7 @@ class PlatformSettingsTests(TestCase):
         self.assertEqual(public['branding']['heroImage'], update['branding']['heroImage'])
         self.assertEqual(public['theme']['paper'], '#eeeeee')
         self.assertEqual(public['typography']['heading'], 120)
+        self.assertEqual(public['typography']['family'], 'vazirmatn')
         self.assertEqual(public['labels'], {'landing.home.title': 'ملک در قم'})
 
 

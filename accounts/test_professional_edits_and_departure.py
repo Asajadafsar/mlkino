@@ -63,14 +63,40 @@ class ProfessionalEditsTests(TestCase):
             self.assertEqual(self.profile.agency_name, 'نام جدید')
             self.assertEqual(self.office.notifications.filter(title='ویرایش پروفایل حرفه‌ای تأیید شد').count(), 1)
 
+    def test_expert_change_goes_only_to_the_active_office_and_is_applied(self):
+        AgencyExpert.objects.create(agency=self.office, expert=self.expert)
+        other = User.objects.create_user(phone='09120000644', role='agency')
+        profile = ExpertProfile.objects.create(user=self.expert, job_title='عنوان فعلی')
+        self.client.force_authenticate(self.expert)
+        submitted = self.client.post(self.url, {'job_title': 'عنوان جدید'})
+        self.assertEqual(submitted.status_code, 201, submitted.data)
+        pk = submitted.data['id']
+        decision = f'{self.url}{pk}/decision/'
+        detail = f'/api/accounts/professional-review/{pk}/'
+        self.assertTrue(self.office.notifications.filter(link=f'/profile-review?change={pk}').exists())
+        self.assertFalse(self.admin.notifications.exists())
+        for reviewer in (other, self.admin):
+            self.client.force_authenticate(reviewer)
+            self.assertEqual(self.client.get(detail).status_code, 404)
+            self.assertEqual(self.client.post(decision, {'decision': 'approve'}).status_code, 404)
+        self.client.force_authenticate(self.office)
+        self.assertEqual(self.client.get(detail).status_code, 200)
+        result = self.client.post(decision, {'decision': 'approve'})
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data['applicant_profile']['expert_profile']['job_title'], 'عنوان جدید')
+        profile.refresh_from_db()
+        self.assertEqual(profile.job_title, 'عنوان جدید')
+        self.assertTrue(self.expert.notifications.filter(link=f'/profile?tab=professional&change={pk}').exists())
+
     def test_expert_change_rejection_requires_reason_and_keeps_current_values(self):
+        AgencyExpertLink.objects.create(agency=self.office, expert=self.expert)
         profile = ExpertProfile.objects.create(user=self.expert, job_title='کارشناس فعلی', specialties=['فروش'])
         self.client.force_authenticate(self.expert)
         self.assertEqual(self.client.post(self.url, {'commission_share_rate': '20'}).status_code, 400)
         request = self.client.post(self.url, {'specialties': '["اجاره"]', 'experience_years': '۴'})
         self.assertEqual(request.status_code, 201, request.data)
         decision = f'{self.url}{request.data["id"]}/decision/'
-        self.client.force_authenticate(self.admin)
+        self.client.force_authenticate(self.office)
         self.assertEqual(self.client.post(decision, {'decision': 'reject', 'reason': '  '}).status_code, 400)
         self.assertEqual(self.client.post(decision, {'decision': 'reject', 'reason': 'مدارک کامل نیست.'}).status_code, 200)
         profile.refresh_from_db()

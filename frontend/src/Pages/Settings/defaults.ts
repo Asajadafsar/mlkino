@@ -52,7 +52,7 @@ export const SETTINGS_DEFAULTS: PanelSettingsState = {
 
     },
 
-    typography: {body: 100, heading: 100, menu: 100},
+    typography: {family: 'default', body: 100, heading: 100, menu: 100},
     presentation: {labels: {}, sectionImages: {}},
     seo: {
         title: 'پنل مدیریت',

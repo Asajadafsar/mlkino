@@ -1,7 +1,6 @@
 body {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu',
-        'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+    font-family: var(--mlkino-font, Samim, Tahoma, sans-serif);
 
     background-color: #ffffff;
     color: #1f1f1f;
@@ -85,3 +84,5 @@ a { color: inherit; }
 
 /* Leaflet positions its tiles and controls in a left-to-right coordinate system. */
 .leaflet-container, .leaflet-container * { direction: ltr; }
+
+@font-face { font-family: Vazirmatn; src: url(./Fonts/vazirmatn-arabic.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }

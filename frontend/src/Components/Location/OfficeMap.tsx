@@ -19,7 +19,7 @@ export function OfficeMap({value,onChange,placeLabel='دفتر',title}:{value:an
   if(!container.current)return
   const m=L.map(container.current,{zoomControl:false,scrollWheelZoom:false,minZoom:5,maxZoom:19,maxBounds:[[23,42],[42,65]]}).setView([32.4,53.7],5);map.current=m
   L.control.zoom({position:'bottomleft'}).addTo(m)
-  L.tileLayer(`${PANEL_URL.replace(/\/$/,'')}/locations/tiles/{z}/{x}/{y}.png`,{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',maxZoom:19,minZoom:5,crossOrigin:'use-credentials'}).on('tileerror',()=>setTileError(true)).addTo(m)
+  L.tileLayer(`${PANEL_URL.replace(/\/$/,'')}/public/tiles/{z}/{x}/{y}.png`,{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',maxZoom:19,minZoom:5}).on('tileerror',()=>setTileError(true)).on('tileload',()=>setTileError(false)).addTo(m)
   m.on('click',event=>pick(event.latlng.lat,event.latlng.lng))
   let frame=0;const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>m.invalidateSize())};const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(resize);observer?.observe(container.current);if(!observer)window.addEventListener('resize',resize)
   return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('resize',resize);m.remove();map.current=null;marker.current=null}

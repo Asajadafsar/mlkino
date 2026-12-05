@@ -19,7 +19,8 @@ export function normalizePanelSettings(value:unknown):PanelSettingsState {
  for (const [key, fallback] of Object.entries(SETTINGS_DEFAULTS.theme)) {
   if (key !== 'mode' && !/^#[0-9a-f]{6}$/i.test(merged.theme[key])) merged.theme[key] = fallback
  }
- for (const key of Object.keys(SETTINGS_DEFAULTS.typography)) {
+ if (!['default', 'samim', 'vazirmatn', 'system'].includes(merged.typography.family)) merged.typography.family = 'default'
+ for (const key of ['body', 'heading', 'menu']) {
   const size=merged.typography[key]
   if (!Number.isInteger(size) || size<80 || size>140) merged.typography[key]=100
  }

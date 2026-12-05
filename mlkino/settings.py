@@ -206,6 +206,7 @@ AUTH_USER_MODEL = "accounts.User"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+MLKINO_MAP_TILE_URL = os.environ.get("MLKINO_MAP_TILE_URL") or "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 
 ASGI_APPLICATION = 'mlkino.asgi.application'
 MLKINO_WS_ALLOWED_ORIGINS = CORS_ALLOWED_ORIGINS

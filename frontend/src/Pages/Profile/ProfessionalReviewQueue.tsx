@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react'
+import {useContext, useEffect, useState} from 'react'
 import {Link, useSearchParams} from 'react-router-dom'
 import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, List, ListItemButton,
     MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
@@ -7,6 +7,7 @@ import SearchOutlined from '@mui/icons-material/SearchOutlined'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import {apiErrorMessage} from '../../Core/ApiError'
 import api from '../../Core/Request'
+import {CurrentUserContext} from '../../Core/CurrentUser'
 import {useRealtime} from '../../Core/RealtimeContext'
 import {displayProfileValue, fieldLabels, ReviewApplicant} from './ReviewApplicant'
 import type {Applicant, ProfileValue} from './ReviewApplicant'
@@ -20,6 +21,8 @@ const states: Record<string, string> = {pending: 'در انتظار بررسی',
 const roleLabel = (role: string) => role === 'agency' ? 'املاکی' : 'کارشناس'
 
 export default function ProfessionalReviewQueue() {
+    const {user} = useContext(CurrentUserContext)
+    const officeReviewer = user.role === 'agency'
     const [params, setParams] = useSearchParams()
     const activeId = Number(params.get('change')) || undefined
     const {pendingProfileReviews, refreshRoleReviews, lastEvent} = useRealtime()
@@ -105,7 +108,7 @@ export default function ProfessionalReviewQueue() {
                 <Box sx={{bgcolor: 'primary.main', color: 'primary.contrastText', borderRadius: 2, p: 1, display: 'flex'}}><FactCheckOutlined/></Box>
                 <Box sx={{flex: 1}}>
                     <Typography component="h1" variant="h5" fontWeight={900}>بررسی ویرایش پروفایل‌ها</Typography>
-                    <Typography color="text.secondary" variant="body2">درخواست‌های تغییر اطلاعات دفتر املاک و کارشناسان</Typography>
+                    <Typography color="text.secondary" variant="body2">{officeReviewer ? 'ویرایش‌های ارسال‌شده توسط کارشناسان دفتر شما' : 'ویرایش‌های ارسال‌شده توسط مدیران دفاتر املاک'}</Typography>
                 </Box>
                 {!!pendingProfileReviews && <Chip color="warning" label={`${pendingProfileReviews.toLocaleString('fa-IR')} در انتظار بررسی`}/>}
             </Stack>
@@ -124,7 +127,7 @@ export default function ProfessionalReviewQueue() {
                         </TextField>
                         <TextField fullWidth select size="small" label="نقش" value={role}
                             onChange={event => {setRole(event.target.value); setPage(1)}}>
-                            <MenuItem value="">همه</MenuItem><MenuItem value="agency">املاکی</MenuItem><MenuItem value="expert">کارشناس</MenuItem>
+                            <MenuItem value="">همه</MenuItem>{officeReviewer ? <MenuItem value="expert">کارشناس</MenuItem> : <MenuItem value="agency">املاکی</MenuItem>}
                         </TextField>
                     </Stack>
                     <Divider/>

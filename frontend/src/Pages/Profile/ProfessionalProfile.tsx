@@ -41,6 +41,7 @@ function fieldsError(error: unknown, fallback: string) {
 export default function ProfessionalProfile({role, linkedId}: {role: string; linkedId?: number}) {
     const admin = role === 'superadmin'
     const office = role === 'agency'
+    const reviewerName = office ? 'سوپرادمین' : 'مدیر دفتر املاک'
     const {lastEvent} = useRealtime()
     const [state, setState] = useState<ProfileResponse>()
     const [draft, setDraft] = useState<Record<string, Value>>({})
@@ -62,7 +63,7 @@ export default function ProfessionalProfile({role, linkedId}: {role: string; lin
     }, [load])
     useEffect(() => {
         if (lastEvent?.event === 'account.notification' && lastEvent.data?.link?.startsWith('/profile?tab=professional')) {
-            void load().catch(() => {})
+            void load().then(data => {if (data.profile) setDraft(data.profile)}).catch(() => {})
         }
     }, [lastEvent, load])
     const run = async (action: () => Promise<void>) => {
@@ -104,7 +105,7 @@ export default function ProfessionalProfile({role, linkedId}: {role: string; lin
             form.reset()
             setUploads({})
             await load()
-            setNotice('درخواست برای بررسی سوپرادمین ثبت شد.')
+            setNotice(`درخواست برای بررسی ${reviewerName} ثبت شد.`)
         })
     }
     const upload = (name: string, label: string, accept: string) => <Stack spacing={0.5} alignItems="flex-start">
@@ -150,7 +151,7 @@ export default function ProfessionalProfile({role, linkedId}: {role: string; lin
         {state && (admin ? <>
             {state.pending?.length ? state.pending.map(show) : <Alert severity="info">درخواستی در انتظار بررسی نیست.</Alert>}
         </> : <>
-            {waiting && <Alert severity="info">ویرایش پیشنهادی در انتظار تأیید سوپرادمین است.</Alert>}
+            {waiting && <Alert severity="info">ویرایش پیشنهادی در انتظار بررسی {reviewerName} است.</Alert>}
             <Box component="form" onSubmit={submit} aria-label={office ? 'ویرایش پروفایل دفتر' : 'ویرایش پروفایل کارشناسی'}>
                 <Stack component="fieldset" spacing={2} disabled={pending || waiting} sx={{m: 0, p: 0, minWidth: 0, border: 0}}>
                     {office && typeof state.profile?.logo === 'string' && <Box component="img" src={state.profile.logo} alt="لوگوی فعلی دفتر" sx={{width: 72, height: 72, objectFit: 'contain'}}/>}

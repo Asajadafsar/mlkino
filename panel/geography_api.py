@@ -3,6 +3,9 @@ import functools
 import hashlib
 import json
 import math
+import os
+import time
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 import requests
 from django.conf import settings
@@ -166,15 +169,48 @@ class MapTileView(APIView):
         north=math.degrees(math.atan(math.sinh(math.pi*(1-2*y/2**z))))
         south=math.degrees(math.atan(math.sinh(math.pi*(1-2*(y+1)/2**z))))
         if east<40 or west>68 or north<22 or south>43:return HttpResponse(status=404)
-        folder=Path(getattr(settings,'MLKINO_TILE_CACHE_DIR',Path(settings.BASE_DIR)/'.map-cache'))
+        folder=Path(getattr(settings,'MLKINO_TILE_CACHE_DIR',Path(settings.MEDIA_ROOT).parent / 'map-tiles'))
         path=folder/str(z)/str(x)/(str(y)+'.png')
-        import time
-        if path.is_file() and time.time()-path.stat().st_mtime<86400*7: content=path.read_bytes()
-        else:
-            url=getattr(settings,'MLKINO_MAP_TILE_URL','https://tile.openstreetmap.org/{z}/{x}/{y}.png').format(z=z,x=x,y=y)
-            try:
-                r=requests.get(url,headers={'User-Agent':'Melkino/1.0 (+https://panel.mlkino.com)','Referer':request.headers.get('Referer','https://panel.mlkino.com/')},timeout=10);r.raise_for_status()
-                if not r.content.startswith(b'\x89PNG') or len(r.content)>1024*1024:return HttpResponse(status=502)
-                content=r.content;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content)
-            except (requests.RequestException,OSError):return HttpResponse(status=503)
-        response=HttpResponse(content,content_type='image/png');response['Cache-Control']='private, max-age=604800';return response
+        cached = None
+        try:
+            if path.stat().st_size <= 1024 * 1024:
+                cached = path.read_bytes()
+                if not cached.startswith(b'\x89PNG'):
+                    cached = None
+                if cached and time.time() - path.stat().st_mtime < 7 * 86400:
+                    return self.tile_response(cached)
+        except OSError:
+            pass
+
+        url = getattr(settings, 'MLKINO_MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+        try:
+            upstream = requests.get(url.format(z=z, x=x, y=y), headers={
+                'User-Agent': 'MLKino/1.0 (+https://mlkino.com/)',
+                'Referer': 'https://mlkino.com/',
+            }, timeout=(3, 5))
+            upstream.raise_for_status()
+            content = upstream.content
+            if not content.startswith(b'\x89PNG') or len(content) > 1024 * 1024:
+                return self.tile_response(cached, stale=True) if cached else HttpResponse(status=502)
+        except requests.RequestException:
+            return self.tile_response(cached, stale=True) if cached else HttpResponse(status=503)
+
+        temporary = None
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+                temporary = Path(handle.name)
+                handle.write(content)
+            os.replace(temporary, path)
+        except OSError:
+            if temporary:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        return self.tile_response(content)
+
+    def tile_response(self, content, *, stale=False):
+        response = HttpResponse(content, content_type='image/png')
+        response['Cache-Control'] = 'public, max-age=300' if stale else 'public, max-age=604800'
+        return response

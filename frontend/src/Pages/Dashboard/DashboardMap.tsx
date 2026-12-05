@@ -37,10 +37,10 @@ export default function DashboardMap({points, onSelect, matching, mapped, onExpa
         map.current = instance
         layer.current = L.layerGroup().addTo(instance)
         L.control.zoom({position: 'topleft'}).addTo(instance)
-        L.tileLayer(`${PANEL_URL}/locations/tiles/{z}/{x}/{y}.png`, {
+        L.tileLayer(`${PANEL_URL}/public/tiles/{z}/{x}/{y}.png`, {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-            minZoom: 5, maxZoom: 17, crossOrigin: 'use-credentials',
-        }).on('tileerror', () => setTileError(true)).addTo(instance)
+            minZoom: 5, maxZoom: 17,
+        }).on('tileerror', () => setTileError(true)).on('tileload', () => setTileError(false)).addTo(instance)
         let frame = 0
         const resize = () => {
             cancelAnimationFrame(frame)

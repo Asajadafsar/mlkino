@@ -71,6 +71,7 @@ def report(request, records, activities, people):
     counts = {metric: {'total': 0, 'recent': 0, 'previous': 0} for metric in METRICS}
     timeline = {str(start+timedelta(days=i)): dict.fromkeys(METRICS, 0) for i in range(days)}
     groups, distribution, statuses = {}, Counter(), Counter()
+    status_dates = {}
     selected_files, selected_requests, selected_contracts = [], [], []
     def add(metric, created_at, data, creator, office_id):
         day = timezone.localdate(created_at)
@@ -115,7 +116,11 @@ def report(request, records, activities, people):
             distribution[data.get('propertyType') or 'سایر'] += 1
         else:
             selected_requests.append(row)
-            statuses[data.get('requestStatus') or 'جدید'] += 1
+            status = str(data.get('requestStatus') or data.get('status') or 'جدید')
+            statuses[status] += 1
+            date = str(timezone.localdate(row.created_at))
+            if date in timeline:
+                status_dates.setdefault(status, Counter())[date] += 1
     for row in activities:
         if period_only and not start <= timezone.localdate(row.created_at) <= today:
             continue
@@ -146,6 +151,7 @@ def report(request, records, activities, people):
     return {'counts': counts, 'groups': ordered, 'group_by': group_by, 'days': days, 'start': str(start), 'end': str(today),
         'timeline': [{'date': d, **v} for d,v in timeline.items()],
         'distribution': [{'label': label, 'count': count} for label,count in distribution.most_common()],
+        'request_status_timeline': [{'label': label, 'days': dict(by_day)} for label, by_day in status_dates.items()],
         'request_statuses': [{'label': label, 'count': count} for label,count in statuses.most_common()],
         'offices': [{'id': str(pk), 'name': name} for pk,name in office_names.items()],
         'experts': [{'id': str(pk), 'name': name} for pk,name in expert_names.items()],

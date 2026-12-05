@@ -47,7 +47,7 @@ body {
   flex-direction: column;
   color: var(--foreground);
   background: var(--background);
-  font-family: var(--font-vazirmatn), Arial, sans-serif;
+  font-family: var(--mlkino-font, var(--font-vazirmatn), Arial, sans-serif);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -64,3 +64,9 @@ a {
 }
 
 body { background-image: radial-gradient(ellipse at 80% 10%, #edf2ff 0, transparent 45%), radial-gradient(ellipse at 10% 30%, #f2eefe 0, transparent 50%); }
+
+@font-face {font-family: Samim; src: url("/fonts/Samim-FD.woff2") format("woff2"); font-weight: 400; font-display: swap;}
+@font-face {font-family: Samim; src: url("/fonts/Samim-Bold-FD.woff2") format("woff2"); font-weight: 700 900; font-display: swap;}
+
+.public-map-pin {background:#2168ec;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 9px #102e6c82;}
+.leaflet-popup-content {font-family:var(--mlkino-font,Vazirmatn,sans-serif);}

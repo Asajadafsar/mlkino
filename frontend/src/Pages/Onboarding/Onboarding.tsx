@@ -235,6 +235,8 @@ export default function Onboarding() {
     const showReviewHistory = reviewHistory ?? (role === UserRole.SUPERADMIN && !!linkedApplication && !!state?.reviewed.some(row => row.id === linkedApplication))
     const rows = (showReviewHistory ? state?.reviewed || [] : role === UserRole.AGENCY ? [...(state?.incoming || []), ...(state?.reviewed || [])] : state?.incoming || []).filter(row => (reviewFilter === 'all' || row.status === reviewFilter) && (reviewKind === 'all' || row.kind === reviewKind) && [row.name, row.phone, row.profile?.agency_name, row.profile?.office_city].join(' ').includes(reviewQuery.trim()))
     const reviewed = rows.find(row => row.id === (selectedReview ?? linkedApplication)) || rows[0]
+    const profileReviews = (role === UserRole.SUPERADMIN || role === UserRole.AGENCY) && !user.managed_session &&
+        <Button component={Link} to="/profile-review" variant="outlined">بررسی ویرایش پروفایل‌ها</Button>
     const ownHistory = <section className="workflow-history"><SectionTitle>وضعیت درخواست‌های قبلی شما</SectionTitle>{state?.own.length ? state.own.map(row => <div className={'workflow-history-row' + (row.id === linkedApplication ? ' is-linked' : '')} key={row.id}><PersonAddAltRounded/><strong>{applicationNames[row.kind]}</strong><time>{date(row.created_at)}</time><Status status={row.status}/>{row.completion_percent !== undefined && <span>تکمیل اطلاعات دفتر · {number(row.completion_percent)}٪</span>}{(row.status === 'rejected' || row.status === 'fix') && row.details.review_note && <p className="workflow-history-note">{row.status === 'rejected' ? 'علت رد: ' : 'توضیح اصلاح: '}{row.details.review_note}</p>}</div>) : <p className="workflow-empty">هنوز درخواستی ثبت نشده است.</p>}</section>
     const chooseTier = (id: string) => {setTier(id);setMode('upgrade');setTerms(false)}
     const formField = (name: string, label: string, required = true, initial?: string | boolean | null) => <TextField name={name} label={label} required={required} defaultValue={typeof initial === 'string' ? initial : undefined} size="small" fullWidth/>
@@ -302,6 +304,7 @@ export default function Onboarding() {
     </>
     return <div className="onboarding-page">
         {hero}
+        {profileReviews}
         {paymentStatus && <Alert severity={paymentStatus.severity}>{paymentStatus.text}</Alert>}
         {error && !(mobile && inApplication) && <Alert severity="error" role="alert">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
         {!state && (busy ? <div className="workflow-loading"><CircularProgress aria-label="دریافت درخواست‌ها"/></div> : <Button onClick={() => run(load)}>تلاش دوباره</Button>)}

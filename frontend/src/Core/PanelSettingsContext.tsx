@@ -57,11 +57,13 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
             icon.href = settings.branding.favicon
         }
     }, [settings])
+    const font = {default: 'Samim, Tahoma, sans-serif', samim: 'Samim, Tahoma, sans-serif',
+        vazirmatn: 'Vazirmatn, Tahoma, sans-serif', system: 'system-ui, Tahoma, sans-serif'}[settings.typography.family]
     useEffect(() => {
         const root = document.documentElement
         const appearance = settings.theme
         const properties = {
-            '-body-scale': settings.typography.body / 100, '-heading-scale': settings.typography.heading / 100,
+            '-font': font, '-body-scale': settings.typography.body / 100, '-heading-scale': settings.typography.heading / 100,
             '-menu-scale': settings.typography.menu / 100, '-sidebar-bg': appearance.sidebarBackground,
             '-sidebar-text': appearance.sidebarText, '-sidebar-active': appearance.sidebarActive,
             '-header-bg': appearance.headerBackground, '-header-text': appearance.headerText,
@@ -78,7 +80,7 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
             root.style.removeProperty('--mlkino' + key)
             root.removeAttribute('data-mlkino' + key)
         }}
-    }, [settings.theme, settings.typography])
+    }, [settings.theme, settings.typography, font])
     const theme = useMemo(() => {
         const colors = settings.theme
         const mode = colors.mode === 'system' ? (dark ? 'dark' : 'light') : colors.mode
@@ -86,6 +88,7 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
         const background = darkMode && colors.background === SETTINGS_DEFAULTS.theme.background ? '#111827' : colors.background
         const mainText = darkMode && colors.text === SETTINGS_DEFAULTS.theme.text ? '#f1f5f9' : colors.text
         return createTheme(AppTheme, {
+            typography: {fontFamily: font},
             palette: {
                 mode, primary: {main: colors.primary, ...(colors.buttonText ? {contrastText: colors.buttonText} : {})},
                 secondary: {main: colors.secondary}, success: {main: colors.success},
@@ -95,7 +98,7 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
                 divider: colors.divider || (darkMode ? '#334155' : '#e7ecf4'),
             },
         })
-    }, [settings.theme, settings.typography, dark])
+    }, [settings.theme, font, dark])
     const save = async (value: PanelSettingsState) => {
         const response = await api.patch('settings/', value)
         setSettings(normalizePanelSettings(response.data.data))

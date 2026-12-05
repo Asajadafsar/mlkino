@@ -26,7 +26,7 @@ import {validatePropertySearch} from '../../Components/Estate/AdvancedPropertySe
 import {OfficeCodeCard} from '../../Components/OfficeCodeCard'
 import './dashboard.css'
 export interface FilterState {year:number;month:string}
-type Overview=DashboardSnapshot & {search_location?: SearchValues}
+type Overview=DashboardSnapshot & {search_location?: SearchValues; featured_files?: FileRecord[]}
 const metrics=[{key:'files',title:'ملک ثبت‌شده',link:'/files',icon:<HomeOutlined/>,color:'#0866ff'},{key:'requests',title:'درخواست جدید',link:'/requests',icon:<AssignmentOutlinedIcon/>,color:'#ef8a35'},{key:'customers',title:'مشتری',link:'/customers',icon:<PeopleOutlineRoundedIcon/>,color:'#25b883'},{key:'contracts',title:'قرارداد',link:'/contracts',icon:<DescriptionOutlinedIcon/>,color:'#6369e9'},{key:'experts',title:'مشاور',link:'/users/expert',icon:<PeopleOutlineRoundedIcon/>,color:'#28b662'},{key:'followups',title:'پیگیری',link:'/follow-ups',icon:<NotificationsNoneRoundedIcon/>,color:'#9857f7'}]
 export default function DashboardLayout(){
  const {user,setUser}=useContext(CurrentUserContext),{settings}=usePanelSettings()
@@ -45,10 +45,20 @@ export default function DashboardLayout(){
  const localArea=user.role==='agency'||user.role==='expert'
  const defaultArea=localArea?(overview?.search_location||{province:user.province||'',city:user.city||''}):{}
  const searchValues={...draft,...defaultArea}
- const [featured,setFeatured]=useState<FileRecord[]>([]),[latestFiles,setLatestFiles]=useState<FileRecord[]>([]),[latestRequests,setLatestRequests]=useState<any[]>([]),[propertyError,setPropertyError]=useState('')
- useEffect(()=>{let active=true;Promise.allSettled([DataProvider.get<{results:FileRecord[]}>('files/',{page_size:100}),DataProvider.get<{results:FileRecord[]}>('files/',{page_size:5}),DataProvider.get<{results:any[]}>('requests/',{page_size:100})]).then(results=>{if(!active)return;const [special,latest,requests]=results;if(special.status==='fulfilled'&&Array.isArray(special.value.data.results))setFeatured(special.value.data.results.filter(file=>!!(file as any).featured||!!(file as any).pinned).slice(0,12));else if(special.status==='rejected')setPropertyError('دریافت املاک ویژه انجام نشد.');if(latest.status==='fulfilled'&&Array.isArray(latest.value.data.results))setLatestFiles(latest.value.data.results);if(requests.status==='fulfilled'&&Array.isArray(requests.value.data.results))setLatestRequests(requests.value.data.results)});return()=>{active=false}},[retry])
+ const [latestFiles,setLatestFiles]=useState<FileRecord[]>([]),[latestRequests,setLatestRequests]=useState<any[]>([])
+ useEffect(()=>{
+  if(admin)return
+  let active=true
+  DataProvider.get<{results:FileRecord[]}>('files/',{page_size:5,stats:'0'}).then(({data})=>{
+   if(active && Array.isArray(data.results))setLatestFiles(data.results)
+  }).catch(()=>{})
+  DataProvider.get<{results:any[]}>('requests/',{page_size:5,stats:'0'}).then(({data})=>{
+   if(active && Array.isArray(data.results))setLatestRequests(data.results)
+  }).catch(()=>{})
+  return()=>{active=false}
+ },[admin,retry])
  useEffect(()=>{const timer=setInterval(()=>setRetry(x=>x+1),30000);return()=>clearInterval(timer)},[])
- const key=JSON.stringify({presence:'all',detail:'1',map_layers:'files'})
+ const key=JSON.stringify({presence:'all',detail:'1',map_layers:'files',include_featured:'1'})
  useEffect(()=>{let active=true;setBusy(true);const timer=setTimeout(()=>{DataProvider.get<Overview>('dashboard/estate-overview/',JSON.parse(key)).then(r=>{if(active){setOverview(r.data);setOverviewError('')}}).catch(e=>{if(active)setOverviewError(e.response?.data?.message||'دریافت آمار انجام نشد.')}).finally(()=>{if(active)setBusy(false)})},250);return()=>{active=false;clearTimeout(timer)}},[key,retry])
  const changeSearch=(values:SearchValues)=>{
   if(localArea){
@@ -88,10 +98,10 @@ export default function DashboardLayout(){
     values={searchValues} onChange={changeSearch} onSearch={showResults}/>
   </DialogContent>
  </Dialog>
- <div className="dash-property-map-row"><DashboardFeatured files={featured} error={propertyError}/>
+ <div className={overview?.featured_files ? "dash-property-map-row" : undefined}>{overview?.featured_files && <DashboardFeatured files={overview.featured_files}/>}
  <DashboardExplorer compact role={user.role} onOffices={setOffices} searchRequest={searchRequest} revision={retry}
     admin={admin} manager={manager} filters={filters} onChange={setFilters}/></div>
- <DashboardReporting admin={admin}/>
+ <DashboardReporting admin={admin} office={user.role==='agency'}/>
  {!admin&&<DashboardRecent data={overview} files={latestFiles} requests={latestRequests} manager={manager} hideSummary/>}
  <FilteredReportCard title="شاخص فایل‌های ثبت‌شده" kind="market"/>
  </Box>

@@ -36,7 +36,7 @@ function App() {
                             <CustomizedSnackbars />
                             <LoadingBackdrop />
                             <QueryParamProvider adapter={ReactRouter6Adapter}>
-                                <Suspense fallback={<Stack alignItems="center" gap={2} sx={{p:6}}><CircularProgress aria-label="بارگذاری پنل"/><Typography>در حال آماده‌سازی پنل…</Typography></Stack>}><Routes>
+                                <Suspense fallback={<Stack alignItems="center" gap={2} sx={{p:6}}><CircularProgress aria-label="بارگذاری پنل"/><Typography>لود پنل</Typography></Stack>}><Routes>
                                     <Route path="/" element={<LandingEntry/>} />
                                     <Route path="/*" element={<Home />} />
                                     <Route path="login" element={<LoginPage />} />

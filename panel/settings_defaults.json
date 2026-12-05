@@ -200,6 +200,7 @@
     "request.rent.floorPreferences": true
   },
   "typography": {
+    "family": "default",
     "body": 100,
     "heading": 100,
     "menu": 100
