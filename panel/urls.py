@@ -14,6 +14,9 @@ from .property_api import PropertyListView, PropertyDetailView
 from .call_config import CallConfigView
 from .sms_api import SmsMonitoringView
 
+from .divar_api import (DivarAssetsView, DivarCallbackView, DivarConnectionView, DivarCopyView,
+                        DivarListingDetailView, DivarListingView, DivarOperationView)
+
 from django.urls import path
 from panel import views
 from .settings_api import PanelSettingsView
@@ -23,6 +26,13 @@ app_name = "panel"
 from .settings_api import PanelAppearanceView
 
 urlpatterns = [
+    path('advertisements/', DivarListingView.as_view()),
+    path('advertisements/connection/', DivarConnectionView.as_view()),
+    path('advertisements/connection/callback/', DivarCallbackView.as_view()),
+    path('advertisements/assets/<str:collection>/', DivarAssetsView.as_view()),
+    path('advertisements/<int:pk>/', DivarListingDetailView.as_view()),
+    path('advertisements/<int:pk>/copy/', DivarCopyView.as_view()),
+    path('advertisements/<int:pk>/<str:action>/', DivarOperationView.as_view()),
     path("sms-monitoring/", SmsMonitoringView.as_view()),
     path('expert-profile/<int:pk>/', ExpertProfileView.as_view()),
     path('public/catalog/',PublicCatalogView.as_view()),

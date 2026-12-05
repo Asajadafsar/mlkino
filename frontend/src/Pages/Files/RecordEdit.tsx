@@ -1,6 +1,7 @@
 import {useContext,useEffect,useState} from 'react'
 import {Link,useNavigate,useParams} from 'react-router-dom'
 import {Alert,Box,Button,CircularProgress,Paper,Stack,Typography} from '@mui/material'
+import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import {CurrentUserContext} from '../../Core/CurrentUser'
 import {PropertyDetailDialog} from './PropertyCard/PropertyDetailDialog'
 import {DataProvider} from '../../Core/DataProvider'
@@ -15,6 +16,7 @@ import LocationOnRoundedIcon from '@mui/icons-material/LocationOnRounded'
 import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
 import './recordEdit.css'
 export function RecordEdit({mode}:{mode:'file'|'request'}) {
+ const {settings}=usePanelSettings()
  const {id}=useParams(), {user}=useContext(CurrentUserContext), navigate=useNavigate();const resource=mode==='file'?'files':'requests'
  const [publishBusy,setPublishBusy]=useState(false),[publishError,setPublishError]=useState('')
  const [initial,setInitial]=useState<PropertyType|null>(null),[value,setValue]=useState<PropertyType|null>(null),[error,setError]=useState(''),[readOnly,setReadOnly]=useState(false)
@@ -46,7 +48,7 @@ export function RecordEdit({mode}:{mode:'file'|'request'}) {
    <Button variant={published?'outlined':'contained'} disabled={publishBusy} onClick={publishRequest}>{published?'انتقال به پیش‌نویس':'انتشار درخواست'}</Button>
   </Stack>
   {publishError&&<Alert severity="error" sx={{mt:1.5}}>{publishError}</Alert>}
- </Paper>}<div id="record-form"><EditPage resource={resource} title={mode==='file'?'جزئیات و ویرایش فایل':'جزئیات و ویرایش درخواست'} formDetails={value} initialData={initial} hasChange={false} buildRequestData={recordPayload}><PropertyRecordForm editMode mode={mode} property={value} setProperty={setValue as any} resource={resource}/></EditPage></div></Box>
+ </Paper>}{settings.features.advertisements && <Button component={Link} to={`/advertisements?record=${id}`} variant="outlined" sx={{mb:2}}>آماده‌سازی آگهی در دیوارکوب</Button>}<div id="record-form"><EditPage resource={resource} title={mode==='file'?'جزئیات و ویرایش فایل':'جزئیات و ویرایش درخواست'} formDetails={value} initialData={initial} hasChange={false} buildRequestData={recordPayload}><PropertyRecordForm editMode mode={mode} property={value} setProperty={setValue as any} resource={resource}/></EditPage></div></Box>
 }
 
 function ChipLabel({active}:{active:boolean}){return <span className={active?'record-detail-status active':'record-detail-status'}>{active?'فعال':'پیش‌نویس'}</span>}

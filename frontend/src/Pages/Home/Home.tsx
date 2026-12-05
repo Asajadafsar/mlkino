@@ -40,9 +40,6 @@ import {ReminderList} from '../Reminder/List/ReminderList'
 import {ReminderEdit} from '../Reminder/Edit/ReminderEdit'
 import {CustomersList} from '../Customers/List/CustomersList'
 import {CustomersEdit} from '../Customers/Edit/CustomersEdit'
-import {AdvertisementsCreate} from '../Advertisements/Create/AdvertisementsCreate'
-import {AdvertisementsList} from '../Advertisements/List/AdvertisementsList'
-import {AdvertisementsEdit} from '../Advertisements/Edit/AdvertisementsEdit'
 import {OwnersList} from '../Owners/List/OwnersList'
 import {OwnersEdit} from '../Owners/Edit/OwnersEdit'
 import {PartnersList} from '../Partners/List/PartnersList'
@@ -97,6 +94,7 @@ const CapabilitiesList=lazy(()=>import('../Plans/CapabilitiesList'))
 const Archives=lazy(()=>import('../Archives/ArchiveWorkspace').then(m=>({default:m.Archives})))
 const Reports=lazy(()=>import('../Workflows/Reports').then(m=>({default:m.Reports})))
 const WorkflowPage=lazy(()=>import('../Workflows/WorkflowPage').then(m=>({default:m.WorkflowPage})))
+const Divarkoob=lazy(()=>import('../Advertisements/Divarkoob'))
 const WorkflowOverview=lazy(()=>import('../Workflows/WorkflowOverview').then(m=>({default:m.WorkflowOverview})))
 const RoutingSettings=lazy(()=>import('../Workflows/RoutingSettings').then(m=>({default:m.RoutingSettings})))
 const SmsMonitoring=lazy(()=>import("../Settings/SmsMonitoring"))
@@ -105,7 +103,6 @@ const WorkspaceRoles=lazy(()=>import('../Workflows/WorkspaceRoles').then(m=>({de
 function FeatureRouteGuard({children}:{children:React.ReactNode}){
  const {settings,loading}=usePanelSettings(),location=useLocation();const key=location.pathname.split('/')[1];
  if(loading)return <Stack alignItems="center" p={5}><CircularProgress aria-label="دریافت تنظیمات دسترسی"/></Stack>
- if(key==='advertisements')return <ComingSoon/>
  const feature=location.pathname==='/files/create' ? 'fileCreation' : location.pathname.startsWith('/users/expert')
   ? 'experts' : ({views:'visits','landlord-tenant':'landlordTenant',owners:'crm',customers:'crm'} as Record<string,string>)[key]||key
  if(location.pathname === '/users/expert/collaboration' && settings.features['role-applications'] === false)
@@ -113,7 +110,6 @@ function FeatureRouteGuard({children}:{children:React.ReactNode}){
  if(key!=='settings'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
  return <>{children}</>
 }
-function ComingSoon(){return <Alert severity="info">دیوارکوب — به‌زودی. این بخش هنوز برای استفاده عمومی فعال نشده است.</Alert>}
 
 export function Home(props) {
     const reduxStore = useStore<RootState>()
@@ -382,10 +378,10 @@ export function Home(props) {
                         {/* ...........advertisements.......... */}
                         <Route
                             path="advertisements/create"
-                            element={<ComingSoon/>}
+                            element={<Divarkoob/>}
                         />
-                        <Route path="advertisements" element={<ComingSoon/>} />
-                        <Route path="advertisements/:id" element={<ComingSoon/>} />
+                        <Route path="advertisements" element={<Divarkoob/>} />
+                        <Route path="advertisements/:id" element={<Divarkoob/>} />
                         {/* ...........Partners.......... */}
 
                         <Route path="partners" element={<PartnersList />} />

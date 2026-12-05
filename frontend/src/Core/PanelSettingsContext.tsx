@@ -9,7 +9,7 @@ import {SETTINGS_DEFAULTS} from '../Pages/Settings/defaults'
 import {AppTheme} from '../Theme'
 import {normalizePanelSettings} from './normalizePanelSettings'
 
-const Context = createContext({settings: SETTINGS_DEFAULTS, loading: false, error: '', save: async (_settings: PanelSettingsState) => {}})
+const Context = createContext({settings: SETTINGS_DEFAULTS, loading: false, error: '', save: async (_settings: Partial<PanelSettingsState>) => {}})
 export const usePanelSettings = () => useContext(Context)
 
 export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
@@ -99,7 +99,7 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
             },
         })
     }, [settings.theme, font, dark])
-    const save = async (value: PanelSettingsState) => {
+    const save = async (value: Partial<PanelSettingsState>) => {
         const response = await api.patch('settings/', value)
         setSettings(normalizePanelSettings(response.data.data))
         setError('')
