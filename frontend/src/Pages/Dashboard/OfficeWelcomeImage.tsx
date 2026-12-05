@@ -7,7 +7,7 @@ import api from '../../Core/Request'
 
 const url = ACCOUNTS_URL + '/office-dashboard-image/'
 
-export default function OfficeWelcomeImage({current, fallback, onChange}: {current?: string | null; fallback: string; onChange: (image: string | null) => void}) {
+export default function OfficeWelcomeImage({current, fallback, onChange, onHero = true}: {current?: string | null; fallback: string; onChange: (image: string | null) => void; onHero?: boolean}) {
     const [open, setOpen] = useState(false)
     const [file, setFile] = useState<File>()
     const [preview, setPreview] = useState('')
@@ -44,7 +44,7 @@ export default function OfficeWelcomeImage({current, fallback, onChange}: {curre
 
     return <>
         <Button size="small" startIcon={<ImageOutlined/>} onClick={() => {setError(''); setNotice(''); setFile(undefined); setOpen(true)}}
-            sx={{alignSelf: 'start', color: '#fff', bgcolor: '#13315ec9', '&:hover': {bgcolor: '#1e4478'}, border: '1px solid #ffffff73', borderRadius: 2}}>
+            variant="outlined" sx={onHero ? {alignSelf: 'start', color: '#fff', bgcolor: '#13315ec9', '&:hover': {bgcolor: '#1e4478'}, borderColor: '#ffffff73'} : {alignSelf: 'start'}}>
             تغییر تصویر پیشخوان کارشناسان
         </Button>
         <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="sm">

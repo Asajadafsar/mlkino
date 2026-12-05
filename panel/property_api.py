@@ -60,7 +60,15 @@ def scope(user):
     offices=AgencyExpertLink.objects.filter(expert=user).values_list('agency_id',flat=True)
     return qs.filter(Q(created_by=user, assigned_expert=None)|Q(assigned_expert=user)).filter(Q(office__isnull=True)|Q(office=user)|Q(office_id__in=offices))
 
+def is_self_service(row):
+    if row.kind == 'file':
+        return row.data.get('ownerSubmission') is True
+    return row.data.get('selfServiceRequest', row.created_by.role == 'user') is True
+
+
 def property_responsible_user(row):
+    if row.office_id and not row.assigned_expert_id and is_self_service(row):
+        return row.office
     contact = row.assigned_expert or row.created_by
     if row.office_id and contact.role == 'agency' and contact.pk != row.office_id:
         return row.office
@@ -316,8 +324,9 @@ def serialize(row,user=None):
         if county := county_name(str(result['province']), str(result['city'])):
             result['county'] = county
     if user is not None and user.role in ('agency', 'expert', 'superadmin'):
-        result['created_by_name'] = row.created_by.full_name
-        result['created_by_avatar'] = row.created_by.avatar.url if row.created_by.avatar else None
+        author = property_responsible_user(row)
+        result['created_by_name'] = author.full_name
+        result['created_by_avatar'] = author.avatar.url if author.avatar else None
     if row.kind == 'file':
         contact = property_contact(row)
         result.pop('work_phone', None)
@@ -462,7 +471,12 @@ class PropertyListView(APIView):
         professional=request.user.role in ('agency','expert')
         data['source']='panel' if professional else 'landing'
         if kind=='request':data['selfServiceRequest']=not professional;data['requesterType']='customer'
-        row=PropertyRecord.objects.create(kind=kind,created_by=request.user,data=data,office_id=workspace(request.user) if request.user.role in ('agency','expert') else None,assigned_expert=request.user if request.user.role=='expert' else None)
+        if not professional and kind == 'request':
+            data['publicationStatus'] = 'draft' if data.get('publicationStatus') == 'draft' else 'pending'
+        row=PropertyRecord.objects.create(kind=kind,created_by=request.user,data=data,
+            publication_state='pending' if not professional and data.get('publicationStatus') == 'pending' else 'draft',
+            office_id=workspace(request.user) if professional else None,
+            assigned_expert=request.user if request.user.role=='expert' else None)
         if professional and (kind != 'file' or data.get('ownerPhone')):
             touch_contact(row,request.user)
         audit(request.user,'property.created','property',row.pk,property=row)
@@ -478,7 +492,10 @@ class PropertyDetailView(APIView):
         if request.user.role=='expert':
             from .workflow_services import require_expert_permission
             require_expert_permission(request.user,'can_manage_files' if kind=='file' else 'can_manage_requests',row.office_id)
-        return envelope(serialize(row,request.user))
+        data = serialize(row, request.user)
+        if request.user.role == 'user':
+            data['can_edit'] = not (row.assigned_expert_id or (row.office_id and row.referrals.filter(status='accepted').exists()))
+        return envelope(data)
     @transaction.atomic
     def patch(self,request,kind,pk):
         require_estate_write(request.user)
@@ -489,7 +506,9 @@ class PropertyDetailView(APIView):
             from .workflow_services import require_expert_permission
             require_expert_permission(request.user,'can_manage_files' if kind=='file' else 'can_manage_requests',row.office_id)
         if request.user.role not in ('agency','expert'):
-            if row.assigned_expert_id:raise PermissionDenied('این پرونده به کارشناس سپرده شده است؛ تغییرات را با مسئول پرونده هماهنگ کنید.')
+            if row.assigned_expert_id or (row.office_id and row.referrals.filter(status='accepted').exists()):raise PermissionDenied('این پرونده به کارشناس سپرده شده است؛ تغییرات را با مسئول پرونده هماهنگ کنید.')
+        elif row.referrals.filter(status='market').exists():
+            raise PermissionDenied('ابتدا پرونده را از کارتابل سیستم ارجاع بپذیرید.')
         if row.created_by_id!=request.user.pk and row.assigned_expert_id!=request.user.pk and not (request.user.role=='agency' and row.office_id==request.user.pk): raise PermissionDenied('ویرایش این پرونده مجاز نیست.')
         data = validate_payload(request, kind, row.data)
         old_data = row.data
@@ -498,8 +517,14 @@ class PropertyDetailView(APIView):
             or all(old_data.get(key) for key in ('ownerName', 'ownerPhone', 'address', 'area'))
         ):
             require_file_fields(data)
+        if is_self_service(row):
+            data['requesterType'] = 'owner' if kind == 'file' else 'customer'
+        if request.user.role == 'user' and is_self_service(row):
+            queued = row.publication_state == 'pending' or data.get('publicationStatus') == 'pending'
+            row.publication_state = 'pending' if queued else 'draft'
+            data['publicationStatus'] = row.publication_state
         row.data = data
-        row.save(update_fields=['data','updated_at'])
+        row.save(update_fields=['data', 'publication_state', 'updated_at'])
         if kind == 'file' and request.user.role in ('expert', 'agency') and data.get('ownerPhone') and any(
             data.get(key) != old_data.get(key) for key in ('ownerName', 'ownerPhone', 'ownerPhone2', 'ownerJob')
         ):

@@ -11,7 +11,7 @@ from rest_framework.exceptions import ValidationError
 from .models import PropertyRecord,AgencyExpertLink,VisitSlot
 from .settings_api import envelope
 from .settings_runtime import system_settings
-from .property_api import normalize, property_type, record_field, property_contact
+from .property_api import normalize, property_type, record_field, property_contact, property_responsible_user
 from .geography_api import IranLocationsView,MapTileView,county_name
 from .workflow_services import feature
 
@@ -50,12 +50,14 @@ def public_serialize(row):
     if not isinstance(result.get('images',[]),list):result['images']=[]
     result['images']=[x for x in result.get('images',[]) if isinstance(x,str) and x.startswith(('https://','http://'))][:15]
     result.update(id=row.pk,kind=row.kind,featured=row.featured or getattr(row, "paid_promotion", False),created_at=row.created_at.isoformat(),title=row.data.get('title') or f'{row.data.get("propertyType", "ملک")} {row.data.get("city", "")}')
-    expert = property_contact(row) if row.kind == 'file' else row.assigned_expert
+    expert = property_contact(row) if row.kind == 'file' else (
+        property_responsible_user(row) if row.assigned_expert_id or row.office_id else None
+    )
     if row.kind == 'file':
         result['allowOnlineChat'] = row.data.get('allowOnlineChat') is not False
         result['workPhone'] = expert.phone if expert else None
     result['expert'] = {
-        'id': expert.pk, 'name': expert.full_name, 'work_phone': result.get('workPhone'), 'profile_available': expert.role == 'expert',
+        'id': expert.pk, 'name': (getattr(getattr(expert, 'agency_profile', None), 'agency_name', '') or expert.full_name), 'work_phone': result.get('workPhone'), 'profile_available': expert.role == 'expert',
     } if expert else None
     office=row.office
     result['office']={'id':office.pk,'name':getattr(getattr(office,'agency_profile',None),'agency_name',office.full_name)} if office else None
