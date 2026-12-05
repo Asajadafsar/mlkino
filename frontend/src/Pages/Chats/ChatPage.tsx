@@ -9,6 +9,8 @@ import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineR
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import {apiErrorMessage} from '../../Core/ApiError'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded'
@@ -18,10 +20,9 @@ import {usePanelSettings} from '../../Core/PanelSettingsContext';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import {useSearchParams,Link} from 'react-router-dom'
 import {DataProvider} from '../../Core/DataProvider'
-import APP_URL from '../../Core/APP_URL'
 import {CurrentUserContext} from '../../Core/CurrentUser'
 import {useRealtime} from '../../Core/RealtimeContext'
-import {TicketAttachment} from '../Tickets/TicketAttachment'
+import {ChatAttachment, PendingAttachment} from './ChatAttachment'
 import {ChatMessage, ChatPeer, Conversation, mergeMessages} from './types'
 
 const roleNames: Record<string, string> = {superadmin: 'مدیریت', agency: 'املاکی', expert: 'کارشناس', user: 'کاربر'}
@@ -42,6 +43,7 @@ export default function ChatPage() {
     const [sending, setSending] = useState(false)
     const [body, setBody] = useState('')
     const [attachment, setAttachment] = useState<File | null>(null)
+    const [uploadProgress, setUploadProgress] = useState<number>()
     const [error, setError] = useState('')
     const [search, setSearch] = useState('')
     const [chatTab,setChatTab]=useState('all')
@@ -55,6 +57,7 @@ export default function ChatPage() {
     const [typing, setTyping] = useState(false)
     const bottom = useRef<HTMLDivElement>(null)
     const fileInput = useRef<HTMLInputElement>(null)
+    const imageInput = useRef<HTMLInputElement>(null)
     const typingTimer = useRef<ReturnType<typeof setTimeout>>()
     const lastTyping = useRef(0)
     const selectedRef = useRef(selectedId)
@@ -111,18 +114,39 @@ export default function ChatPage() {
         try {const response = await DataProvider.post<Conversation>('chats/', {data: {user_id: peer.id}}); await reload(); setNewOpen(false); choose(response.data.id);if(newCall){startCall(response.data);setNewCall(false)}}
         catch (error: any) {setError(error.message)}
     }
+    const selectAttachment = (file?: File) => {
+        if (!file) return
+        if (!/\.(jpe?g|png|webp|avif|pdf|docx|xlsx|zip|mp3|ogg|wav|m4a|webm)$/i.test(file.name)) {
+            setError('فرمت پیوست پشتیبانی نمی‌شود.')
+        } else if (file.size > 10 * 1024 * 1024) {
+            setError('حداکثر حجم پیوست ۱۰ مگابایت است.')
+        } else {
+            setError('')
+            setAttachment(file)
+        }
+    }
     const submit = async () => {
         if (!selectedId || sending || (!body.trim() && !attachment)) return
         const id = selectedId
         setSending(true); setError('')
         try {
             let data: FormData | Record<string, unknown> = {body: body.trim()}
-            if (attachment) {data = new FormData(); data.append('body', body.trim()); data.append('attachment', attachment)}
-            const response = await DataProvider.post<ChatMessage>(`chats/${id}/messages/`, {data})
+            if (attachment) {
+                data = new FormData()
+                data.append('body', body.trim())
+                data.append('attachment', attachment)
+                setUploadProgress(0)
+            }
+            const response = await DataProvider.post<ChatMessage>(`chats/${id}/messages/`, {
+                data,
+                ...(attachment ? {onUploadProgress: (event: ProgressEvent) => {
+                    if (event.total > 0) setUploadProgress(Math.min(100, Math.round(event.loaded / event.total * 100)))
+                }} : {}),
+            })
             if (selectedRef.current === id) {setMessages(previous => mergeMessages(previous, [response.data])); setBody(''); setAttachment(null)}
             await reload()
-        } catch (error: any) {setError(error.message || 'ارسال انجام نشد. متن پیام حفظ شده است.')}
-        finally {setSending(false)}
+        } catch (reason) {setError(apiErrorMessage(reason, 'ارسال انجام نشد. متن و پیوست پیام حفظ شده‌اند.'))}
+        finally {setSending(false); setUploadProgress(undefined)}
     }
     const older = async () => {
         if (!selectedId || !messages.length) return
@@ -150,7 +174,7 @@ export default function ChatPage() {
                     {!filtered.length && <Stack sx={{p: 4, textAlign: 'center'}} alignItems="center" spacing={1}><ChatBubbleOutlineRoundedIcon sx={{fontSize: 38, color: '#b5c8ec'}} /><Typography color="text.secondary">هنوز گفتگویی ندارید</Typography><Button onClick={() => {setNewCall(false);setNewOpen(true)}}>شروع اولین گفتگو</Button></Stack>}
                     {filtered.map(chat => <ListItemButton className="chat-inbox-item" key={chat.id} selected={selectedId === chat.id} onClick={() => choose(chat.id)} sx={{p: 2, borderBottom: '1px solid', borderColor: 'divider', gap: 1.5, '&.Mui-selected': {bgcolor: '#edf4ff', borderLeft: '3px solid #246bfd'}}}>
                         <Badge badgeContent={chat.unread_count} color="primary"><Avatar src={chat.peer.avatar || undefined} sx={{bgcolor: '#e9effc', color: '#4974c0'}}>{chat.peer.full_name?.[0] || 'م'}</Avatar></Badge>
-                        <Box sx={{minWidth: 0, flex: 1}}><Stack direction="row" justifyContent="space-between"><Typography fontSize={13} fontWeight={700} noWrap>{chat.peer.full_name || `کاربر #${chat.peer.id}`}</Typography><Typography variant="caption" color="text.secondary">{time(chat.updated_at)}</Typography></Stack><Typography className="chat-preview" fontSize={11} color="text.secondary" noWrap>{chat.last_message?.deleted_at ? 'پیام حذف شده' : chat.last_message?.body || (chat.last_message?.attachment ? 'فایل پیوست' : 'شروع گفتگو')}</Typography></Box>
+                        <Box sx={{minWidth: 0, flex: 1}}><Stack direction="row" justifyContent="space-between"><Typography fontSize={13} fontWeight={700} noWrap>{chat.peer.full_name || `کاربر #${chat.peer.id}`}</Typography><Typography variant="caption" color="text.secondary">{time(chat.updated_at)}</Typography></Stack><Typography className="chat-preview" fontSize={11} color="text.secondary" noWrap>{chat.last_message?.deleted_at ? 'پیام حذف شده' : chat.last_message?.body || (chat.last_message?.attachment ? chat.last_message.attachment_type === 'image' ? 'عکس' : 'فایل پیوست' : 'شروع گفتگو')}</Typography></Box>
                     </ListItemButton>)}
                 </Box>
             </Stack>
@@ -170,7 +194,7 @@ export default function ChatPage() {
                             return <Stack className={mine?"chat-message mine":"chat-message theirs"} key={message.id} direction="row" alignSelf={mine ? 'flex-start' : 'flex-end'} sx={{maxWidth: '85%'}} alignItems="center">
                                 <Box className="chat-bubble" sx={{p: 1.5, px: 2, bgcolor: mine ? 'primary.main' : 'background.paper', color: mine ? '#fff' : 'text.primary', borderRadius: mine ? '16px 16px 4px 16px' : '16px 16px 16px 4px', boxShadow: '0 2px 8px #203b6c05', minWidth: 90}}>
                                     <Typography fontSize={13} sx={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{message.deleted_at ? 'این پیام حذف شده است' : message.body}</Typography>
-                                    {!message.deleted_at && message.attachment && (message.attachment_kind === 'voice' ? <audio controls crossOrigin="use-credentials" src={new URL(message.attachment, APP_URL).toString()} style={{maxWidth: '100%'}} /> : <TicketAttachment attachment={message.attachment} />)}
+                                    {!message.deleted_at && message.attachment && <ChatAttachment key={message.attachment} message={message} />}
                                     <Stack direction="row" justifyContent="flex-end" gap={.5} alignItems="center" sx={{opacity: .75, mt: .5}}><Typography fontSize={9}>{time(message.created_at)}</Typography>{mine && <DoneAllRoundedIcon sx={{fontSize: 14, opacity: message.read_at ? 1 : .45}} />}</Stack>
                                 </Box>
                                 {mine && !message.deleted_at && <IconButton size="small" aria-label="حذف پیام" onClick={() => deleteMessage(message)} sx={{opacity: .4, '&:hover': {opacity: 1}}}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton>}
@@ -178,12 +202,21 @@ export default function ChatPage() {
                         })}
                         <div ref={bottom} />
                     </Stack>
-                    {attachment && <Stack direction="row" alignItems="center" sx={{px: 2}}><Typography variant="caption">{attachment.name}</Typography><IconButton size="small" onClick={() => setAttachment(null)}><CloseRoundedIcon fontSize="small" /></IconButton></Stack>}
+                    {attachment && <PendingAttachment file={attachment} progress={uploadProgress} onRemove={() => setAttachment(null)}/>}
                     <div className="chat-quick-replies"><span>پیشنهاد پاسخ سریع:</span>{['موقعیت ملک را ارسال می‌کنم.','برای بازدید هماهنگ کنیم؟','مدارک را ارسال کردم.'].map(text=><button key={text} disabled={sending} onClick={()=>setBody(text)}>{text}</button>)}</div>
                     <Stack className="chat-compose" component="form" onSubmit={event => {event.preventDefault(); submit()}} direction="row" gap={1} alignItems="flex-end" sx={{p: 2, borderTop: '1px solid', borderColor: 'divider'}}>
-                        <input hidden ref={fileInput} type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.zip,.mp3,.ogg,.wav,.m4a,.webm" onChange={event => {const file = event.target.files?.[0]; if (file && file.size > 10 * 1024 * 1024) setError('حداکثر حجم پیوست ۱۰ مگابایت است'); else setAttachment(file || null); event.target.value = ''}} />
+                        <input hidden ref={fileInput} type="file" aria-label="انتخاب فایل گفتگو"
+                            accept=".jpg,.jpeg,.png,.webp,.avif,.pdf,.docx,.xlsx,.zip,.mp3,.ogg,.wav,.m4a,.webm"
+                            onChange={event => {selectAttachment(event.target.files?.[0]); event.target.value = ''}}/>
+                        <input hidden ref={imageInput} type="file" aria-label="انتخاب تصویر گفتگو" accept="image/jpeg,image/png,image/webp,image/avif"
+                            onChange={event => {selectAttachment(event.target.files?.[0]); event.target.value = ''}}/>
+                        <IconButton aria-label="افزودن عکس" disabled={sending} onClick={() => imageInput.current?.click()}><ImageOutlinedIcon /></IconButton>
                         <IconButton aria-label="پیوست فایل" disabled={sending} onClick={() => fileInput.current?.click()}><AttachFileRoundedIcon /></IconButton>
-                        <TextField fullWidth multiline maxRows={4} placeholder="پیام خود را بنویسید…" value={body} disabled={sending} inputProps={{maxLength: 10000, 'aria-label': 'متن پیام'}} onChange={event => {setBody(event.target.value); if (selectedId && Date.now() - lastTyping.current > 1200) {send('chat.typing', {conversation: selectedId, is_typing: true}); lastTyping.current = Date.now()}}} onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); submit()}}} />
+                        <TextField fullWidth multiline maxRows={4} placeholder="پیام خود را بنویسید…" value={body}
+                            onPaste={event => {
+                                const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
+                                if (image && !sending) {event.preventDefault(); selectAttachment(image)}
+                            }} disabled={sending} inputProps={{maxLength: 10000, 'aria-label': 'متن پیام'}} onChange={event => {setBody(event.target.value); if (selectedId && Date.now() - lastTyping.current > 1200) {send('chat.typing', {conversation: selectedId, is_typing: true}); lastTyping.current = Date.now()}}} onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); submit()}}} />
                         <Button type="submit" variant="contained" aria-label="ارسال پیام" disabled={sending || (!body.trim() && !attachment)} sx={{minWidth: 46, p: 1.3}}>{sending ? <CircularProgress size={20} color="inherit" /> : <SendRoundedIcon sx={{transform: 'rotate(180deg)'}} />}</Button>
                     </Stack>
                 </>}

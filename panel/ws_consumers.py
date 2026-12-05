@@ -69,14 +69,28 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
 
 
 @database_sync_to_async
-def signal_peer(user, conversation):
-    from panel.models import DirectConversation, ChatBlock
+def signal_peer(user, conversation, *, call=False):
     from django.db.models import Q
-    chat = DirectConversation.objects.filter(pk=conversation).filter(Q(user1=user) | Q(user2=user)).first()
+    from rest_framework.exceptions import PermissionDenied
+    from panel.models import DirectConversation, ChatBlock
+    from panel.workflow_services import feature
+
+    if call and getattr(user, '_managed_websocket', False):
+        return None
+    chat = DirectConversation.objects.select_related('user1', 'user2').filter(pk=conversation).filter(
+        Q(user1=user) | Q(user2=user),
+    ).first()
     if not chat or office_operations_paused(user):
         return None
     peer = chat.user2 if chat.user1_id == user.pk else chat.user1
-    if not peer.is_active or office_operations_paused(peer) or ChatBlock.objects.filter(Q(blocker=user, blocked=peer) | Q(blocker=peer, blocked=user)).exists():
+    if not peer.is_active or office_operations_paused(peer) or ChatBlock.objects.filter(
+        Q(blocker=user, blocked=peer) | Q(blocker=peer, blocked=user),
+    ).exists():
+        return None
+    try:
+        feature('chats', user)
+        feature('chats', peer)
+    except PermissionDenied:
         return None
     return peer.pk
 
@@ -122,28 +136,49 @@ class InboxConsumer(AsyncJsonWebsocketConsumer):
         if event == 'chat.ping':
             await self.send_json({'event': 'chat.pong', 'data': {}})
             return
-        if event not in {'chat.typing', 'call.offer', 'call.answer', 'call.ice', 'call.end', 'call.reject'}:
+        if event not in {'chat.typing', 'call.offer', 'call.ringing', 'call.answer', 'call.ice', 'call.end', 'call.reject'}:
             return
         data = content.get('data')
         if not isinstance(data, dict):
             return
         conversation = data.get('conversation')
-        if not isinstance(conversation, int) or conversation < 1:
+        if type(conversation) is not int or conversation < 1:
             return
-        peer_id = await signal_peer(self.user, conversation)
-        if not peer_id:
-            await self.send_json({'event': 'chat.error', 'data': {'message': 'دسترسی به گفتگو ندارید'}})
+
+        call = event.startswith('call.')
+        call_id = data.get('call_id')
+        if call and (not isinstance(call_id, str) or not 1 <= len(call_id) <= 80):
             return
-        if event.startswith('call.'):
-            call_id = data.get('call_id')
-            if not isinstance(call_id, str) or not 1 <= len(call_id) <= 80:
+        payload = {'conversation': conversation}
+        if call:
+            payload['call_id'] = call_id
+        if event in ('call.offer', 'call.answer'):
+            description = data.get('description')
+            expected = event.split('.')[1]
+            if not isinstance(description, dict) or description.get('type') != expected or not isinstance(description.get('sdp'), str):
                 return
-            if event in {'call.offer', 'call.answer'}:
-                description = data.get('description')
-                expected = 'offer' if event == 'call.offer' else 'answer'
-                if not isinstance(description, dict) or description.get('type') != expected or not isinstance(description.get('sdp'), str):
-                    return
-        payload = {key: data[key] for key in ('conversation', 'call_id', 'description', 'candidate', 'video', 'is_typing') if key in data}
+            payload['description'] = {'type': expected, 'sdp': description['sdp']}
+        if event == 'call.offer':
+            payload['video'] = data.get('video') is True
+        if event == 'call.ice':
+            candidate = data.get('candidate')
+            if not isinstance(candidate, dict) or not isinstance(candidate.get('candidate'), str) or len(candidate['candidate']) > 4096:
+                return
+            if candidate.get('sdpMid') is not None and not isinstance(candidate['sdpMid'], str):
+                return
+            if candidate.get('sdpMLineIndex') is not None and (type(candidate['sdpMLineIndex']) is not int or not 0 <= candidate['sdpMLineIndex'] <= 1024):
+                return
+            payload['candidate'] = {key: candidate[key] for key in ('candidate', 'sdpMid', 'sdpMLineIndex') if key in candidate}
+        if event == 'chat.typing':
+            payload['is_typing'] = data.get('is_typing') is True
+
+        peer_id = await signal_peer(self.user, conversation, call=call)
+        if not peer_id:
+            reason = {'message': 'این گفتگو برای تماس یا پیام لحظه‌ای در دسترس نیست.'}
+            if call:
+                reason.update(conversation=conversation, call_id=call_id)
+            await self.send_json({'event': 'call.error' if call else 'chat.error', 'data': reason})
+            return
         payload['sender'] = {'id': self.user.pk, 'name': self.user.full_name or f'کاربر #{self.user.pk}'}
         await self.channel_layer.group_send(f'inbox_{peer_id}', {'type': 'chat.event', 'event': event, 'data': payload})
 

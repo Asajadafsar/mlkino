@@ -97,6 +97,9 @@ install -o root -g root -m 0600 /etc/mlkino/mlkino.env "$work/mlkino.env.before"
 python3 "$tools/provision_sms.py" --active-release "$active"
 
 install -d -o root -g root -m 0700 /var/backups/mlkino/.ci
+if [[ "${MLKINO_ENABLE_LOCAL_TURN:-0}" == 1 ]]; then
+  python3 "$tools/provision_turn.py"
+fi
 install -d -o mlkino -g www-data -m 0750 /var/lib/mlkino/map-tiles
 install -o root -g root -m 0755 "$tools/deploy.py" "$controller"
 if ! runuser -u nobody -- cat "$build/artifact/release.tar.gz" | "$controller"; then

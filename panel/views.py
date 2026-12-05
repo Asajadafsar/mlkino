@@ -2097,7 +2097,7 @@ from panel.serializers import ReminderSerializer, ChatMessageSerializer, ChatCon
 from django.db.models import Q
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import FileExtensionValidator
-from django.http import FileResponse, Http404
+from django.http import Http404
 
 
 def _chat_qs(user):
@@ -2250,17 +2250,16 @@ class ChatMessagesView(APIView):
         if upload:
             if upload.size > 10 * 1024 * 1024:
                 return error_response("حداکثر حجم فایل ۱۰ مگابایت است")
-            import os
-            ext = os.path.splitext(upload.name)[1].lower()
-            allowed = {".jpg", ".jpeg", ".png", ".webp", ".pdf", ".docx", ".xlsx", ".zip", ".mp3", ".ogg", ".wav", ".m4a", ".webm"}
-            if ext not in allowed or (kind == "voice" and ext not in {".mp3", ".ogg", ".wav", ".m4a", ".webm"}):
+            from pathlib import PurePath
+            from .chat_media import FILE_EXTENSIONS, IMAGE_TYPES, VOICE_TYPES
+            from accounts.media_processing import sanitized_document
+            ext = PurePath(upload.name).suffix.lower()
+            if ext not in FILE_EXTENSIONS or (kind == "voice" and ext not in VOICE_TYPES):
                 return error_response("فرمت پیوست مجاز نیست")
-            if ext in {'.jpg','.jpeg','.png','.webp'}:
-                from accounts.media_processing import sanitized_document
-                upload=sanitized_document(upload,images_only=True)
-                ext='.webp'
-            import uuid as _uuid
-            upload.name = str(_uuid.uuid4()) + ext
+            if ext in IMAGE_TYPES:
+                upload = sanitized_document(upload, images_only=True)
+                ext = '.webp'
+            upload.name = uuid.uuid4().hex + ext
         reply_id = request.data.get("reply_to")
         reply = None
         if reply_id:
@@ -2359,9 +2358,8 @@ class ChatAttachmentDownloadView(APIView):
         msg = get_object_or_404(DirectMessage, conversation=chat, pk=message_id, deleted_at__isnull=True)
         if not msg.attachment:
             raise Http404
-        import os
-        response = FileResponse(msg.attachment.open("rb"), as_attachment=True, filename=os.path.basename(msg.attachment.name))
-        response["Cache-Control"] = "private, no-store"
+        from .chat_media import chat_attachment_response
+        response = chat_attachment_response(msg, download=request.query_params.get('download') == '1')
         _chat_audit(request, "chat.attachment.download", chat.pk)
         return response
 
