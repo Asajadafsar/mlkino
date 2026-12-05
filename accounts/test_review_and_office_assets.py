@@ -49,6 +49,24 @@ class ReviewAndOfficeAssetsTest(TestCase):
         self.client.force_authenticate(self.expert)
         self.assertIsNone(self.client.get('/api/accounts/profile/').data['data']['dashboard_welcome_image'])
 
+    def test_custom_welcome_logo_is_shared_with_office_and_reset_independently(self):
+        image_url = '/api/accounts/office-dashboard-image/'
+        logo_url = '/api/accounts/office-dashboard-logo/'
+        self.client.force_authenticate(self.expert)
+        self.assertEqual(self.client.put(logo_url, {'image': self.image()}, format='multipart').status_code, 403)
+        self.client.force_authenticate(self.owner)
+        image = self.client.put(image_url, {'image': self.image()}, format='multipart').data['image']
+        logo = self.client.put(logo_url, {'image': self.image()}, format='multipart').data['image']
+        self.assertNotEqual(image, logo)
+        for user, expected in ((self.owner, logo), (self.expert, logo), (self.other, None)):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get('/api/accounts/profile/').data['data']['dashboard_welcome_logo'], expected)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.delete(logo_url).status_code, 200)
+        data = self.client.get('/api/accounts/profile/').data['data']
+        self.assertIsNone(data['dashboard_welcome_logo'])
+        self.assertEqual(data['dashboard_welcome_image'], image)
+
     def test_national_card_upload_is_owner_only_and_admin_can_read(self):
         upload = '/api/accounts/office-identity-card/'
         self.client.force_authenticate(self.admin)

@@ -14,15 +14,16 @@ from .models import OfficeDashboardArtwork, User
 from .professional_profile_api import require_original
 
 
-def dashboard_image(request, user, *, paused=False):
+def dashboard_artwork(request, user, *, paused=False):
     if user.role == User.Role.AGENCY:
         office_id = user.pk
     elif user.role == User.Role.EXPERT and not paused:
         office_id = current_office_id(user)
     else:
-        return None
+        return {}
     artwork = OfficeDashboardArtwork.objects.filter(office_id=office_id).first() if office_id else None
-    return request.build_absolute_uri(artwork.image.url) if artwork and artwork.image else None
+    return {f'dashboard_welcome_{key}': request.build_absolute_uri(getattr(artwork, key).url)
+            for key in ('image', 'logo') if artwork and getattr(artwork, key)}
 
 
 class OwnerUpload(serializers.Serializer):
@@ -41,23 +42,23 @@ class OfficeDashboardImage(APIView):
     permission_classes = [IsAuthenticated]
 
     @transaction.atomic
-    def put(self, request):
+    def put(self, request, asset='image'):
         owner = office_owner(request)
         form = OwnerUpload(data=request.data)
         form.is_valid(raise_exception=True)
-        encoded = image_derivatives(form.validated_data['image'], sizes=(1600,))[0]
+        encoded = image_derivatives(form.validated_data['image'], sizes=(384 if asset == 'logo' else 1600,))[0]
         image = SimpleUploadedFile(f'{uuid4().hex}.{encoded.extension}', encoded.content, content_type=encoded.mime)
-        artwork, _ = OfficeDashboardArtwork.objects.update_or_create(office=owner, defaults={'image': image})
+        artwork, _ = OfficeDashboardArtwork.objects.update_or_create(office=owner, defaults={asset: image})
         from panel.views import record_activity
-        record_activity(request, event='office.dashboard_image.updated', description='تصویر پیشخوان دفتر تغییر کرد.')
-        return Response({'image': request.build_absolute_uri(artwork.image.url)})
+        record_activity(request, event=f'office.dashboard_{asset}.updated', description='نمای پیشخوان دفتر تغییر کرد.')
+        return Response({'image': request.build_absolute_uri(getattr(artwork, asset).url)})
 
     @transaction.atomic
-    def delete(self, request):
+    def delete(self, request, asset='image'):
         owner = office_owner(request)
-        OfficeDashboardArtwork.objects.filter(office=owner).delete()
+        OfficeDashboardArtwork.objects.filter(office=owner).update(**{asset: ''})
         from panel.views import record_activity
-        record_activity(request, event='office.dashboard_image.reset', description='تصویر پیش‌فرض پیشخوان دفتر فعال شد.')
+        record_activity(request, event=f'office.dashboard_{asset}.reset', description='نمای پیش‌فرض پیشخوان دفتر فعال شد.')
         return Response({'image': None})
 
 

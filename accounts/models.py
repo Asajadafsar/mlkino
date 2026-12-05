@@ -727,6 +727,7 @@ class OfficeSubscription(models.Model):
     tier = models.CharField(max_length=10, choices=Tier.choices, default=Tier.FREE)
     paid_until = models.DateTimeField(null=True, blank=True)
     paused_at = models.DateTimeField(null=True, blank=True)
+    reopen_requested_at = models.DateTimeField(null=True, blank=True)
     promoted_files = models.ManyToManyField("panel.PropertyRecord", blank=True, related_name="office_promotions")
 
     @property
@@ -873,4 +874,5 @@ class ExpertWorkspaceDeparture(models.Model):
 class OfficeDashboardArtwork(models.Model):
     office = models.OneToOneField(User, on_delete=models.CASCADE, related_name='dashboard_artwork')
     image = models.ImageField(upload_to='agencies/dashboard/')
+    logo = models.ImageField(upload_to='agencies/dashboard/', blank=True, null=True)
     updated_at = models.DateTimeField(auto_now=True)

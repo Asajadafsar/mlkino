@@ -7,7 +7,6 @@ import DashboardReferenceSearch from './DashboardReferenceSearch'
 import DashboardFeatured from './DashboardFeatured'
 import OfficeWelcomeImage from './OfficeWelcomeImage'
 import {FileRecord} from '../Files/filePresentation'
-import {SidebarBrandMark} from '../../Components/Drawer/SidebarArtwork'
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined'
 import HomeOutlined from '@mui/icons-material/HomeOutlined'
 import {useContext,useEffect,useState} from 'react'
@@ -33,6 +32,8 @@ export default function DashboardLayout(){
  const labels = settings.presentation?.labels || {}
  const defaultWelcomeImage = settings.presentation?.sectionImages.dashboard || settings.branding.dashboardImage || '/assets/estate-hero-v1.webp'
  const welcomeImage = user.dashboard_welcome_image || defaultWelcomeImage
+ const welcomeLogo = user.dashboard_welcome_logo || '/assets/melkino-logo-hd.webp'
+ const display = (value: string) => value.replaceAll('{نام}', user.first_name || 'دوست').replaceAll('{پلتفرم}', settings.general.shortName)
  const manager=user.role==='superadmin'||user.role==='agency',admin=user.role==='superadmin'
  const [offices,setOffices]=useState<ReportOption[]>([])
  const [overview,setOverview]=useState<Overview|null>(null),[,setBusy]=useState(true),[overviewError,setOverviewError]=useState(''),[retry,setRetry]=useState(0)
@@ -78,9 +79,11 @@ export default function DashboardLayout(){
   setSearchRequest({layers:resultKind?[resultKind]:['files','requests']})
  }
  return <Box className="dashboard-home">
- <section className="dashboard-welcome" style={{backgroundImage: `linear-gradient(to left,var(--mlkino-hero-bg,#102a57) 0%,#204a92e8 32%,#336bc550 62%,transparent 85%),url(${JSON.stringify(welcomeImage)})`}}><div className="dash-welcome-brand">{settings.branding.logo ? <img width={44} height={44} alt="" src={settings.branding.logo}/> : <SidebarBrandMark/>}<strong>{settings.general.shortName}</strong><small>{labels['panel.dashboard.subtitle'] || 'مدیریت هوشمند املاک'}</small></div><div className="dash-welcome-copy"><h1>{labels['panel.dashboard.title'] || labels['panel.heading.dashboard'] || <>👋 سلام {user.first_name||'دوست'} عزیز</>}</h1><p>به داشبورد مدیریتی {settings.general.shortName} خوش آمدید</p><small>نمای کلی عملکرد امروز، وضعیت املاک، درخواست‌ها و تیم مشاوران شما</small><div className="dash-welcome-options"><span><CalendarMonthOutlined/>امروز: {new Date().toLocaleDateString('fa-IR',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Tehran'})}</span><span>بازه عملکرد: ۳۰ روز گذشته</span></div></div><Link className="dash-welcome-total" to="/files"><HomeOutlined/><strong>{overview?.counts.files?.total.toLocaleString('fa-IR')||'—'}</strong><small>ملک در مدیریت</small></Link>{user.role === 'agency' && !user.managed_session && !user.office_paused &&
+ <section className="dashboard-welcome" style={{backgroundImage: `linear-gradient(to left,var(--mlkino-hero-bg,#102a57) 0%,#204a92e8 32%,#336bc550 62%,transparent 85%),url(${JSON.stringify(welcomeImage)})`}}><div className="dash-welcome-brand"><img width={44} height={44} alt="لوگوی پیشخوان" src={welcomeLogo}/><strong>{settings.general.shortName}</strong><small>{labels['panel.dashboard.subtitle'] || 'مدیریت هوشمند املاک'}</small></div><div className="dash-welcome-copy"><h1>{display(labels['panel.dashboard.title'] || labels['panel.heading.dashboard'] || '👋 سلام {نام} عزیز')}</h1><p>{display(labels['panel.dashboard.welcome'] || 'به داشبورد مدیریتی {پلتفرم} خوش آمدید')}</p><small>{labels['panel.dashboard.summary'] || labels['panel.description.dashboard'] || 'نمای کلی عملکرد امروز، وضعیت املاک، درخواست‌ها و تیم مشاوران شما'}</small><div className="dash-welcome-options"><span><CalendarMonthOutlined/>امروز: {new Date().toLocaleDateString('fa-IR',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Tehran'})}</span><span>بازه عملکرد: ۳۰ روز گذشته</span></div></div><Link className="dash-welcome-total" to="/files"><HomeOutlined/><strong>{overview?.counts.files?.total.toLocaleString('fa-IR')||'—'}</strong><small>ملک در مدیریت</small></Link>{user.role === 'agency' && !user.managed_session && !user.office_paused &&
   <div className="dash-welcome-edit"><OfficeWelcomeImage current={user.dashboard_welcome_image} fallback={defaultWelcomeImage}
-   onChange={image=>setUser({...user, dashboard_welcome_image:image})}/></div>}</section>
+   onChange={image=>setUser({...user, dashboard_welcome_image:image})}/>
+   <OfficeWelcomeImage asset="logo" current={user.dashboard_welcome_logo} fallback="/assets/melkino-logo-hd.webp"
+   onChange={logo=>setUser({...user, dashboard_welcome_logo:logo})}/></div>}</section>
  {user.role==='agency'&&<OfficeCodeCard key={user.office_code}/>}
  <section className={`dashboard-stat-grid${manager?'':' is-personal'}`} aria-label="خلاصه آمار">{metrics.filter(x=>manager||!['customers','experts'].includes(x.key)).map(item=>{const actualKey=item.key;const title=item.title;const count=overview?.counts[actualKey]||overview?.counts[item.key];const growth=count&&count.previous?Math.round((count.recent-count.previous)/count.previous*100):null;return <Link className="dashboard-stat-card" key={item.key} to={item.key==='agencies'&&!admin?'/profile':item.link} style={{'--stat-color':item.color} as React.CSSProperties}><div className="dashboard-stat-copy"><strong>{count?count.total.toLocaleString('fa-IR'):'—'}</strong><span>{title}</span></div><div className="dashboard-stat-icon">{item.icon}</div><small className={growth!==null&&growth<0?'negative':''} title="ثبت جدید ۳۰ روز اخیر در مقایسه با دوره قبل">{growth!==null?<><ArrowUpwardRoundedIcon style={growth<0?{transform:'rotate(180deg)'}:undefined}/>{Math.abs(growth).toLocaleString('fa-IR')}٪ {growth<0?'کاهش':'رشد'}</>:count?`${count.recent.toLocaleString('fa-IR')} ثبت جدید`:'در حال دریافت'}</small></Link>})}</section>
  {overviewError&&<Alert severity="error" action={<Button onClick={()=>setRetry(x=>x+1)}>تلاش مجدد</Button>}>{overviewError}</Alert>}

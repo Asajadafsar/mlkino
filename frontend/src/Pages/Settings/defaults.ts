@@ -52,7 +52,31 @@ export const SETTINGS_DEFAULTS: PanelSettingsState = {
 
     },
 
-    typography: {family: 'default', body: 100, heading: 100, menu: 100},
+    landingTheme: {
+        mode: 'light',
+        primary: '',
+        secondary: '',
+        success: '',
+        warning: '',
+        error: '',
+        background: '',
+        text: '',
+        paper: '',
+        textSecondary: '',
+        divider: '',
+        info: '',
+        sidebarBackground: '',
+        sidebarText: '',
+        sidebarActive: '',
+        headerBackground: '',
+        headerText: '',
+        heroBackground: '',
+        heroText: '',
+        buttonText: '',
+
+    },
+
+    typography: {family: 'default', customFont: '', body: 100, heading: 100, menu: 100},
     presentation: {labels: {}, sectionImages: {}},
     seo: {
         title: 'پنل مدیریت',

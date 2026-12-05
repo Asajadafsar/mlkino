@@ -1,4 +1,5 @@
 html { font-size: calc(100% * var(--mlkino-body-scale, 1)); }
+html[data-mlkino-font] body { font-family: var(--mlkino-font); }
 html[data-mlkino-header-bg] .landing-config-header { background: var(--mlkino-header-bg); }
 html[data-mlkino-header-text] .landing-config-header a,
 html[data-mlkino-header-text] .landing-config-header button { color: var(--mlkino-header-text); }

@@ -1,5 +1,7 @@
 "use client";
 
+import {reportOperation} from "@/app/Core/OperationFeedback";
+
 import {useEffect, useState, type FormEvent} from "react";
 import {
   Alert, alpha, Box, Button, CircularProgress, Dialog, DialogActions,
@@ -82,18 +84,23 @@ export default function VisitRequestModal({open, onClose, property}: Props) {
       });
       if (response.status === 401) {
         setSubmitError("برای ثبت بازدید دوباره وارد حساب خود شوید.");
+        reportOperation("برای ثبت بازدید دوباره وارد حساب خود شوید.", "error");
         return;
       }
       const body = await response.json();
       if (!response.ok) {
         const message = body.message || body.detail;
-        setSubmitError(typeof message === "string" ? message : "ثبت درخواست بازدید انجام نشد.");
+        const errorMessage = typeof message === "string" && /[\u0600-\u06ff]/.test(message) ? message : "ثبت درخواست بازدید انجام نشد.";
+        setSubmitError(errorMessage);
+        reportOperation(errorMessage, "error");
         setReload(value => value + 1);
         return;
       }
       setSaved(selected);
+      reportOperation("درخواست بازدید ثبت شد.", "success");
     } catch {
       setSubmitError("ثبت درخواست بازدید انجام نشد. دوباره تلاش کنید.");
+      reportOperation("ثبت درخواست بازدید انجام نشد. دوباره تلاش کنید.", "error");
     } finally {
       setSubmitting(false);
     }

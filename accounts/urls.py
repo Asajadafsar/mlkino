@@ -1,5 +1,5 @@
 from .plan_catalog import PlanCatalogView
-from .onboarding_api import Applications, AdminApplicationDetail, ApplicationDecision, ApplicationDocument, ApplicationPayment, OfficeAvailability, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
+from .onboarding_api import Applications, AdminApplicationDetail, ApplicationDecision, ApplicationDocument, ApplicationPayment, OfficeAvailability, OfficeReopeningDecision, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
 from .private_media import PrivateDocumentView
 from .office_handover_api import OfficeHandovers
 from .expert_departure_api import ExpertAccess
@@ -28,6 +28,7 @@ urlpatterns = [
     path("role-applications/<int:pk>/documents/<str:kind>/", ApplicationDocument.as_view(), name="application-document"),
     path("office-experts/<int:pk>/access/", ExpertAccess.as_view()),
     path("office-dashboard-image/", OfficeDashboardImage.as_view()),
+    path("office-dashboard-logo/", OfficeDashboardImage.as_view(), {"asset": "logo"}),
     path("office-identity-card/", OfficeIdentityCard.as_view()),
     path("professional-review/", ProfessionalReviewQueue.as_view()),
     path("professional-review/<int:pk>/", ProfessionalReviewDetail.as_view()),
@@ -38,6 +39,7 @@ urlpatterns = [
     path("office-handovers/<int:pk>/", OfficeHandovers.as_view()),
     path("office-code/", OfficeCode.as_view()),
     path("office-availability/", OfficeAvailability.as_view()),
+    path("office-reopenings/<int:pk>/", OfficeReopeningDecision.as_view()),
     path("office-lookup/", OfficeLookup.as_view()),
     path("office-promotions/", OfficePromotions.as_view()),
     path("office-transition-rules/", TransitionRulesSettings.as_view()),

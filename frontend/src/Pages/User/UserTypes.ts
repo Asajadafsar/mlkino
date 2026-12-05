@@ -20,6 +20,8 @@ export interface CommonUserType {
     user_type: 'consumer' | 'investor'
     role: string
     dashboard_welcome_image?: string | null
+    dashboard_welcome_logo?: string | null
+    office_reopen_requested?: boolean
     national_code_image?: UploadValue
     office_code?: string | null
     office_paused?: boolean

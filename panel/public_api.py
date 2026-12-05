@@ -187,28 +187,51 @@ class PublicVisitSlotsView(APIView):
         response['Cache-Control'] = 'no-store'
         return response
 
+def public_appearance(cfg):
+    from .settings_api import appearance_settings
+    current = appearance_settings(cfg)
+    branding = current['branding']
+    labels = current['presentation']['labels']
+    return {
+        'hero_image': branding['heroImage'],
+        'branding': {key: branding[key] for key in ('logo', 'mobileLogo', 'landingLogo', 'landingMobileLogo', 'favicon', 'heroImage')},
+        'theme': current['landingTheme'],
+        'typography': current['typography'],
+        'labels': {key: value for key, value in labels.items() if key.startswith('landing.')},
+        'brand_name': current['general']['shortName'],
+        'features': {key: current['features'].get(key, True) for key in ('favorites','visits','chats','files','requests')},
+    }
+
+
+class PublicAppearanceView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        from .settings_models import PanelSettings
+        current = PanelSettings.objects.filter(pk=1).values_list('data', flat=True).first() or {}
+        response = envelope(public_appearance(current))
+        response['Cache-Control'] = 'no-store'
+        return response
+
+
 class PublicConfigView(APIView):
-    permission_classes=[AllowAny];authentication_classes=[]
-    def get(self,request):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
         from accounts.models import User
         cfg = system_settings()
         contact = cfg.get('contact', {})
-        branding = cfg.get('branding', {})
-        labels = cfg.get('presentation', {}).get('labels', {})
         return envelope({
+            **public_appearance(cfg),
             'support': {key: contact.get(key, '') for key in ('phone','email','instagram','telegram','eitaa','whatsapp')},
-            'hero_image': branding.get('heroImage', ''),
-            'branding': {key: branding.get(key, '') for key in ('logo', 'mobileLogo', 'landingLogo', 'landingMobileLogo', 'favicon', 'heroImage')},
-            'theme': cfg.get('theme', {}),
-            'typography': cfg.get('typography', {}),
-            'labels': {key: value for key, value in labels.items() if key.startswith('landing.')},
-            'brand_name': cfg.get('general', {}).get('shortName', ''),
-            'features': {key: cfg.get('features', {}).get(key, True) for key in ('favorites','visits','chats','files','requests')},
             'stats': {'files': public_rows().filter(kind='file').count(),
                       'requests': public_rows().filter(kind='request').count(),
                       'offices': User.objects.filter(role='agency', is_active=True).count(),
                       'experts': User.objects.filter(role='expert', is_active=True).count()},
         })
+
 
 class PublicLocationsView(IranLocationsView):
     permission_classes=[AllowAny];authentication_classes=[]

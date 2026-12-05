@@ -15,11 +15,13 @@ export function normalizePanelSettings(value:unknown):PanelSettingsState {
  if(!object(merged.technicalFields.config))merged.technicalFields.config={}
  merged.general.language='fa-IR';merged.general.dateFormat='YYYY/MM/DD'
  try{new Intl.DateTimeFormat('fa-IR',{timeZone:merged.general.timezone}).format()}catch{merged.general.timezone='Asia/Tehran'}
- if(!['light','dark','system'].includes(merged.theme.mode))merged.theme.mode='light'
- for (const [key, fallback] of Object.entries(SETTINGS_DEFAULTS.theme)) {
-  if (key !== 'mode' && !/^#[0-9a-f]{6}$/i.test(merged.theme[key])) merged.theme[key] = fallback
+ for (const group of ['theme', 'landingTheme'] as const) {
+  if(!['light','dark','system'].includes(merged[group].mode)) merged[group].mode='light'
+  for (const [key, fallback] of Object.entries(SETTINGS_DEFAULTS[group])) {
+   if (key !== 'mode' && !/^#[0-9a-f]{6}$/i.test(merged[group][key])) merged[group][key] = fallback
+  }
  }
- if (!['default', 'samim', 'vazirmatn', 'system'].includes(merged.typography.family)) merged.typography.family = 'default'
+ if (!['default', 'samim', 'vazirmatn', 'system', 'custom'].includes(merged.typography.family)) merged.typography.family = 'default'
  for (const key of ['body', 'heading', 'menu']) {
   const size=merged.typography[key]
   if (!Number.isInteger(size) || size<80 || size>140) merged.typography[key]=100

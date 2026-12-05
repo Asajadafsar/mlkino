@@ -4,7 +4,9 @@ import "./globals.css";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
 import { Box } from "@mui/material";
 import { cacheRtlOptions } from "./theme";
+import {rootAppearance, fontPath, type Appearance} from "./Core/appearanceValues";
 import {LandingAppearanceProvider} from "./Core/Appearance";
+import OperationFeedback from "./Core/OperationFeedback";
 import Navbar from "./Components/Navbar/Navbar";
 import {LandingSessionProvider} from "./Core/Session";
 
@@ -17,18 +19,36 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {themeColor: "#102a57"};
 
-export default function RootLayout({
+async function getAppearance(): Promise<Appearance | undefined> {
+  const origin = process.env.MLKINO_INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL ||
+    (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "https://mlkino.com");
+  try {
+    const response = await fetch(new URL("/api/panel/public/appearance/", origin), {
+      cache: "no-store", signal: AbortSignal.timeout(1800),
+    });
+    if (response.ok) return (await response.json()).data;
+  } catch {
+    // The client can retrieve appearance after a temporary API failure.
+  }
+}
+
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const appearance = await getAppearance();
+  const root = rootAppearance(appearance || {});
+  const font = appearance?.typography?.family === "custom" ? fontPath(appearance.typography.customFont) : undefined;
   return (
-    <html lang="fa" dir="rtl">
+    <html lang="fa" dir="rtl" style={root.style} {...root.attributes}>
+      <head>{font && <link rel="preload" href={font} as="font" type={font.endsWith(".woff2") ? "font/woff2" : "font/woff"} crossOrigin="anonymous"/>}</head>
       <body style={{ margin: 0 }}>
         <AppRouterCacheProvider options={cacheRtlOptions}>
-          <LandingAppearanceProvider>
+          <LandingAppearanceProvider initial={appearance}>
 
             <LandingSessionProvider>
+            <OperationFeedback/>
             <Box
               sx={{
                 display: "flex",

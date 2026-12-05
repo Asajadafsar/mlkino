@@ -47,6 +47,28 @@
     "heroText": "",
     "buttonText": ""
   },
+  "landingTheme": {
+    "mode": "light",
+    "primary": "",
+    "secondary": "",
+    "success": "",
+    "warning": "",
+    "error": "",
+    "background": "",
+    "text": "",
+    "paper": "",
+    "textSecondary": "",
+    "divider": "",
+    "info": "",
+    "sidebarBackground": "",
+    "sidebarText": "",
+    "sidebarActive": "",
+    "headerBackground": "",
+    "headerText": "",
+    "heroBackground": "",
+    "heroText": "",
+    "buttonText": ""
+  },
   "seo": {
     "title": "ملکینو | پنل کاربری",
     "description": "پنل مدیریت سیستم",
@@ -201,6 +223,7 @@
   },
   "typography": {
     "family": "default",
+    "customFont": "",
     "body": 100,
     "heading": 100,
     "menu": 100

@@ -14,7 +14,9 @@ export type Application = {
     summary_only?: boolean
     zibal_checkout?: {review_required: boolean; track_id?: string; retry_verification_url?: string}
 }
+export type OfficeReopening = {id: number; name: string; code: string; requested_at: string}
 export type WorkflowState = {
+    office_reopenings?: OfficeReopening[]
     can_reuse_expert_profile?: boolean
     office_transition?: {rules: string[]; version: string} | null
     payment_provider?: 'manual' | 'zibal'

@@ -5,10 +5,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import AccountPreferences, DeviceSession, AccountNotification, ActivityLog, User
+from .models import AccountPreferences, DeviceSession, AccountNotification, ActivityLog, OfficeSubscription, User
 from .professional_profile_api import reviewable_profile_changes
 from .notices import NOTIFICATION_DEFAULTS, PRIVACY_DEFAULTS
 from .office_availability import office_operations_paused
+from panel.settings_api import is_superadmin
 from .role_application_notices import DECISION_NOTICE, REVIEW_NOTICE, pending_reviews
 from .sessions import create_device_session, refresh_key
 from .cookies import REFRESH_COOKIE, set_access_cookie, set_token_cookie, get_token_lifetime
@@ -85,15 +86,23 @@ class NotificationsView(APIView):
     def get(self,request):
         rows=AccountNotification.objects.filter(user=request.user)
         if request.query_params.get('view') == 'role-decisions':
-            latest = rows.filter(kind__in=(DECISION_NOTICE, REVIEW_NOTICE), read_at__isnull=True).order_by('-pk').first()
+            latest = rows.filter(kind__in=(DECISION_NOTICE, REVIEW_NOTICE, 'office_reopening'), read_at__isnull=True).order_by('-pk').first()
             managed = getattr(request._request, 'impersonation_session', None) is not None
+            user = request.user
+            reopen_requested = user.role == User.Role.AGENCY and OfficeSubscription.objects.filter(
+                office=user, reopen_requested_at__isnull=False,
+            ).exists()
+            pending_reopenings = OfficeSubscription.objects.filter(
+                office__role=User.Role.AGENCY, paused_at__isnull=False, reopen_requested_at__isnull=False,
+            ).count() if not managed and is_superadmin(user) else 0
             result = response({
                 'user_id': request.user.pk,
                 'role': request.user.role,
-                'office_paused': request.user.role == User.Role.EXPERT and office_operations_paused(request.user),
+                'office_paused': office_operations_paused(user),
+                'office_reopen_requested': reopen_requested,
                 'latest': self.notice_data(latest) if latest else None,
                 'profile_review_pending_count': reviewable_profile_changes(request.user).filter(status='pending').count() if not managed else 0,
-                'review_pending_count': 0 if managed else pending_reviews(request.user),
+                'review_pending_count': 0 if managed else pending_reviews(user) + pending_reopenings,
             })
         else:
             result = response({

@@ -77,7 +77,32 @@ class OfficeAvailabilityTests(TestCase):
         self.assertFalse(public_rows().filter(pk=row.pk).exists())
         self.assertEqual(list(request_expert_links().values_list('expert_id', flat=True)), [unrelated.pk])
 
+        admin_user = User.objects.create_superuser('09120000930', self.password)
+        admin = self.login(admin_user)
+        for _ in range(2):
+            pending = self.write(manager, 'patch', url, {'paused': False})
+            self.assertEqual(pending.status_code, 200)
+            self.assertTrue(pending.data['office_reopen_requested'])
+        self.assertFalse(public_rows().filter(pk=row.pk).exists())
+        self.assertTrue(agent.get('/api/accounts/profile/').data['data']['office_paused'])
+        self.assertEqual(admin_user.notifications.filter(kind='office_reopening').count(), 1)
+        self.assertEqual(customer.get('/api/accounts/role-applications/').data['office_reopenings'], [])
+        queue = admin.get('/api/accounts/role-applications/').data['office_reopenings']
+        self.assertEqual([item['id'] for item in queue], [office.pk])
+        review_url = f'/api/accounts/office-reopenings/{office.pk}/'
+        payload = {'decision': 'reject', 'requested_at': queue[0]['requested_at'], 'note': 'نشانی نیاز به بررسی دارد.'}
+        self.assertEqual(self.write(manager, 'patch', review_url, payload).status_code, 403)
+        self.assertEqual(self.write(admin, 'patch', review_url, {**payload, 'note': ''}).status_code, 400)
+        self.assertEqual(self.write(admin, 'patch', review_url, payload).status_code, 200)
+        self.assertEqual(office.notifications.get(kind='office_reopening').body, payload['note'])
+        self.assertTrue(manager.get('/api/accounts/profile/').data['data']['office_paused'])
+        self.assertFalse(manager.get('/api/accounts/profile/').data['data']['office_reopen_requested'])
         self.assertEqual(self.write(manager, 'patch', url, {'paused': False}).status_code, 200)
+        self.assertEqual(self.write(admin, 'patch', review_url, payload).status_code, 400)
+        queue = admin.get('/api/accounts/role-applications/').data['office_reopenings']
+        approved = self.write(admin, 'patch', review_url, {'decision': 'approve', 'requested_at': queue[0]['requested_at']})
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(admin.get('/api/accounts/role-applications/').data['office_reopenings'], [])
         self.assertFalse(agent.get('/api/accounts/profile/').data['data']['office_paused'])
         self.assertEqual(customer.get('/api/accounts/office-lookup/', {'code': code}).status_code, 200)
         self.assertTrue(public_rows().filter(pk=row.pk).exists())

@@ -8,6 +8,7 @@ import api from './Request'
 import {WS_URL, ACCOUNTS_URL} from './APP_URL'
 import AccountNoticeToast, {isRoleNotice, type RoleNotice} from './AccountNoticeToast'
 import {CurrentUserContext} from './CurrentUser'
+import {setUtil} from '../redux/UtilSlice'
 import {setRole, UserRole} from '../redux/RoleSlice'
 import type {ChatPeer, Conversation, RealtimeEvent} from '../Pages/Chats/types'
 
@@ -48,6 +49,8 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
     roleRef.current = user.role
     const pauseRef = useRef(Boolean(user.office_paused))
     pauseRef.current = Boolean(user.office_paused)
+    const reopenRef = useRef(Boolean(user.office_reopen_requested))
+    reopenRef.current = Boolean(user.office_reopen_requested)
     const [reviewSummary, setReviewSummary] = useState<{userId: number; count: number; profileCount: number}>()
     const refreshRoleReviewsRef = useRef<() => void>(() => {})
     const refreshRoleReviews = useCallback(() => refreshRoleReviewsRef.current(), [])
@@ -89,14 +92,15 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                     ? current : {userId, count, profileCount})
                 if (status.latest) showRoleNotice(status.latest, true)
                 if (!Object.values(UserRole).includes(status.role) ||
-                    (status.role === roleRef.current && Boolean(status.office_paused) === pauseRef.current)) return
+                    (status.role === roleRef.current && Boolean(status.office_paused) === pauseRef.current && Boolean(status.office_reopen_requested) === reopenRef.current)) return
 
                 const {data: {data: profile}} = await api.get(`${ACCOUNTS_URL}/profile/`)
                 if (!disposed && profile?.id === userId && !profile.managed_session &&
                     Object.values(UserRole).includes(profile.role) &&
-                    (profile.role !== roleRef.current || Boolean(profile.office_paused) !== pauseRef.current)) {
+                    (profile.role !== roleRef.current || Boolean(profile.office_paused) !== pauseRef.current || Boolean(profile.office_reopen_requested) !== reopenRef.current)) {
                     roleRef.current = profile.role
                     pauseRef.current = Boolean(profile.office_paused)
+                    reopenRef.current = Boolean(profile.office_reopen_requested)
                     setUser(profile)
                     dispatch(setRole(profile.role))
                 }
@@ -238,8 +242,11 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                 if (parsed.event.startsWith('call.')) signalHandler.current(parsed).catch(() => {setNotice('خطا در برقراری تماس'); end()})
                 else if (parsed.event !== 'chat.pong' && parsed.event !== 'inbox.connected') {
                     setLastEvent(parsed)
-                    if (parsed.event === 'account.notification' && isRoleNotice(parsed.data?.kind)) {
-                        receiveRoleNotice.current(parsed.data)
+                    if (parsed.event === 'account.notification') {
+                        if (isRoleNotice(parsed.data?.kind)) receiveRoleNotice.current(parsed.data)
+                        else if (!document.hidden && typeof parsed.data?.title === 'string') {
+                            dispatch(setUtil({open:true, severity:'info', message: parsed.data.title}))
+                        }
                     }
                     if (['chat.message','account.notification'].includes(parsed.event) && !isRoleNotice(parsed.data?.kind) && document.hidden && typeof Notification!=='undefined' && Notification.permission==='granted') {
                         api.get(`${ACCOUNTS_URL}/preferences/`).then(response=>{
