@@ -284,3 +284,5 @@ class EstateActivity(models.Model):
         ordering = ['-created_at', '-id']
 
 from .workflow_models import (CRMContact,ExpertPermission,PropertyPin,PropertyReferral,WorkflowEvent,PropertyFavorite,VisitSlot,PropertyVisit,VisitAssignment,PropertyOffer,FinancialRateVersion,FinancialDocument,UserBusinessRole,PropertyChat,SavedReportFilter,ConversationArchive,ExpertShareAgreement)
+
+from .divar_models import DivarConnection, DivarListing
