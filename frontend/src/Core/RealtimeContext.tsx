@@ -172,7 +172,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                 setConnected(false)
                 timer = setTimeout(async () => {
                     if (event.code === 4401 || event.code === 1006 && attempts >= 2) {
-                        try {await api.get(`${ACCOUNTS_URL}/profile/`)} catch {return}
+                        try {await api.get(`${ACCOUNTS_URL}/profile/`)} catch { /* A transient refresh failure must not stop reconnection. */ }
                     }
                     connect()
                 }, Math.min(15000, 1000 * 2 ** attempts++))
