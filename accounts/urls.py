@@ -1,9 +1,10 @@
 from .plan_catalog import PlanCatalogView
-from .onboarding_api import Applications, ApplicationDecision, ApplicationDocument, ApplicationPayment, OfficeAvailability, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
+from .onboarding_api import Applications, AdminApplicationDetail, ApplicationDecision, ApplicationDocument, ApplicationPayment, OfficeAvailability, OfficeCode, OfficeLookup, OfficePromotions, DiamondAdCopy, GatewaySettings, DemoCheckout
 from .private_media import PrivateDocumentView
 from .office_handover_api import OfficeHandovers
 from .expert_departure_api import ExpertAccess
-from .professional_profile_api import ProfessionalProfileChanges, ProfessionalProfileDecision, ProfessionalProfileFile
+from .professional_profile_api import ProfessionalProfileChanges, ProfessionalProfileDecision, ProfessionalProfileFile, ProfessionalReviewQueue, ProfessionalReviewDetail
+from .office_profile_assets import OfficeDashboardImage, OfficeIdentityCard
 from .office_transition_rules import TransitionRulesSettings
 from .zibal import StartZibalCheckout, ZibalCallback
 from django.urls import path
@@ -20,11 +21,16 @@ urlpatterns = [
     path("plan-capabilities/", PlanCatalogView.as_view(), {'collection':'capabilities'}),
     path("plan-capabilities/<int:pk>/", PlanCatalogView.as_view(), {'collection':'capabilities'}),
     path("role-applications/", Applications.as_view()),
+    path("role-applications/<int:pk>/", AdminApplicationDetail.as_view()),
     path("role-applications/<int:pk>/decision/", ApplicationDecision.as_view()),
     path("role-applications/<int:pk>/payment/", ApplicationPayment.as_view()),
     path("role-applications/<int:pk>/resume/", ApplicationDocument.as_view(), name="application-resume"),
     path("role-applications/<int:pk>/documents/<str:kind>/", ApplicationDocument.as_view(), name="application-document"),
     path("office-experts/<int:pk>/access/", ExpertAccess.as_view()),
+    path("office-dashboard-image/", OfficeDashboardImage.as_view()),
+    path("office-identity-card/", OfficeIdentityCard.as_view()),
+    path("professional-review/", ProfessionalReviewQueue.as_view()),
+    path("professional-review/<int:pk>/", ProfessionalReviewDetail.as_view()),
     path("professional-profile/", ProfessionalProfileChanges.as_view()),
     path("professional-profile/<int:pk>/decision/", ProfessionalProfileDecision.as_view()),
     path("professional-profile/<int:pk>/files/<str:kind>/", ProfessionalProfileFile.as_view(), name="professional-profile-file"),

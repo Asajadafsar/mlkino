@@ -12,7 +12,7 @@ export function buildUserRequestData(
     ]
     const specific = {
         user: ['user_type'],
-        agency: ['national_code_image', 'agency_name', 'marital_status', 'ownership_type', 'lease_end_date', 'logo',
+        agency: ['agency_name', 'marital_status', 'ownership_type', 'lease_end_date', 'logo',
             'has_business_license', 'license_number', 'license_expires_at', 'license_image', 'landline',
             'office_address', 'office_district', 'office_neighborhood', 'latitude', 'longitude', 'description',
             ...(canVerifyOffice ? ['office_verification_status'] : [])],
@@ -23,7 +23,7 @@ export function buildUserRequestData(
     const readOnly = new Set([
         'id', 'full_name', 'manager_name', 'phone_verified', 'national_code_verified',
         'has_profile', 'date_joined', 'last_login', 'role_display', 'user_type_display',
-        'account_status_display', 'verification_status_display',
+        'account_status_display', 'verification_status_display', 'national_code_image',
     ])
     const entries = Object.entries(data).filter(([key, value]) => !readOnly.has(key) && (!allowed || allowed.has(key)) && value !== undefined)
     const payload = entries.map(([key, value]) => {
@@ -42,8 +42,8 @@ export function buildUserRequestData(
     return formData
 }
 
-export function isAgencyValid(data: {agency_name?: string; office_address?: string; ownership_type?: string; lease_end_date?: string | null; avatar?: unknown; national_code_image?: unknown}) {
-    return Boolean(data.agency_name?.trim() && data.office_address?.trim() && ['owner', 'tenant'].includes(data.ownership_type || '') && (data.ownership_type !== 'tenant' || data.lease_end_date) && data.avatar instanceof File && data.national_code_image instanceof File)
+export function isAgencyValid(data: {agency_name?: string; office_address?: string; ownership_type?: string; lease_end_date?: string | null; avatar?: unknown}) {
+    return Boolean(data.agency_name?.trim() && data.office_address?.trim() && ['owner', 'tenant'].includes(data.ownership_type || '') && (data.ownership_type !== 'tenant' || data.lease_end_date) && data.avatar instanceof File)
 }
 
 // PATCH validates required fields only when the user actually changes them.

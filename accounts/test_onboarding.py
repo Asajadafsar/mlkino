@@ -122,7 +122,10 @@ class OfficeOnboardingTests(TestCase):
         summary = self.client.get(self.url).data['incoming'][0]
         self.assertTrue(summary['awaiting_office_review'])
         self.assertFalse(summary['review_actions'])
-        self.assertEqual(summary['details'], {})
+        self.assertEqual(summary['details']['specialties'], ['فروش'])
+        detail = self.client.get(f'{self.url}{application}/')
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data['phone'], self.user.phone)
         self.as_user(self.office)
         self.assertEqual(self.notice_summary()['review_pending_count'], 1)
         self.assertEqual(self.notice_summary()['latest']['link'], f'/role-applications?application={application}')
@@ -194,7 +197,9 @@ class OfficeOnboardingTests(TestCase):
             resume_url = urlsplit(response.data['documents']['resume']).path
             self.assertTrue(resume_url.startswith('/api/accounts/'))
             self.as_user(self.admin)
-            self.assertEqual(self.client.get(resume_url).status_code, 404)
+            with closing(self.client.get(resume_url)) as download:
+                self.assertEqual(download.status_code, 200)
+                self.assertEqual(b''.join(download.streaming_content), pdf)
             self.assertEqual(self.decision(pk).status_code, 404)
             self.as_user(destination)
             office_queue = self.client.get(self.url).data['incoming']

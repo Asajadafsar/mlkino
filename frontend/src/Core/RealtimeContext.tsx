@@ -6,16 +6,15 @@ import MicOffRoundedIcon from '@mui/icons-material/MicOffRounded'
 import MicRoundedIcon from '@mui/icons-material/MicRounded'
 import api from './Request'
 import {WS_URL, ACCOUNTS_URL} from './APP_URL'
+import AccountNoticeToast, {isRoleNotice, type RoleNotice} from './AccountNoticeToast'
 import {CurrentUserContext} from './CurrentUser'
 import {setRole, UserRole} from '../redux/RoleSlice'
 import type {ChatPeer, Conversation, RealtimeEvent} from '../Pages/Chats/types'
 
 type Call = {id: string; conversation: number; peer: ChatPeer; video: boolean; incoming: boolean; status: 'ringing' | 'connecting' | 'active'; offer?: RTCSessionDescriptionInit}
-type RoleNotice = {id: number; title: string; kind: 'role_application' | 'role_application_review'}
-const isRoleNotice = (kind: unknown) => kind === 'role_application' || kind === 'role_application_review'
 const ROLE_CHECK_INTERVAL = 15000
-type RealtimeValue = {pendingRoleReviews: number; refreshRoleReviews: () => void; connected: boolean; conversations: Conversation[]; lastEvent: RealtimeEvent | null; reload: () => Promise<void>; send: (event: string, data: any) => boolean; startCall: (conversation: Conversation, video?: boolean) => Promise<void>; error: string}
-const Context = createContext<RealtimeValue>({pendingRoleReviews: 0, refreshRoleReviews: () => {}, connected: false, conversations: [], lastEvent: null, reload: async () => {}, send: () => false, startCall: async () => {}, error: ''})
+type RealtimeValue = {pendingProfileReviews: number; pendingRoleReviews: number; refreshRoleReviews: () => void; connected: boolean; conversations: Conversation[]; lastEvent: RealtimeEvent | null; reload: () => Promise<void>; send: (event: string, data: any) => boolean; startCall: (conversation: Conversation, video?: boolean) => Promise<void>; error: string}
+const Context = createContext<RealtimeValue>({pendingProfileReviews: 0, pendingRoleReviews: 0, refreshRoleReviews: () => {}, connected: false, conversations: [], lastEvent: null, reload: async () => {}, send: () => false, startCall: async () => {}, error: ''})
 export const useRealtime = () => useContext(Context)
 
 function StreamMedia({stream, local = false, video = false}: {stream: MediaStream | null; local?: boolean; video?: boolean}) {
@@ -33,6 +32,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
     const [lastEvent, setLastEvent] = useState<RealtimeEvent | null>(null)
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
+    const [roleNotice, setRoleNotice] = useState<{userId: number; item: RoleNotice}>()
     const [call, setCall] = useState<Call | null>(null)
     const [localStream, setLocalStream] = useState<MediaStream | null>(null)
     const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
@@ -48,7 +48,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
     roleRef.current = user.role
     const pauseRef = useRef(Boolean(user.office_paused))
     pauseRef.current = Boolean(user.office_paused)
-    const [reviewSummary, setReviewSummary] = useState<{userId: number; count: number}>()
+    const [reviewSummary, setReviewSummary] = useState<{userId: number; count: number; profileCount: number}>()
     const refreshRoleReviewsRef = useRef<() => void>(() => {})
     const refreshRoleReviews = useCallback(() => refreshRoleReviewsRef.current(), [])
     const receiveRoleNotice = useRef<(event: RoleNotice) => void>(() => {})
@@ -59,12 +59,18 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
         let disposed = false
         let checking = false
         let queued = false
-        let lastNoticeId = 0
+        const seenKey = `mlkino:shown-account-notices:${userId}`
+        const seen = new Set<number>()
+        try {
+            const saved = JSON.parse(localStorage.getItem(seenKey) || '[]')
+            if (Array.isArray(saved)) saved.filter(Number.isSafeInteger).slice(-200).forEach(id => seen.add(id))
+        } catch { /* The in-memory set still prevents repeat delivery in this session. */ }
 
         const showRoleNotice = (item: RoleNotice, recovered = false) => {
-            if (!Number.isSafeInteger(item?.id) || item.id <= lastNoticeId || !item.title) return
-            lastNoticeId = item.id
-            setNotice(item.title)
+            if (!Number.isSafeInteger(item?.id) || !item.title || seen.has(item.id)) return
+            seen.add(item.id)
+            try {localStorage.setItem(seenKey, JSON.stringify(Array.from(seen).slice(-200)))} catch {}
+            setRoleNotice({userId, item})
             if (recovered) setLastEvent({event: 'account.notification', data: item})
         }
 
@@ -77,8 +83,10 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
             try {
                 const {data: {data: status}} = await api.get(`${ACCOUNTS_URL}/notifications/?view=role-decisions`)
                 if (disposed || status?.user_id !== userId) return
-                const count = status.review_pending_count
-                setReviewSummary({userId, count: Number.isSafeInteger(count) && count > 0 ? count : 0})
+                const count = Number.isSafeInteger(status.review_pending_count) ? Math.max(0, status.review_pending_count) : 0
+                const profileCount = Number.isSafeInteger(status.profile_review_pending_count) ? Math.max(0, status.profile_review_pending_count) : 0
+                setReviewSummary(current => current?.userId === userId && current.count === count && current.profileCount === profileCount
+                    ? current : {userId, count, profileCount})
                 if (status.latest) showRoleNotice(status.latest, true)
                 if (!Object.values(UserRole).includes(status.role) ||
                     (status.role === roleRef.current && Boolean(status.office_paused) === pauseRef.current)) return
@@ -233,7 +241,7 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                     if (parsed.event === 'account.notification' && isRoleNotice(parsed.data?.kind)) {
                         receiveRoleNotice.current(parsed.data)
                     }
-                    if (['chat.message','account.notification'].includes(parsed.event) && document.hidden && typeof Notification!=='undefined' && Notification.permission==='granted') {
+                    if (['chat.message','account.notification'].includes(parsed.event) && !isRoleNotice(parsed.data?.kind) && document.hidden && typeof Notification!=='undefined' && Notification.permission==='granted') {
                         api.get(`${ACCOUNTS_URL}/preferences/`).then(response=>{
                             if(!response.data.data.notifications.browser)return
                             const data=parsed.data
@@ -269,8 +277,10 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
         return () => clearTimeout(timeout)
     }, [call, end])
     const toggleMute = () => {media.current?.getAudioTracks().forEach(track => {track.enabled = muted}); setMuted(!muted)}
-    const pendingRoleReviews = !user.managed_session && reviewSummary?.userId === user.id ? reviewSummary?.count || 0 : 0
-    return <Context.Provider value={{pendingRoleReviews, refreshRoleReviews, connected, conversations, lastEvent, reload, send, startCall, error}}>
+    const summary = !user.managed_session && reviewSummary?.userId === user.id ? reviewSummary : undefined
+    const pendingRoleReviews = summary?.count || 0
+    const pendingProfileReviews = summary?.profileCount || 0
+    return <Context.Provider value={{pendingProfileReviews, pendingRoleReviews, refreshRoleReviews, connected, conversations, lastEvent, reload, send, startCall, error}}>
         {children}
         <Dialog open={Boolean(call)} fullWidth maxWidth="sm" disableEscapeKeyDown>
             <DialogContent sx={{p: 4, textAlign: 'center'}}>
@@ -288,6 +298,8 @@ export function RealtimeProvider({children}: {children: React.ReactNode}) {
                 </Stack>
             </DialogContent>
         </Dialog>
+        <AccountNoticeToast notice={!user.managed_session && roleNotice?.userId === user.id ? roleNotice?.item : undefined}
+            close={() => setRoleNotice(undefined)}/>
         <Snackbar open={Boolean(notice)} autoHideDuration={6000} onClose={() => setNotice('')}><Alert severity="info" onClose={() => setNotice('')}>{notice}</Alert></Snackbar>
     </Context.Provider>
 }

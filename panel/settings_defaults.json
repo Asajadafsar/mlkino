@@ -102,6 +102,7 @@
     "workspace-roles": true,
     "reports": true,
     "role-applications": true,
+    "profile-review": true,
     "my-announcements": true,
     "plans": true,
     "plan-capabilities": true,

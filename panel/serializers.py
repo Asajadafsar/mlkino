@@ -345,7 +345,6 @@ class PanelUserDetailSerializer(serializers.ModelSerializer):
 
 
 class PanelUserUpdateSerializer(serializers.ModelSerializer):
-    national_code_image = PrivateDocumentField("national-card",images_only=True,required=False,allow_null=True)
     class Meta:
         model = User
         fields = [
@@ -353,7 +352,6 @@ class PanelUserUpdateSerializer(serializers.ModelSerializer):
             "last_name",
             "email",
             "national_code",
-            "national_code_image",
             "birth_date",
             "province",
             "city",

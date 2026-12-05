@@ -867,3 +867,9 @@ class ExpertWorkspaceDeparture(models.Model):
 
     class Meta:
         ordering = ['-id']
+
+
+class OfficeDashboardArtwork(models.Model):
+    office = models.OneToOneField(User, on_delete=models.CASCADE, related_name='dashboard_artwork')
+    image = models.ImageField(upload_to='agencies/dashboard/')
+    updated_at = models.DateTimeField(auto_now=True)

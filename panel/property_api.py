@@ -4,14 +4,14 @@ import math
 import re
 import uuid
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.core.files.storage import default_storage
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from .models import PropertyRecord, AgencyExpertLink
+from .models import PropertyRecord, AgencyExpertLink, PropertyPin
 from .property_technical import clean_technical
 from .technical_field_settings import BUILTINS, PROPERTY_TYPES, apply_custom_technical_values
 from .record_form_settings import record_rules
@@ -328,17 +328,57 @@ def serialize(row,user=None):
         if (value := record_field(row.data, key)) is not None:
             result[key] = value
     if user is not None:
-        from .models import PropertyPin
-        result['pinned']=PropertyPin.objects.filter(user=user,property=row).exists()
+        result['pinned'] = (row.is_pinned if hasattr(row, 'is_pinned')
+                            else PropertyPin.objects.filter(user=user, property=row).exists())
     return result
 
 class PropertyListView(APIView):
     permission_classes=[IsAuthenticated]
+
+    @staticmethod
+    def paginate_in_database(query, user, params, page, size):
+        active_values = ('فعال', 'تایید شده', 'تأیید شده', 'تایید شده توسط کارشناس')
+        customer = Q(data__requesterType='customer') | Q(data__requesterType__isnull=True)
+        stats = None
+        if params.get('stats') != '0':
+            stats = query.aggregate(
+                total=Count('pk'),
+                active=Count('pk', filter=Q(data__requestStatus__in=active_values) |
+                             Q(data__requestStatus__isnull=True, data__status__in=active_values)),
+                customer=Count('pk', filter=customer),
+                owner=Count('pk', filter=Q(data__requesterType='owner')),
+            )
+        audience = params.get('requesterType')
+        pinned = params.get('pinned') in ('true', '1')
+        if audience:
+            query = query.filter(customer if audience == 'customer' else Q(data__requesterType=audience))
+        if pinned:
+            query = query.filter(is_pinned=True)
+        total = query.count() if audience or pinned or stats is None else stats['total']
+        start = (page - 1) * size
+        return envelope({
+            'results': [serialize(row, user) for row in query[start:start + size]] if start < total else [],
+            'total_results': total, 'has_more': start + size < total,
+            **({'stats': stats} if stats is not None else {}),
+        })
+
     def get(self,request,kind):
         from .workflow_services import feature,require_expert_permission
         feature('files' if kind=='file' else 'requests', request.user)
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_files' if kind=='file' else 'can_manage_requests')
-        rows=list(scope(request.user).filter(kind=kind).select_related('created_by'))
+        params = request.query_params
+        try:
+            page = max(1, int(params.get('page', 1)))
+            size = min(100, max(1, int(params.get('page_size', 24))))
+        except ValueError as exc:
+            raise ValidationError('شماره صفحه معتبر نیست.') from exc
+        query = scope(request.user).filter(kind=kind).select_related('created_by', 'assigned_expert', 'office').annotate(
+            is_pinned=Exists(PropertyPin.objects.filter(user=request.user, property_id=OuterRef('pk'))),
+        )
+        has_extra_filters = any(value for key, value in params.items() if key not in {'page', 'page_size', 'requesterType', 'pinned', 'stats'})
+        if not has_extra_filters:
+            return self.paginate_in_database(query, request.user, params, page, size)
+        rows = list(query)
         stats={'total':len(rows),'active':sum(r.data.get('requestStatus',r.data.get('status','')) in ('فعال','تایید شده','تأیید شده','تایید شده توسط کارشناس') for r in rows),'customer':sum(r.data.get('requesterType','customer')=='customer' for r in rows),'owner':sum(r.data.get('requesterType')=='owner' for r in rows)}
         params=request.query_params
         audience=params.get('requesterType')
@@ -398,10 +438,8 @@ class PropertyListView(APIView):
             try: amount=float(normalize(price).replace(',',''))
             except ValueError: raise ValidationError({'totalPrice':'قیمت معتبر وارد کنید.'})
             rows=[r for r in rows if (r.data.get('totalPrice',r.data.get('totalPriceFrom',0))<=amount<=r.data.get('totalPrice',r.data.get('totalPriceTo',float('inf'))))]
-        try: page=max(1,int(params.get('page',1)));size=min(100,max(1,int(params.get('page_size',24))))
-        except ValueError: raise ValidationError('شماره صفحه معتبر نیست.')
         pinned=params.get('pinned')
-        if pinned in ('true','1'):rows=[r for r in rows if r.pins.filter(user=request.user).exists()]
+        if pinned in ('true','1'):rows=[r for r in rows if r.is_pinned]
         total=len(rows);return envelope({'results':[serialize(r,request.user) for r in rows[(page-1)*size:page*size]],'total_results':total,'has_more':page*size<total,'stats':stats})
     @transaction.atomic
     def post(self,request,kind):

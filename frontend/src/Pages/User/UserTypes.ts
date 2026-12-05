@@ -19,6 +19,8 @@ export interface CommonUserType {
     address: string | null
     user_type: 'consumer' | 'investor'
     role: string
+    dashboard_welcome_image?: string | null
+    national_code_image?: UploadValue
     office_code?: string | null
     office_paused?: boolean
     account_status: string

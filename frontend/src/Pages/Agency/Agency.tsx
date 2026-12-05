@@ -78,7 +78,7 @@ export function Agency({agency, setAgency, resource, editMode = false}: {
     )
     return (
         <Stack spacing={2}>
-            {!editMode&&<Alert severity="info">برای ثبت دفتر، تصویر مدیر، تصویر کارت ملی مدیر و نشانی و نوع مالکیت دفتر را تکمیل کنید. برای دفتر اجاره‌ای تاریخ پایان اجاره هم لازم است.</Alert>}
+            {!editMode&&<Alert severity="info">برای ثبت دفتر، تصویر مدیر، نشانی و نوع مالکیت دفتر را تکمیل کنید. برای دفتر اجاره‌ای تاریخ پایان اجاره هم لازم است.</Alert>}
             <Users users={agency} setUsers={setAgency} resource={resource} editMode={editMode} />
             <FieldScope.Provider value="agency"><GridProducer data={[
                 text('agency_name', 'نام دفتر املاک', true),
