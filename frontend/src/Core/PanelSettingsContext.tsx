@@ -1,6 +1,6 @@
 import './platformAppearance.css'
-import {createContext, useContext, useEffect, useMemo, useState} from 'react'
-import {createTheme, ThemeProvider, useMediaQuery} from '@mui/material'
+import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useState} from 'react'
+import {Box, CircularProgress, createTheme, ThemeProvider, useMediaQuery} from '@mui/material'
 import api from './Request'
 import {useSelector} from 'react-redux'
 import {selectIsSuperAdmin} from '../redux/RoleSlice'
@@ -57,9 +57,10 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
             icon.href = settings.branding.favicon
         }
     }, [settings])
+    const customFont = settings.typography.family === 'custom' && /^\/media\/panel-settings\/fonts\/[a-f0-9]{32}\.woff2?$/.test(settings.typography.customFont) ? settings.typography.customFont : ''
     const font = {default: 'Samim, Tahoma, sans-serif', samim: 'Samim, Tahoma, sans-serif',
-        vazirmatn: 'Vazirmatn, Tahoma, sans-serif', system: 'system-ui, Tahoma, sans-serif'}[settings.typography.family]
-    useEffect(() => {
+        vazirmatn: 'Vazirmatn, Tahoma, sans-serif', system: 'system-ui, Tahoma, sans-serif', custom: customFont ? 'MLKinoWeb, Samim, Tahoma, sans-serif' : 'Samim, Tahoma, sans-serif'}[settings.typography.family]
+    useLayoutEffect(() => {
         const root = document.documentElement
         const appearance = settings.theme
         const properties = {
@@ -103,6 +104,8 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
         const response = await api.patch('settings/', value)
         setSettings(normalizePanelSettings(response.data.data))
         setError('')
+        try {window.localStorage.setItem('mlkino:appearance-revision', String(Date.now()))} catch {}
     }
-    return <Context.Provider value={{settings, loading, error, save}}><ThemeProvider theme={theme}>{children}</ThemeProvider></Context.Provider>
+    if (loading) return <Box sx={{minHeight:'60vh',display:'grid',placeItems:'center'}}><CircularProgress aria-label="لود پنل"/></Box>
+    return <Context.Provider value={{settings, loading, error, save}}><ThemeProvider theme={theme}>{customFont && <style>{`@font-face{font-family:MLKinoWeb;src:url("${customFont}") format("${customFont.endsWith(".woff2") ? "woff2" : "woff"}");font-style:normal;font-weight:100 900;font-display:swap}`}</style>}{children}</ThemeProvider></Context.Provider>
 }

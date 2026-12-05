@@ -1,8 +1,5 @@
 export function SidebarBrandMark() {
-    return <svg viewBox="0 0 74 74" aria-hidden="true" focusable="false">
-        <path d="M7 25V15c0-6 4-9 9-9h8l13 10L50 6h8c6 0 9 3 9 9v10M7 49v10c0 6 4 9 9 9h8l13-10 13 10h8c6 0 9-3 9-9V49" fill="none" stroke="#ffbf00" strokeWidth="7" strokeLinejoin="round"/>
-        <text x="37" y="46" textAnchor="middle" fill="white" fontSize="20" fontWeight="900" fontFamily="inherit">ملکینو</text>
-    </svg>
+    return <img src="/assets/melkino-logo-hd.webp" alt="" width={74} height={74}/>
 }
 
 export function SidebarSkyline() {

@@ -1064,7 +1064,7 @@ class ProfileView(APIView):
         from panel.serializers import role_profile_data
         from panel.workflow_services import expert_permissions
         from .office_availability import office_operations_paused
-        from .office_profile_assets import dashboard_image
+        from .office_profile_assets import dashboard_artwork
         from .private_media import document_url
         permissions=expert_permissions(user) if user.role=='expert' else {}
         permissions['can_finance']=user.is_superuser or user.role in ('superadmin','agency') or user.business_roles.filter(role='finance').exists() and permissions.get('can_manage_finance',True)
@@ -1078,13 +1078,16 @@ class ProfileView(APIView):
             office_data = {
                 "office_code": subscription.collaboration_code if subscription else None,
                 "office_paused": bool(subscription and subscription.paused_at),
+                "office_reopen_requested": bool(subscription and subscription.reopen_requested_at),
             }
         elif user.role == user.Role.EXPERT:
             office_data["office_paused"] = office_operations_paused(user)
         return {
             **role_profile_data(user, {"request": request}),
             **office_data,
-            "dashboard_welcome_image": dashboard_image(request, user, paused=office_data.get("office_paused", False)),
+            "dashboard_welcome_image": None,
+            "dashboard_welcome_logo": None,
+            **dashboard_artwork(request, user, paused=office_data.get("office_paused", False)),
             "national_code_image": (document_url(user.pk, 'national-card', request)
                                     if user.role == user.Role.AGENCY and user.national_code_image else None),
             "id": user.id,

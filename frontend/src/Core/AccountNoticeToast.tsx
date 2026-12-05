@@ -5,17 +5,17 @@ import TaskAltRounded from '@mui/icons-material/TaskAltRounded'
 import InfoOutlined from '@mui/icons-material/InfoOutlined'
 
 export type RoleNotice = {
-    id: number; title: string; kind: 'role_application' | 'role_application_review'; body?: string; link?: string
+    id: number; title: string; kind: 'role_application' | 'role_application_review' | 'office_reopening'; body?: string; link?: string
 }
-export const isRoleNotice = (kind: unknown) => kind === 'role_application' || kind === 'role_application_review'
+export const isRoleNotice = (kind: unknown) => kind === 'role_application' || kind === 'role_application_review' || kind === 'office_reopening'
 
 export default function AccountNoticeToast({notice, close}: {notice?: RoleNotice; close: () => void}) {
-    const review = notice?.kind === 'role_application_review'
+    const review = notice?.kind === 'role_application_review' || notice?.kind === 'office_reopening' && notice.title === 'درخواست بازگشایی دفتر'
     const rejected = !review && (notice?.title.includes('رد شد') || notice?.title.includes('اصلاح'))
     const Icon = review ? FactCheckOutlined : rejected ? InfoOutlined : TaskAltRounded
     const color = review ? 'primary' : rejected ? 'warning' : 'success'
     const link = notice?.link
-    const internal = typeof link === 'string' && /^\/(profile-review|profile|role-applications)(?:\?|$)/.test(link)
+    const internal = typeof link === 'string' && /^\/(profile-review|profile|role-applications)(?:[?#]|$)/.test(link)
     const panelBase = (process.env.PUBLIC_URL || '/panel').replace(/\/$/, '')
     return <Snackbar key={notice?.id} open={Boolean(notice)} autoHideDuration={10000}
         anchorOrigin={{vertical: 'bottom', horizontal: 'left'}} onClose={(_, reason) => {if (reason !== 'clickaway') close()}}>

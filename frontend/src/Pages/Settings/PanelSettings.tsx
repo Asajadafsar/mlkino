@@ -24,9 +24,8 @@ import type {PanelSettingsState} from './types'
 
 import {GeneralSettings} from './GeneralSettings'
 import {BrandingSettings} from './BrandingSettings'
-import {ThemeSettings} from './ThemeSettings'
+import {ThemeSettings, type ThemeTarget} from './ThemeSettings'
 import {SeoSettings} from './SeoSettings'
-import {PanelPreview, type PanelPreviewRef} from './PanelPreview'
 import { ContactSettings } from './ContactSettings'
 import {FeatureSettings} from './FeatureSettings'
 import {SETTINGS_DEFAULTS} from './defaults'
@@ -41,11 +40,13 @@ export default function PanelSettings() {
     const [message, setMessage] = useState('')
     const [saveError, setSaveError] = useState('')
     const [confirmThemeReset, setConfirmThemeReset] = useState(false)
-    const themeResetPending = useRef(false)
+    const [themeTarget, setThemeTarget] = useState<ThemeTarget>('theme')
+    const themeResetPending = useRef<ThemeTarget>()
     useEffect(() => {
         if (themeResetPending.current) {
-            themeResetPending.current = false
-            setSettings(current => ({...current, theme: saved.theme}))
+            const target = themeResetPending.current
+            themeResetPending.current = undefined
+            setSettings(current => ({...current, [target]: saved[target]}))
         } else {
             setSettings(saved)
         }
@@ -53,45 +54,33 @@ export default function PanelSettings() {
     const saveChanges = async () => {
         setSaving(true); setMessage(''); setSaveError('')
         try {
-            await save(settings)
-            setMessage('تنظیمات ذخیره و روی پنل اعمال شد.')
+            if (section === 'theme') {
+                themeResetPending.current = themeTarget
+                await save({[themeTarget]: settings[themeTarget]})
+            } else {
+                await save(settings)
+            }
+            setMessage(section === 'theme' ? 'رنگ‌های بخش انتخاب‌شده ذخیره شد.' : 'تنظیمات ذخیره و روی پنل اعمال شد.')
         }
         catch (error) {
+            themeResetPending.current = undefined
             const details = (error as {response?: {data?: {errors?: Record<string, string[]>}}})?.response?.data?.errors
             setSaveError(details?.['recordForms.config']?.[0] || details?.['technicalFields.config']?.[0] || apiErrorMessage(error, 'ذخیره انجام نشد'))
         }
         finally {setSaving(false)}
     }
 
-    /*
-     * مهم:
-     *
-     * Preview با ref کنترل می‌شود.
-     *
-     * بنابراین هنگام Drag کردن Color Picker
-     * نیازی به setState در این کامپوننت نداریم.
-     */
-    const previewRef = useRef<PanelPreviewRef>(null)
-
-    const resetSettings = () => {
-        setSettings(saved)
-
-        /*
-         * Reset کردن Preview
-         */
-        previewRef.current?.reset(saved.theme)
-    }
+    const resetSettings = () => setSettings(saved)
 
     const restoreDefaultTheme = async () => {
         setConfirmThemeReset(false)
         setSaving(true); setMessage(''); setSaveError('')
-        themeResetPending.current = true
+        themeResetPending.current = themeTarget
         try {
-            await save({theme: {...SETTINGS_DEFAULTS.theme}})
-            previewRef.current?.reset(SETTINGS_DEFAULTS.theme)
+            await save({[themeTarget]: {...SETTINGS_DEFAULTS[themeTarget]}})
             setMessage('رنگ و ظاهر پیش‌فرض سامانه بازنشانی شد.')
         } catch (reason) {
-            themeResetPending.current = false
+            themeResetPending.current = undefined
             setSaveError(apiErrorMessage(reason, 'بازنشانی رنگ‌ها انجام نشد.'))
         } finally {
             setSaving(false)
@@ -125,7 +114,7 @@ export default function PanelSettings() {
                     {section==='general' && <div className="account-general-layout"><GeneralSettings settings={settings} setSettings={setSettings}/><SettingsHelp maintenance={settings.general.maintenanceMode}/></div>}
                     {section==='branding' && <BrandingSettings settings={settings} setSettings={setSettings}/>}
                     {section==='presentation' && <PresentationSettings settings={settings} setSettings={setSettings}/>}
-                    {section==='theme' && <ThemeSettings settings={settings} setSettings={setSettings} previewRef={previewRef}/>}
+                    {section==='theme' && <ThemeSettings settings={settings} setSettings={setSettings} target={themeTarget} setTarget={setThemeTarget}/>}
                     {section==='seo' && <SeoSettings settings={settings} setSettings={setSettings}/>}
                     {section==='contact' && <ContactSettings settings={settings} setSettings={setSettings}/>}
                     {section==='gateway' && isAdmin && <GatewaySettings/>}
@@ -135,13 +124,12 @@ export default function PanelSettings() {
                     {section==='technical-fields' && <RecordFormSettings settings={settings} setSettings={setSettings}/>}
                     {section==='features' && <FeatureSettings settings={settings} setSettings={setSettings}/>}
                 </Stack>
-                {section==='theme' && <PanelPreview ref={previewRef} settings={settings}/>}
-                {!['geography', 'gateway', 'office-transition'].includes(section) && <Paper className="account-save-bar" variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction="row" justifyContent="flex-end" gap={1} flexWrap="wrap">{section==='theme' && isAdmin && <Button startIcon={<RestartAltRounded/>} onClick={()=>setConfirmThemeReset(true)} disabled={saving||loading}>بازنشانی رنگ و ظاهر</Button>}<Button variant="outlined" onClick={resetSettings} disabled={saving||loading}>بازگرداندن تغییرات ذخیره‌نشده</Button>{isAdmin&&<Button variant="contained" startIcon={<SaveOutlinedIcon/>} onClick={saveChanges} disabled={saving||loading}>{saving?'در حال ذخیره…':'ذخیره تنظیمات'}</Button>}</Stack></Paper>}
+                {!['geography', 'gateway', 'office-transition'].includes(section) && <Paper className="account-save-bar" variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction="row" justifyContent="flex-end" gap={1} flexWrap="wrap">{section==='theme' && isAdmin && <Button startIcon={<RestartAltRounded/>} onClick={()=>setConfirmThemeReset(true)} disabled={saving||loading}>بازنشانی رنگ و ظاهر</Button>}<Button variant="outlined" onClick={resetSettings} disabled={saving||loading}>بازگرداندن تغییرات ذخیره‌نشده</Button>{isAdmin&&<Button variant="contained" startIcon={<SaveOutlinedIcon/>} onClick={saveChanges} disabled={saving||loading}>{saving ? 'در حال ذخیره…' : section === 'theme' ? 'ذخیره رنگ‌های ' + (themeTarget === 'theme' ? 'پنل' : 'لندینگ') : 'ذخیره تنظیمات'}</Button>}</Stack></Paper>}
             </Stack>
         </Box>
         <Dialog open={confirmThemeReset} onClose={()=>setConfirmThemeReset(false)} fullWidth maxWidth="xs">
             <DialogTitle>بازنشانی رنگ و ظاهر</DialogTitle>
-            <DialogContent><Typography>رنگ‌ها و حالت نمایش پنل و لندینگ به مقادیر اولیهٔ ملکینو برمی‌گردند.</Typography></DialogContent>
+            <DialogContent><Typography>رنگ‌ها و حالت نمایش {themeTarget === 'theme' ? 'پنل مدیریت' : 'لندینگ'} به مقادیر اولیهٔ ملکینو برمی‌گردند.</Typography></DialogContent>
             <DialogActions><Button onClick={()=>setConfirmThemeReset(false)}>انصراف</Button><Button variant="contained" onClick={restoreDefaultTheme}>بازنشانی به پیش‌فرض</Button></DialogActions>
         </Dialog>
     </Stack>

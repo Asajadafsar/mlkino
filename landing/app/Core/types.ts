@@ -6,7 +6,6 @@ export type PropertyType = {
     latitude?: number | string
     longitude?: number | string
     published?: boolean
-    featured?: boolean
     landUse?: string
     floor?: number
     virtualTourUrl?:{

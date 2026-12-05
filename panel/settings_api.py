@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from .settings_models import PanelSettings
 from .technical_field_settings import configuration_error
 from .record_form_settings import record_configuration_error
+from .web_fonts import save_web_font
 
 DEFAULTS = json.loads((Path(__file__).parent / "settings_defaults.json").read_text(encoding="utf-8"))
 MAX_IMAGE = 5 * 1024 * 1024
@@ -34,6 +35,50 @@ LENGTHS = {
     "contact": {"phone": 32, "email": 254, "address": 2000},
 }
 ROBOTS = {"index, follow", "noindex, follow", "index, nofollow", "noindex, nofollow"}
+LEGACY_BRAND = re.compile(r'تن[\s\u200c\u200dـ-]*شهروندان', re.I)
+
+def brand_text(value):
+    return LEGACY_BRAND.sub('ملکینو', value) if isinstance(value, str) else value
+
+
+def landing_colors(data):
+    if isinstance(data.get('landingTheme'), dict):
+        return {**DEFAULTS['landingTheme'], **data['landingTheme']}
+    previous = data.get('theme', {})
+    if not isinstance(previous, dict):
+        return DEFAULTS['landingTheme'].copy()
+    colors = DEFAULTS['landingTheme'].copy()
+    previous_defaults = {'primary', 'secondary', 'background', 'text', 'success', 'warning', 'error'}
+    for key in colors.keys() & previous.keys():
+        value = previous[key]
+        if isinstance(value, str) and not (key in previous_defaults and value.lower() == DEFAULTS['theme'][key].lower()):
+            colors[key] = value
+    return colors
+
+
+def appearance_settings(data):
+    result = copy.deepcopy(DEFAULTS)
+    if isinstance(data, dict):
+        for group, values in data.items():
+            if group in result and isinstance(values, dict):
+                result[group].update({key: value for key, value in values.items() if key in result[group]})
+        result['landingTheme'] = landing_colors(data)
+    legacy_identity = any(
+        isinstance(result['general'][key], str) and LEGACY_BRAND.search(result['general'][key])
+        for key in ('panelName', 'shortName')
+    )
+    if legacy_identity:
+        for key in ('logo', 'mobileLogo', 'landingLogo', 'landingMobileLogo', 'favicon'):
+            result['branding'][key] = ''
+    for group, keys in {'general': ('panelName', 'shortName'), 'seo': ('title',)}.items():
+        for key in keys:
+            result[group][key] = brand_text(result[group][key])
+    labels = result['presentation'].get('labels')
+    if isinstance(labels, dict):
+        result['presentation']['labels'] = {key: brand_text(value) for key, value in labels.items() if isinstance(value, str) and value.strip()}
+    return result
+
+
 MODES = {"light", "dark", "system"}
 DATA_RE = re.compile(r"^data:image/(png|jpeg|webp|gif|avif|x-icon|vnd\.microsoft\.icon);base64,([A-Za-z0-9+/\r\n=]+)$", re.I)
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -74,7 +119,11 @@ def validate_value(group, key, value):
     if (group, key) == ('general', 'allowSharedNationalCode'):
         return None if type(value) is bool else 'حالت ثبت کد ملی باید روشن یا خاموش باشد.'
     if (group, key) == ('typography', 'family'):
-        return None if value in ('default', 'samim', 'vazirmatn', 'system') else 'فونت انتخاب‌شده معتبر نیست.'
+        return None if value in ('default', 'samim', 'vazirmatn', 'system', 'custom') else 'فونت انتخاب‌شده معتبر نیست.'
+    if (group, key) == ('typography', 'customFont'):
+        if not isinstance(value, str):
+            return 'وب‌فونت معتبر نیست.'
+        return None if not value or value.startswith(('data:font/woff', '/media/', 'https://', 'http://')) else 'فایل وب‌فونت معتبر نیست.'
     if group == 'typography':
         return None if type(value) is int and 80 <= value <= 140 else 'اندازه متن باید بین ۸۰ تا ۱۴۰ درصد باشد.'
     if group == 'presentation':
@@ -100,10 +149,10 @@ def validate_value(group, key, value):
         if value.startswith("data:"):
             return None if DATA_RE.fullmatch(value) else "فرمت تصویر معتبر نیست."
         return None if http_url(value) else "لینک تصویر معتبر نیست."
-    if group == "theme":
+    if group in ("theme", "landingTheme"):
         if key == "mode":
             return None if value in MODES else "حالت نمایش انتخاب‌شده معتبر نیست."
-        return None if (not value and DEFAULTS['theme'][key] == '') or HEX_RE.fullmatch(value) else "کد رنگ باید مانند #1E61CD باشد."
+        return None if (not value and DEFAULTS[group][key] == '') or HEX_RE.fullmatch(value) else "کد رنگ باید مانند #1E61CD باشد."
     max_length = LENGTHS.get(group, {}).get(key, 2048)
     if len(value) > max_length:
         return f"این فیلد نباید بیشتر از {max_length} کاراکتر باشد."
@@ -194,13 +243,7 @@ class PanelSettingsView(APIView):
     def get(self, request):
         if not is_superadmin(request.user):return envelope(message='این بخش فقط برای سوپرادمین است.',code=403)
         obj = PanelSettings.objects.filter(pk=1).first()
-        result = copy.deepcopy(DEFAULTS)
-        if obj and isinstance(obj.data, dict):
-            for group, values in obj.data.items():
-                if group in result and isinstance(values, dict):
-                    for key, value in values.items():
-                        if key in result[group]:
-                            result[group][key] = value
+        result = appearance_settings(obj.data if obj else {})
         inherit_fields(result, obj.data if obj else {})
         return envelope(result)
 
@@ -231,19 +274,25 @@ class PanelSettingsView(APIView):
             return envelope(message="برخی اطلاعات تنظیمات نیاز به اصلاح دارند.", code=400, errors=errors)
 
         obj, _ = PanelSettings.objects.select_for_update().get_or_create(pk=1, defaults={"data": copy.deepcopy(DEFAULTS)})
-        updated = copy.deepcopy(DEFAULTS)
-        if isinstance(obj.data, dict):
-            for group, values in obj.data.items():
-                if group in updated and isinstance(values, dict):
-                    updated[group].update({key: value for key, value in values.items() if key in updated[group]})
+        updated = appearance_settings(obj.data)
         if isinstance(obj.data,dict):
             for retained in ('geography','workflow','demo_gateway','plan_catalog','office_transition_rules'):
                 if retained in obj.data:updated[retained]=obj.data[retained]
         inherit_fields(updated, obj.data if obj else {})
+        typography = incoming.get('typography', {})
+        saved_font = updated['typography']['customFont']
+        font = typography.get('customFont', saved_font)
+        if font and font != saved_font and not font.startswith('data:font/woff'):
+            return envelope(message='وب‌فونت باید از طریق بارگذاری فایل انتخاب شود.', code=400, errors={})
+        if typography.get('family', updated['typography']['family']) == 'custom' and not font:
+            return envelope(message='ابتدا یک وب‌فونت بارگذاری کنید.', code=400, errors={})
         created_files = []
         try:
             for group, changes in incoming.items():
                 for key, value in changes.items():
+                    if (group, key) == ('typography', 'customFont') and value.startswith('data:font/woff'):
+                        value, saved = save_web_font(value)
+                        created_files.append(saved)
                     if (group, key) in IMAGE_KEYS and value.startswith("data:"):
                         value, saved = convert_image(value, group, key, request.build_absolute_uri("/").rstrip("/"))
                         if saved:
@@ -264,24 +313,22 @@ class PanelSettingsView(APIView):
             for name in created_files:
                 default_storage.delete(name)
             transaction.set_rollback(True)
-            return envelope(message="تصویر انتخاب‌شده قابل ذخیره نیست.", code=400, errors={"image": [str(exc)]})
+            return envelope(message=str(exc), code=400, errors={"upload": [str(exc)]})
         except Exception:
             for name in created_files:
                 default_storage.delete(name)
             raise
         from django.core.cache import cache
         cache.delete('mlkino:system-settings')
-        return envelope(updated, "تنظیمات با موفقیت ذخیره شد.")
+        transaction.on_commit(lambda: cache.delete('mlkino:system-settings'))
+        return envelope(appearance_settings(updated), "تنظیمات با موفقیت ذخیره شد.")
 
 
 class PanelAppearanceView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         obj=PanelSettings.objects.filter(pk=1).first()
-        result=copy.deepcopy(DEFAULTS)
-        if obj and isinstance(obj.data,dict):
-            for group in ('general','branding','theme','seo','features','fields','technicalFields','recordForms','typography','presentation'):
-                if isinstance(obj.data.get(group),dict):result[group].update({key:value for key,value in obj.data[group].items() if key in result[group]})
+        result = appearance_settings(obj.data if obj else {})
         inherit_fields(result, obj.data if obj else {})
         from accounts.office_entitlements import user_plan_features
         for key, allowed in user_plan_features(request.user).items():

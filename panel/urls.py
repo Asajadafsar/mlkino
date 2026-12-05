@@ -1,6 +1,6 @@
 from .expert_profile_api import ExpertProfileView
 from .reporting_api import WorkflowReportsView
-from .public_api import PublicCatalogView, PublicConfigView, PublicLocationsView, PublicMapTileView, PublicMapView, PublicVisitSlotsView
+from .public_api import PublicAppearanceView, PublicCatalogView, PublicConfigView, PublicLocationsView, PublicMapTileView, PublicMapView, PublicVisitSlotsView
 from .workflow_api import PublicVisitBookingView, PropertyDocumentsView
 from .workflow_api import (ContactsView, ExpertPermissionsView, AssignmentsView, AssignmentRespondView, AssignmentReferView, OwnerSubmissionView, PropertyPublishView, FavoritesView, PropertyPinView, VisitSlotsView, VisitSlotDetailView, VisitsView, OffersView, PropertyChatView, ArchiveView, RoutingSettingsView, BusinessRolesView, WorkflowOverviewView, ActivityAttachmentView, SavedFiltersView, PropertyContactView)
 from .finance_api import FinancialSettingsView, CommissionCalculateView, FinancialDocumentView, FinancialPostView, LedgerView, FinancialReceiptView
@@ -40,6 +40,7 @@ urlpatterns = [
     path('public/catalog/<int:pk>/visit-slots/', PublicVisitSlotsView.as_view()),
     path('public/catalog/<int:pk>/visits/', PublicVisitBookingView.as_view()),
     path('public/config/',PublicConfigView.as_view()),
+    path('public/appearance/', PublicAppearanceView.as_view()),
     path('public/locations/',PublicLocationsView.as_view()),
     path('public/tiles/<int:z>/<int:x>/<int:y>.png',PublicMapTileView.as_view()),
     path('public/map/',PublicMapView.as_view()),

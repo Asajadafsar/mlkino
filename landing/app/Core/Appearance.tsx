@@ -1,18 +1,12 @@
 "use client";
 
-import {createContext, useContext, useEffect, useMemo, useState, type ReactNode} from "react";
+import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {createTheme, CssBaseline, ThemeProvider} from "@mui/material";
 import {theme as defaultTheme} from "../theme";
 import {apiOrigin} from "./Session";
 import "./appearance.css";
 
-type Appearance = {
-  brand_name?: string;
-  branding?: Record<string, string>;
-  labels?: Record<string, string>;
-  theme?: Record<string, string>;
-  typography?: {family?: string; body?: number; heading?: number; menu?: number};
-};
+import {appearanceColor, appearanceVariables, fontPath, landingFont, webFontStyle, type Appearance} from './appearanceValues';
 
 const Context = createContext<Appearance>({});
 export const useLandingAppearance = () => useContext(Context);
@@ -26,43 +20,61 @@ export function LandingCopy({slot, children}: {slot: string; children: ReactNode
   return labels?.[`landing.${slot}`]?.trim() || children;
 }
 
-const panelDefaults: Record<string, string> = {
-  primary: "#246bfd", secondary: "#faae3a", background: "#f5f7fb", text: "#1e1e1e",
-  success: "#2e7d32", warning: "#ed6c02", error: "#b3261e",
-};
-const sizeScale = (value?: number) => value && value >= 80 && value <= 140 ? value / 100 : 1;
+function prepareImage(src: string) {
+  return new Promise<void>(resolve => {
+    const image = new Image();
+    const timeout = window.setTimeout(resolve, 600);
+    const done = () => {window.clearTimeout(timeout); resolve();};
+    image.onload = done;
+    image.onerror = done;
+    image.src = src;
+  });
+}
 
-export function LandingAppearanceProvider({children}: {children: ReactNode}) {
-  const [appearance, setAppearance] = useState<Appearance>({});
+export function LandingAppearanceProvider({children, initial}: {children: ReactNode; initial?: Appearance}) {
+  const [appearance, setAppearance] = useState<Appearance>(initial || {});
   const [dark, setDark] = useState(false);
+  const loadedAppearance = useRef(JSON.stringify(initial || {}));
   useEffect(() => {
     const controller = new AbortController();
-    const load = () => fetch(`${apiOrigin()}/api/panel/public/config/`, {
-      cache: "no-store", signal: controller.signal,
-    }).then(response => response.ok ? response.json() : null).then(response => {
-      if (!controller.signal.aborted && response?.data) setAppearance(response.data);
-    }).catch(() => {});
+    let revision = 0;
+    const load = () => {
+      const current = ++revision;
+      return fetch(`${apiOrigin()}/api/panel/public/appearance/`, {
+        cache: "no-store", signal: controller.signal,
+      }).then(response => response.ok ? response.json() : null).then(async response => {
+        if (!response?.data || controller.signal.aborted) return;
+        const next = JSON.stringify(response.data);
+        if (next === loadedAppearance.current) return;
+        const branding = response.data.branding || {};
+        await Promise.all([branding.landingLogo || branding.logo, branding.landingMobileLogo, branding.heroImage]
+          .filter(Boolean).map(prepareImage));
+        if (!controller.signal.aborted && revision === current) {
+          loadedAppearance.current = next;
+          setAppearance(response.data);
+        }
+      }).catch(() => {});
+    };
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const update = () => setDark(media.matches);
     update();
-    void load();
+    if (!initial) void load();
+    const onStorage = (event: StorageEvent) => {if (event.key === "mlkino:appearance-revision") void load();};
     window.addEventListener("focus", load);
+    window.addEventListener("storage", onStorage);
     media.addEventListener("change", update);
     return () => {
       controller.abort();
       window.removeEventListener("focus", load);
+      window.removeEventListener("storage", onStorage);
       media.removeEventListener("change", update);
     };
-  }, []);
+  }, [initial]);
   const colors = appearance.theme;
   const mode = colors?.mode === "dark" || colors?.mode === "system" && dark ? "dark" : "light";
-  const color = (key: string) => {
-    const value = colors?.[key];
-    return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) && value.toLowerCase() !== panelDefaults[key]
-      ? value : undefined;
-  };
-  const font = appearance.typography?.family === "samim" ? "Samim, Tahoma, sans-serif"
-    : appearance.typography?.family === "system" ? "system-ui, Tahoma, sans-serif" : "Vazirmatn, Arial, sans-serif";
+  const color = (key: string) => appearanceColor(appearance, key);
+  const font = landingFont(appearance);
+  const customFont = appearance.typography?.family === "custom" ? fontPath(appearance.typography.customFont) : undefined;
   const landingTheme = useMemo(() => {
     const main = color("primary");
     return createTheme(defaultTheme, {typography: {fontFamily: font}, palette: {
@@ -82,16 +94,9 @@ export function LandingAppearanceProvider({children}: {children: ReactNode}) {
     // Colors are derived solely from the fetched palette.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colors, mode, font]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    const values = {
-      font, "body-scale": sizeScale(appearance.typography?.body), "heading-scale": sizeScale(appearance.typography?.heading),
-      "menu-scale": sizeScale(appearance.typography?.menu), "header-bg": color("headerBackground"),
-      "header-text": color("headerText"), "hero-bg": color("heroBackground"), "hero-text": color("heroText"),
-      "sidebar-bg": color("sidebarBackground"), "sidebar-text": color("sidebarText"),
-      "sidebar-active": color("sidebarActive"), accent: color("primary"), "button-text": color("buttonText"),
-      surface: color("paper"), text: color("text"), divider: color("divider"),
-    };
+    const values = appearanceVariables(appearance);
     for (const [key, value] of Object.entries(values)) {
       if (value !== undefined) root.style.setProperty(`--mlkino-${key}`, String(value));
       root.toggleAttribute(`data-mlkino-${key}`, value !== undefined);
@@ -110,5 +115,5 @@ export function LandingAppearanceProvider({children}: {children: ReactNode}) {
   // Appearance supplies all input for the CSS variables.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appearance, font]);
-  return <Context.Provider value={appearance}><ThemeProvider theme={landingTheme}><CssBaseline/>{children}</ThemeProvider></Context.Provider>;
+  return <Context.Provider value={appearance}>{customFont && <style>{webFontStyle(customFont)}</style>}<ThemeProvider theme={landingTheme}><CssBaseline/>{children}</ThemeProvider></Context.Provider>;
 }

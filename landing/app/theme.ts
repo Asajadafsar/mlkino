@@ -29,7 +29,7 @@ export const cacheRtlOptions = {
 
 export const theme = createTheme({
   direction: 'rtl',
-  typography: { fontFamily: 'var(--font-vazirmatn), Arial, sans-serif' },
+  typography: { fontFamily: 'var(--mlkino-font, Vazirmatn), Arial, sans-serif' },
 
   palette: {
     primary: {

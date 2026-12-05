@@ -6,7 +6,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Case, Value, When
+from django.db.models import Case, Q, Value, When
 from django.urls import reverse
 from accounts.private_media import PrivateDocumentField, private_file_response
 from django.utils import timezone
@@ -227,14 +227,69 @@ class OfficeAvailability(APIView):
         if type(paused) is not bool:
             raise ValidationError({'paused': 'وضعیت تعطیلی دفتر را مشخص کنید.'})
         sub, _ = OfficeSubscription.objects.select_for_update().get_or_create(office=office)
-        if bool(sub.paused_at) != paused:
-            sub.paused_at = timezone.now() if paused else None
+        if paused and not sub.paused_at:
+            sub.paused_at = timezone.now()
             sub.save(update_fields=['paused_at'])
             from panel.views import record_activity
             record_activity(request, event='office.availability.changed', target_type='agency', target_id=office.pk,
-                            description='دفتر موقتاً تعطیل شد.' if paused else 'دفتر بازگشایی شد.',
-                            changes={'office_paused': {'before': not paused, 'after': paused}})
-        return Response({'office_code': sub.collaboration_code, 'office_paused': paused})
+                            description='دفتر موقتاً تعطیل شد.',
+                            changes={'office_paused': {'before': False, 'after': True}})
+        if not paused and sub.paused_at and not sub.reopen_requested_at:
+            sub.reopen_requested_at = timezone.now()
+            sub.save(update_fields=['reopen_requested_at'])
+            name = office_display_name(office)
+            admins = User.objects.filter(is_active=True, account_status=User.AccountStatus.ACTIVE).filter(
+                Q(is_superuser=True) | Q(role=User.Role.SUPER_ADMIN),
+            )
+            for admin in admins:
+                notify(admin, 'office_reopening', 'درخواست بازگشایی دفتر',
+                       f'{name} درخواست بازگشایی دفتر را ثبت کرد.', '/role-applications#office-reopenings', required=True)
+        return Response({'office_code': sub.collaboration_code, 'office_paused': bool(sub.paused_at),
+                         'office_reopen_requested': bool(sub.reopen_requested_at),
+                         'message': 'درخواست بازگشایی برای سوپرادمین ارسال شد.' if sub.reopen_requested_at
+                         else 'وضعیت دفتر ثبت شد.'})
+
+
+def office_display_name(office):
+    profile = getattr(office, 'agency_profile', None)
+    return profile.agency_name if profile and profile.agency_name else office.full_name or office.phone
+
+
+class OfficeReopeningDecision(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        if not is_superadmin(request.user) or active_impersonation(request._request):
+            raise PermissionDenied('بررسی بازگشایی در اختیار سوپرادمین است.')
+        office = User.objects.select_for_update().filter(pk=pk, role=User.Role.AGENCY).first()
+        sub = OfficeSubscription.objects.select_for_update().filter(office=office).first() if office else None
+        if not sub or not sub.paused_at or not sub.reopen_requested_at:
+            raise NotFound('درخواست بازگشایی در انتظار بررسی پیدا نشد.')
+        requested_at = serializers.DateTimeField().run_validation(request.data.get('requested_at'))
+        if requested_at != sub.reopen_requested_at:
+            raise ValidationError('درخواست جدیدی ثبت شده است. فهرست را به‌روز کنید.')
+        decision = request.data.get('decision')
+        note = request.data.get('note', '')
+        if decision not in ('approve', 'reject') or not isinstance(note, str) or len(note) > 500:
+            raise ValidationError('نتیجهٔ معتبر را انتخاب کنید.')
+        note = note.strip()
+        if decision == 'reject' and not note:
+            raise ValidationError('علت رد درخواست را بنویسید.')
+        accepted = decision == 'approve'
+        if accepted and (not office.is_active or office.account_status != User.AccountStatus.ACTIVE):
+            raise ValidationError('حساب مدیر دفتر باید فعال باشد.')
+        sub.reopen_requested_at = None
+        if accepted:
+            sub.paused_at = None
+        sub.save(update_fields=['paused_at', 'reopen_requested_at'])
+        title = 'بازگشایی دفتر تأیید شد' if accepted else 'بازگشایی دفتر رد شد'
+        notify(office, 'office_reopening', title, note or 'دفتر و کارشناسان آن دوباره فعال شدند.',
+               '/profile', required=True)
+        from panel.views import record_activity
+        record_activity(request, event='office.reopening.' + decision, target_type='agency', target_id=office.pk,
+                        description=title, changes={'review_note': note})
+        return Response({'message': title})
 
 
 class Applications(APIView):
@@ -306,6 +361,12 @@ class Applications(APIView):
             'incoming': [serialize_incoming(row) for row in incoming_rows],
             'reviewed': [serialize_incoming(row) for row in reviewed_rows],
             'subscription': subscription,
+            'office_reopenings': [{
+                'id': sub.office_id, 'name': office_display_name(sub.office), 'code': sub.collaboration_code,
+                'requested_at': sub.reopen_requested_at,
+            } for sub in OfficeSubscription.objects.filter(
+                paused_at__isnull=False, reopen_requested_at__isnull=False, office__role=User.Role.AGENCY,
+            ).select_related('office__agency_profile').order_by('reopen_requested_at')[:100]] if admin and not managed else [],
             'plans': [{
                 'id': code_for(plan['id']), 'label': plan['name'], 'price': plan['monthly_price'],
                 'promotions': promotion_limit(plan, plans), 'ai_copy': bool(entitlement(plan, 'ai_copy', data=plans)),

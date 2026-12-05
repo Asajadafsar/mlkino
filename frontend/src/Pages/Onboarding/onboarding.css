@@ -379,3 +379,5 @@
     margin: 0;
     overflow-wrap: anywhere;
 }
+
+.workflow-hero-brand > img {width:54px;height:54px;object-fit:contain}

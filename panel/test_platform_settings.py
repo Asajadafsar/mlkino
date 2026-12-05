@@ -1,6 +1,10 @@
+import base64
 from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -91,7 +95,8 @@ class PlatformSettingsTests(TestCase):
     def test_landing_appearance_is_persisted_without_exposing_panel_labels(self):
         self.client.force_authenticate(self.admin)
         update = {
-            'theme': {'sidebarBackground': '#123abc', 'paper': '#eeeeee'},
+            'theme': {'sidebarBackground': '#123abc', 'paper': '#cccccc'},
+            'landingTheme': {'paper': '#eeeeee'},
             'branding': {'heroImage': 'https://mlkino.com/media/hero.webp'},
             'presentation': {'labels': {'landing.home.title': 'ملک در قم', 'panel.nav.owners': 'مالکان'}},
             'typography': {'heading': 120, 'family': 'vazirmatn'},
@@ -106,11 +111,56 @@ class PlatformSettingsTests(TestCase):
         self.assertEqual(public['labels'], {'landing.home.title': 'ملک در قم'})
 
 
+    def test_public_appearance_bootstrap_preserves_existing_colors_and_normalizes_old_brand(self):
+        PanelSettings.objects.update_or_create(pk=1, defaults={'data': {
+            'general': {'shortName': 'تن‌شهروندان'}, 'theme': {'primary': '#a12432', 'paper': '#123abc'},
+        }})
+        from .settings_runtime import system_settings
+        cache.clear()
+        system_settings()
+        url = '/api/panel/public/appearance/'
+        with self.assertNumQueries(1):
+            initial = APIClient().get(url)
+        self.assertEqual(initial['Cache-Control'], 'no-store')
+        self.assertEqual(initial.data['data']['brand_name'], 'ملکینو')
+        self.assertEqual(initial.data['data']['theme']['primary'], '#a12432')
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.patch('/api/panel/settings/', {'theme':{'primary':'#345678'}}, format='json').status_code, 200)
+        updated = APIClient().get(url).data['data']
+        self.assertEqual(updated['theme']['primary'], '#a12432')
+        self.assertEqual(self.client.get('/api/panel/settings/').data['data']['theme']['primary'], '#345678')
+        self.assertEqual(self.client.patch('/api/panel/settings/', {'landingTheme':{'primary':'#336699'}}, format='json').status_code, 200)
+        self.assertEqual(APIClient().get(url).data['data']['theme']['primary'], '#336699')
+        self.assertEqual(self.client.get('/api/panel/settings/').data['data']['theme']['primary'], '#345678')
+
+    def test_web_font_is_validated_written_and_activated_by_the_superadmin(self):
+        url = '/api/panel/settings/'
+        raw = (Path(__file__).resolve().parents[1] / 'landing/public/fonts/Samim-FD.woff2').read_bytes()
+        encoded = 'data:font/woff2;base64,' + base64.b64encode(raw).decode('ascii')
+        request = {'typography': {'family': 'custom', 'customFont': encoded}}
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.patch(url, request, format='json').status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.patch(url, {'typography': {'family': 'custom'}}, format='json').status_code, 400)
+        with TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root, MEDIA_URL='/media/'):
+            bad = {'typography':{'family':'custom','customFont':'data:font/woff2;base64,PGh0bWw+'}}
+            self.assertEqual(self.client.patch(url, bad, format='json').status_code, 400)
+            self.assertEqual(self.client.patch(url, {'typography':{'customFont':'https://elsewhere.test/unknown.woff2'}}, format='json').status_code, 400)
+            uploaded = self.client.patch(url, request, format='json')
+            self.assertEqual(uploaded.status_code, 200, uploaded.data)
+            saved = uploaded.data['data']['typography']['customFont']
+            self.assertRegex(saved, r'^/media/panel-settings/fonts/[a-f0-9]{32}\.woff2$')
+            self.assertEqual((Path(root) / saved.removeprefix('/media/')).read_bytes(), raw)
+            self.assertEqual(APIClient().get('/api/panel/public/appearance/').data['data']['typography']['customFont'], saved)
+            self.client.force_authenticate(self.member)
+            self.assertEqual(self.client.get('/api/panel/appearance/').data['data']['typography']['customFont'], saved)
+
+
 class PlatformMigrationTests(SimpleTestCase):
     def test_only_the_reviewed_uniqueness_to_index_change_is_allowed(self):
         from copy import copy
         from django.db.migrations.loader import MigrationLoader
-        from deployment.ci.migrate import allowed_identity_index_change
+        from deployment.ci.migrate import allowed_identity_index_change, allowed_operation
 
         loader = MigrationLoader(None)
         migration = loader.disk_migrations['accounts', '0023_allow_verified_shared_national_code']
@@ -121,3 +171,5 @@ class PlatformMigrationTests(SimpleTestCase):
         changed.field = copy(operation.field)
         changed.field.max_length = 20
         self.assertFalse(allowed_identity_index_change(migration, changed, state))
+        additions = loader.disk_migrations['accounts', '0028_office_reopening_and_logo']
+        self.assertTrue(all(allowed_operation(operation) for operation in additions.operations))

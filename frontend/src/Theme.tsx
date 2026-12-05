@@ -142,7 +142,7 @@ AppTheme = createTheme({
         },
     },
     typography: {
-        fontFamily: 'Samim',
+        fontFamily: 'var(--mlkino-font, Samim), Tahoma, sans-serif',
         displayMd: {
             fontSize: '45px',
             lineHeight: '52px',
@@ -223,7 +223,7 @@ AppTheme = createTheme({
             fontWeight: 'normal',
         },
         badge: {
-            fontFamily: 'Vazirmatn',
+            fontFamily: 'var(--mlkino-font, Vazirmatn), Tahoma, sans-serif',
             fontSize: '14px',
             fontWeight: 'normal',
         },
@@ -366,7 +366,7 @@ AppTheme = createTheme({
 AppTheme = createTheme(AppTheme, {
     palette: {primary: {main: '#246BFD'}, background: {default: '#F5F7FB', main: '#F5F7FB', light: '#F8FAFE', paper: '#ffffff'}, text: {primary: '#182133', secondary: '#7b8498'}, divider: '#e7ecf4'},
     shape: {borderRadius: 4},
-    typography: {fontFamily: 'Samim', body1: {fontSize: 14, fontWeight: 400, lineHeight: 1.9}, body2: {fontSize: 13, lineHeight: 1.9}, h1: {fontSize: 26}, h2: {fontSize: 23}, h3: {fontSize: 19}, h4: {fontSize: 22}, h5: {fontSize: 19}, h6: {fontSize: 16}, button: {fontSize: 13, fontWeight: 700}},
+    typography: {fontFamily: 'var(--mlkino-font, Samim), Tahoma, sans-serif', body1: {fontSize: 14, fontWeight: 400, lineHeight: 1.9}, body2: {fontSize: 13, lineHeight: 1.9}, h1: {fontSize: 26}, h2: {fontSize: 23}, h3: {fontSize: 19}, h4: {fontSize: 22}, h5: {fontSize: 19}, h6: {fontSize: 16}, button: {fontSize: 13, fontWeight: 700}},
     components: {
         MuiCssBaseline: {styleOverrides: {body: {background: '#F5F7FB'}, '*': {scrollbarWidth: 'thin', scrollbarColor: '#d8e1ee transparent'}}},
         MuiPaper: {defaultProps: {elevation: 0}, styleOverrides: {root: {backgroundImage: 'none'}}},

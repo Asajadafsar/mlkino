@@ -1,3 +1,4 @@
+html[data-mlkino-font] body { font-family: var(--mlkino-font); }
 html[data-mlkino-body-scale] { font-size: calc(100% * var(--mlkino-body-scale)); }
 html[data-mlkino-sidebar-bg] .panel-sidebar .MuiDrawer-paper { background: var(--mlkino-sidebar-bg); }
 html[data-mlkino-sidebar-text] .panel-sidebar .MuiDrawer-paper,

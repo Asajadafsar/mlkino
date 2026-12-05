@@ -47,6 +47,7 @@ export interface PanelSettingsState {
         heroText: string
         buttonText: string
     }
+    landingTheme: PanelSettingsState['theme']
     seo: {
         title: string
         description: string
@@ -65,7 +66,7 @@ export interface PanelSettingsState {
         linkedin: string
         whatsapp: string
     }
-    typography: {family: 'default' | 'samim' | 'vazirmatn' | 'system'; body: number; heading: number; menu: number}
+    typography: {family: 'default' | 'samim' | 'vazirmatn' | 'system' | 'custom'; customFont: string; body: number; heading: number; menu: number}
     presentation: {labels: Record<string, string>; sectionImages: Record<string, string>}
     fields: Record<string, boolean>
     recordForms: {config: RecordFormConfig}
