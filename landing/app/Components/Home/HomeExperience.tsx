@@ -12,6 +12,9 @@ import {usePublicFiles} from "@/app/Core/usePublicFiles";
 import { formatNumber } from "../Card/cardFileUtils";
 import InfiniteListingFeed from "../Card/InfiniteListingFeed";
 import PropertySearch, { DealTabs } from "./PropertySearch";
+import MapPreview from "./MapPreview";
+import PwaInstall from "../PwaInstall";
+import {Stack} from "@mui/material";
 import SearchBox from "../Navbar/SearchBox";
 import { CATEGORIES } from "./categories";
 import styles from "./home.module.css";
@@ -48,6 +51,8 @@ export default function HomeExperience() {
     </section>
     <div className={styles.desktopSearch}><PropertySearch compact hideDeals dealValue={deal} onDealChange={setDeal} /></div>
     <div className={styles.mobileSearch}><SearchBox placeholder="جستجوی ملک، محله یا کد آگهی…" onSearch={query => router.push(`/files?q=${encodeURIComponent(query)}`)} onFilterClick={() => router.push(`/search?deal=${deal}`)} /></div>
+
+    <Stack direction="row" sx={{gap: 1, flexWrap: "wrap", mb: 2}}><MapPreview/><PwaInstall/></Stack>
 
     <section className={styles.categories} aria-label={labelFor("home.categories", "دسته‌بندی‌های ملک")}>{CATEGORIES.map(({label,Icon},i) => <Link key={label} href={`/files?propertyType=${encodeURIComponent(label)}`} data-land={label === "زمین" || undefined} className={`${styles.category} ${i === 0 ? styles.activeCategory : ""}`}><Icon /><span>{label}</span></Link>)}</section>
 

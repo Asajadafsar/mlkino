@@ -122,11 +122,15 @@ class PublicMapView(APIView):
     permission_classes=[AllowAny];authentication_classes=[]
     def get(self,request):
         from accounts.models import AgencyProfile
-        rows=[]
-        for row in public_rows().order_by('-created_at')[:1500]:
-            if not system_settings().get('features',{}).get('files' if row.kind=='file' else 'requests',True):continue
-            data=public_serialize(row)
-            if data.get('latitude') is not None and data.get('longitude') is not None:rows.append(data)
+        from .dashboard_estate_api import coordinates
+        features = system_settings().get('features', {})
+        kinds = [kind for kind in ('file', 'request') if features.get(kind + 's') is not False]
+        rows = []
+        for row in public_rows().filter(kind__in=kinds).order_by('-created_at')[:1500]:
+            point = coordinates(row.data, exact_allowed=row.kind == 'file')
+            if point:
+                rows.append({'id': row.pk, 'kind': row.kind, **point,
+                             'title': row.data.get('title') or row.data.get('propertyType') or 'ملک'})
         profiles = AgencyProfile.objects.select_related('manager').filter(
             manager__role='agency', manager__is_active=True, manager__account_status='active',
             latitude__isnull=False, longitude__isnull=False,

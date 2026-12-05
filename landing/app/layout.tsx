@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
 import { Box } from "@mui/material";
@@ -10,7 +11,11 @@ import {LandingSessionProvider} from "./Core/Session";
 export const metadata: Metadata = {
   title: "ملکینو",
   description: "سایت خرید و فروش آنلاین ملک",
+  icons: {apple: "/pwa/icon-192.png"},
+  appleWebApp: {capable: true, title: "ملکینو"},
 };
+
+export const viewport: Viewport = {themeColor: "#102a57"};
 
 export default function RootLayout({
   children,

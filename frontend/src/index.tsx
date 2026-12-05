@@ -17,3 +17,8 @@ installPanelVersionCheck(undefined, () => root.render(
     <App />
   // </React.StrictMode>
 ));
+
+if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator && window.isSecureContext) {
+    const scope = (process.env.PUBLIC_URL || '/panel').replace(/\/$/, '') + '/'
+    void navigator.serviceWorker.register(scope + 'pwa-worker.js').catch(() => {})
+}

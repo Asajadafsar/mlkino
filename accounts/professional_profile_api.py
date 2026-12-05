@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from panel.serializers import AgencyProfileSerializer, ExpertProfileSerializer
 from panel.settings_api import is_superadmin
 from .middleware import active_impersonation
-from .models import AgencyProfile, ExpertProfile, ProfessionalProfileChange, User
+from .models import AgencyExpert, AgencyProfile, ExpertProfile, ProfessionalProfileChange, User
 from .notices import notify
 from .private_media import private_file_response
 from .role_application_notices import DECISION_NOTICE, REVIEW_NOTICE
@@ -66,6 +66,53 @@ def editor(user, *, lock=False):
     return ExpertEditSerializer, queryset.select_for_update().first() if lock else queryset.first(), {'user': user}
 
 
+def reviewable_profile_changes(user):
+    rows = ProfessionalProfileChange.objects.exclude(applicant=user)
+    if is_superadmin(user):
+        return rows.filter(role=User.Role.AGENCY)
+    if user.role != User.Role.AGENCY or not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
+        return rows.none()
+    # Existing requests were submitted before the receiving office was stored.
+    active_members = AgencyExpert.objects.filter(agency=user, is_active=True).values('expert_id')
+    from panel.models import AgencyExpertLink
+    legacy_members = AgencyExpertLink.objects.filter(
+        agency=user, expert__agency_membership__isnull=True,
+    ).values('expert_id')
+    members = Q(applicant_id__in=active_members) | Q(applicant_id__in=legacy_members)
+    return rows.filter(
+        members, Q(review_office=user) | Q(review_office__isnull=True),
+        role=User.Role.EXPERT, applicant__role=User.Role.EXPERT,
+    )
+
+
+def can_browse_reviews(user):
+    return is_superadmin(user) or user.role == User.Role.AGENCY
+
+
+def review_office_for(expert):
+    link = AgencyExpert.objects.filter(expert=expert).first()
+    if link:
+        office_id = link.agency_id if link.is_active else None
+    else:
+        from panel.models import AgencyExpertLink
+        office_id = AgencyExpertLink.objects.filter(expert=expert).order_by('pk').values_list(
+            'agency_id', flat=True,
+        ).first()
+    return User.objects.filter(
+        pk=office_id, role=User.Role.AGENCY, is_active=True, account_status=User.AccountStatus.ACTIVE,
+    ).first()
+
+
+def review_detail(row, request):
+    profile = applicant_for_admin(row.applicant, request)
+    if not is_superadmin(request.user):
+        # The office reviews professional information and the submitted documents.
+        for key in ('national_code', 'national_card', 'birth_date', 'postal_code', 'address'):
+            profile.pop(key, None)
+    return {**serialize(row, request), 'applicant_profile': profile}
+
+
+
 def link(row):
     return f'/profile?tab=professional&change={row.pk}'
 
@@ -84,7 +131,7 @@ def serialize(row, request):
 def require_original(request):
     if (active_impersonation(request) or getattr(request._request, 'impersonation_session', None)
             or not request.user.is_active or request.user.account_status != User.AccountStatus.ACTIVE):
-        raise PermissionDenied()
+        raise PermissionDenied('بررسی یا ارسال درخواست از حساب اصلی و فعال امکان‌پذیر است.')
 
 
 class ProfessionalProfileChanges(APIView):
@@ -106,8 +153,9 @@ class ProfessionalProfileChanges(APIView):
             return [serialize(row, request) for row in listed]
 
         if is_superadmin(user):
-            pending = rows.filter(status='pending')
-            history = rows.exclude(status='pending')
+            reviewable = reviewable_profile_changes(user).select_related('applicant')
+            pending = reviewable.filter(status='pending')
+            history = reviewable.exclude(status='pending')
             return Response({
                 'pending': serialize_rows(pending, 100),
                 'history': serialize_rows(history, 50),
@@ -126,7 +174,16 @@ class ProfessionalProfileChanges(APIView):
         user = User.objects.select_for_update().get(pk=request.user.pk)
         if user.role not in (User.Role.AGENCY, User.Role.EXPERT):
             raise PermissionDenied()
-        if ProfessionalProfileChange.objects.filter(applicant=user, status='pending').exists():
+        office = review_office_for(user) if user.role == User.Role.EXPERT else None
+        if user.role == User.Role.EXPERT and office is None:
+            raise ValidationError('برای ارسال ویرایش پروفایل، عضویت فعال در یک دفتر املاک لازم است.')
+        pending = ProfessionalProfileChange.objects.filter(applicant=user, status='pending')
+        obsolete = pending.exclude(role=user.role)
+        if office:
+            obsolete = pending.exclude(Q(role=user.role) & (Q(review_office=office) | Q(review_office__isnull=True)))
+        obsolete.update(status='rejected', reason='نقش یا دفتر محل همکاری از زمان ثبت درخواست تغییر کرده است.',
+                        reviewed_at=timezone.now())
+        if pending.exists():
             raise ValidationError('یک درخواست ویرایش پروفایل در انتظار بررسی است.')
         serializer_class, current, _ = editor(user, lock=True)
         invalid_fields = set(request.data) - set(serializer_class.Meta.fields)
@@ -146,13 +203,14 @@ class ProfessionalProfileChanges(APIView):
         if not changes and not logo and not document:
             raise ValidationError('تغییری برای بررسی ثبت نشده است.')
         row = ProfessionalProfileChange.objects.create(
-            applicant=user, role=user.role, logo=logo or '', document=document or '',
+            applicant=user, role=user.role, review_office=office, logo=logo or '', document=document or '',
             changes={key: value.isoformat() if isinstance(value, date) else value for key, value in changes.items()},
         )
         admins = User.objects.filter(Q(role=User.Role.SUPER_ADMIN) | Q(is_superuser=True),
                                      is_active=True, account_status=User.AccountStatus.ACTIVE).exclude(pk=user.pk)
-        for admin in admins.iterator():
-            notify(admin, REVIEW_NOTICE, 'درخواست ویرایش پروفایل حرفه‌ای',
+        reviewers = [office] if office else admins.iterator()
+        for reviewer in reviewers:
+            notify(reviewer, REVIEW_NOTICE, 'درخواست ویرایش پروفایل حرفه‌ای',
                    f'درخواست {user.full_name or user.get_role_display()} برای بررسی آماده است.',
                    f'/profile-review?change={row.pk}', required=True)
         return Response(serialize(row, request), status=201)
@@ -164,15 +222,23 @@ class ProfessionalProfileDecision(APIView):
     @transaction.atomic
     def post(self, request, pk):
         require_original(request)
-        if not is_superadmin(request.user):
-            raise PermissionDenied()
+        if not can_browse_reviews(request.user) or ProfessionalProfileChange.objects.filter(pk=pk, applicant=request.user).exists():
+            raise PermissionDenied('این درخواست را مدیر مجاز بررسی می‌کند.')
+        applicant_id = get_object_or_404(
+            reviewable_profile_changes(request.user).only('applicant_id'), pk=pk,
+        ).applicant_id
+        applicant = User.objects.select_for_update().get(pk=applicant_id)
         row = get_object_or_404(ProfessionalProfileChange.objects.select_for_update(), pk=pk)
+        if not is_superadmin(request.user):
+            office = review_office_for(applicant)
+            if office is None or office.pk != request.user.pk or row.review_office_id not in (None, office.pk):
+                raise PermissionDenied('کارشناس عضو فعال این دفتر نیست.')
+            row.review_office = office
         if row.status != 'pending' or row.applicant_id == request.user.pk:
             raise ValidationError('این درخواست قابل بررسی نیست.')
         decision = request.data.get('decision')
         if decision not in ('approve', 'reject'):
             raise ValidationError('تأیید یا رد درخواست را انتخاب کنید.')
-        applicant = User.objects.select_for_update().get(pk=row.applicant_id)
         now = timezone.now()
         if decision == 'approve':
             if applicant.role != row.role or not applicant.is_active or applicant.account_status != User.AccountStatus.ACTIVE:
@@ -207,9 +273,9 @@ class ProfessionalProfileDecision(APIView):
             body = f'علت رد: {row.reason}'
         row.reviewer = request.user
         row.reviewed_at = now
-        row.save(update_fields=['reviewer', 'reviewed_at', 'status', 'reason'])
+        row.save(update_fields=['review_office', 'reviewer', 'reviewed_at', 'status', 'reason'])
         notify(applicant, DECISION_NOTICE, title, body, link(row), required=True)
-        return Response({**serialize(row, request), 'applicant_profile': applicant_for_admin(applicant, request)})
+        return Response(review_detail(row, request))
 
 
 class ProfessionalProfileFile(APIView):
@@ -219,7 +285,7 @@ class ProfessionalProfileFile(APIView):
         require_original(request)
         rows = ProfessionalProfileChange.objects.all()
         if not is_superadmin(request.user):
-            rows = rows.filter(applicant=request.user)
+            rows = rows.filter(Q(applicant=request.user) | Q(pk__in=reviewable_profile_changes(request.user).values('pk')))
         row = get_object_or_404(rows, pk=pk)
         if kind not in ('logo', 'document') or not (value := getattr(row, kind)):
             raise PermissionDenied()
@@ -233,13 +299,13 @@ class ProfessionalReviewQueue(APIView):
 
     def get(self, request):
         require_original(request)
-        if not is_superadmin(request.user):
+        if not can_browse_reviews(request.user):
             raise PermissionDenied()
         state = request.query_params.get('status', 'pending')
         role = request.query_params.get('role', '')
         search = request.query_params.get('search', '').strip()[:100]
         page = serializers.IntegerField(min_value=1, max_value=100000).run_validation(request.query_params.get('page', 1))
-        rows = ProfessionalProfileChange.objects.exclude(applicant=request.user)
+        rows = reviewable_profile_changes(request.user)
         if state in ('pending', 'approved', 'rejected'):
             rows = rows.filter(status=state)
         if role in (User.Role.EXPERT, User.Role.AGENCY):
@@ -265,9 +331,9 @@ class ProfessionalReviewDetail(APIView):
 
     def get(self, request, pk):
         require_original(request)
-        if not is_superadmin(request.user):
+        if not can_browse_reviews(request.user):
             raise PermissionDenied()
-        row = get_object_or_404(ProfessionalProfileChange.objects.select_related('applicant').exclude(applicant=request.user), pk=pk)
-        response = Response({**serialize(row, request), 'applicant_profile': applicant_for_admin(row.applicant, request)})
+        row = get_object_or_404(reviewable_profile_changes(request.user).select_related('applicant'), pk=pk)
+        response = Response(review_detail(row, request))
         response['Cache-Control'] = 'private, no-store'
         return response

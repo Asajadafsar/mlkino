@@ -19,6 +19,8 @@ type QueryType = {
 }
 
 export type ApiParams = QueryType & {
+    stats?: '0'
+    include_featured?: '1'
     data?: any
     onUploadProgress?: AxiosRequestConfig<any>['onUploadProgress']
     headers?: {[key: string]: string}

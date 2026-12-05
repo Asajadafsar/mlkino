@@ -41,8 +41,18 @@ export default function PresentationSettings({settings, setSettings}: {settings:
         placeholder="متن پیش‌فرض سامانه" onChange={event => updateLabel(key, event.target.value)}/>
     const current = panelSections.find(item => item.link === section)
     return <Stack gap={2}>
-        <SettingsSection title="اندازهٔ متن" description="اندازهٔ متن عادی، عنوان‌ها و منوها را برای پنل و لندینگ تعیین کنید.">
+        <SettingsSection title="فونت و اندازهٔ متن" description="قلم و اندازهٔ متن عادی، عنوان‌ها و منوها را برای پنل و لندینگ تعیین کنید.">
             <Grid container spacing={2}>
+                <Grid item xs={12}>
+                    <TextField select fullWidth label="قلم نوشتار" value={settings.typography.family}
+                        onChange={event => setSettings(old => ({...old, typography: {...old.typography,
+                            family: event.target.value as PanelSettingsState['typography']['family']}}))}>
+                        <MenuItem value="default">پیش‌فرض هر بخش</MenuItem>
+                        <MenuItem value="samim">صمیم</MenuItem>
+                        <MenuItem value="vazirmatn">وزیرمتن</MenuItem>
+                        <MenuItem value="system">قلم دستگاه</MenuItem>
+                    </TextField>
+                </Grid>
                 {([['body','متن عادی'], ['heading','عنوان‌ها'], ['menu','منوها']] as const).map(([key,title]) =>
                     <Grid item xs={12} sm={4} key={key}><TextField select fullWidth label={title} value={settings.typography[key]}
                         onChange={event => setSettings(old => ({...old, typography: {...old.typography, [key]: Number(event.target.value)}}))}>

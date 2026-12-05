@@ -1,3 +1,4 @@
+import {LANDING_URL} from '../Shared/LandingEntry'
 import {authDestination} from '../../../Core/AuthDestination'
 import {useLocation} from 'react-router-dom'
 import {ACCOUNTS_URL} from '../../../Core/APP_URL'
@@ -147,7 +148,12 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
             // Keep the API field names exactly as specified by the backend schema.
             const result=await registerUser(payload as Parameters<typeof registerUser>[0])
             dispatch(setUtil({open:true,message:result?.data?.message||'اطلاعات ثبت شد',severity:result?.data?.data?.user?.verification_status==='pending'?'info':'success'}))
-            navigate(authDestination(location.search))
+            const role = result?.data?.data?.user?.role
+            if (role === 'user') {
+                window.location.assign(LANDING_URL)
+            } else {
+                navigate(authDestination(location.search), {replace: true})
+            }
         } catch (error: any) {
             const response = error?.response?.data
             const details = Array.isArray(response?.errors) ? response.errors as {field: string; message: string}[] : []

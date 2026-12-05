@@ -11,7 +11,7 @@ type Appearance = {
   branding?: Record<string, string>;
   labels?: Record<string, string>;
   theme?: Record<string, string>;
-  typography?: {body?: number; heading?: number; menu?: number};
+  typography?: {family?: string; body?: number; heading?: number; menu?: number};
 };
 
 const Context = createContext<Appearance>({});
@@ -61,9 +61,11 @@ export function LandingAppearanceProvider({children}: {children: ReactNode}) {
     return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) && value.toLowerCase() !== panelDefaults[key]
       ? value : undefined;
   };
+  const font = appearance.typography?.family === "samim" ? "Samim, Tahoma, sans-serif"
+    : appearance.typography?.family === "system" ? "system-ui, Tahoma, sans-serif" : "Vazirmatn, Arial, sans-serif";
   const landingTheme = useMemo(() => {
     const main = color("primary");
-    return createTheme(defaultTheme, {palette: {
+    return createTheme(defaultTheme, {typography: {fontFamily: font}, palette: {
       mode,
       primary: {...(main ? {main, light: main, dark: main} : {}), contrastText: color("buttonText") || "#ffffff"},
       ...(color("secondary") ? {secondary: {main: color("secondary")}} : {}),
@@ -79,11 +81,11 @@ export function LandingAppearanceProvider({children}: {children: ReactNode}) {
     }});
     // Colors are derived solely from the fetched palette.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colors, mode]);
+  }, [colors, mode, font]);
   useEffect(() => {
     const root = document.documentElement;
     const values = {
-      "body-scale": sizeScale(appearance.typography?.body), "heading-scale": sizeScale(appearance.typography?.heading),
+      font, "body-scale": sizeScale(appearance.typography?.body), "heading-scale": sizeScale(appearance.typography?.heading),
       "menu-scale": sizeScale(appearance.typography?.menu), "header-bg": color("headerBackground"),
       "header-text": color("headerText"), "hero-bg": color("heroBackground"), "hero-text": color("heroText"),
       "sidebar-bg": color("sidebarBackground"), "sidebar-text": color("sidebarText"),
@@ -107,6 +109,6 @@ export function LandingAppearanceProvider({children}: {children: ReactNode}) {
     };
   // Appearance supplies all input for the CSS variables.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appearance]);
+  }, [appearance, font]);
   return <Context.Provider value={appearance}><ThemeProvider theme={landingTheme}><CssBaseline/>{children}</ThemeProvider></Context.Provider>;
 }

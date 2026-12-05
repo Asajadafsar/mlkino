@@ -25,7 +25,7 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
     const {pendingRoleReviews = 0, pendingProfileReviews = 0} = useRealtime()
     const reviewCounts: Record<string, number> = {
         'role-applications': role === 'superadmin' || role === 'agency' ? pendingRoleReviews : 0,
-        'profile-review': role === 'superadmin' ? pendingProfileReviews : 0,
+        'profile-review': pendingProfileReviews,
     }
     const labelCount = (count: number) => count ? `${count.toLocaleString('fa-IR')} درخواست در انتظار بررسی` : undefined
     const reviewBadge = (count: number) => count > 0 && <span className="sidebar-review-count" aria-hidden="true">{count.toLocaleString('fa-IR')}</span>

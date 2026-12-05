@@ -350,5 +350,18 @@ class DashboardEstateView(APIView):
         def mean(rows):return round(sum(number(r.data['totalPrice']) for r in rows)/sum(number(r.data['area']) for r in rows)) if rows else None
         nowrows=[r for r in market if timezone.localdate(r.created_at)>=start];oldrows=[r for r in market if previous<=timezone.localdate(r.created_at)<start];current=mean(nowrows);old=mean(oldrows)
         index={'city':market_city,'sample_size':len(market),'price_per_meter':mean(market),'mean_listing_age_days':round(sum(max(0,(today-timezone.localdate(r.created_at)).days) for r in market)/len(market)) if market else None,'change_percent':round((current-old)/old*100,1) if current is not None and old else None}
+        featured = {}
+        if q.get('include_featured') == '1' and user.role == 'agency':
+            from accounts.office_entitlements import office_access, promotion_limit
+            from accounts.office_availability import office_operations_paused
+            from .settings_runtime import system_settings
+            _, plan, plans = office_access(user.pk)
+            limit = promotion_limit(plan, plans)
+            if limit and not office_operations_paused(user) and system_settings().get('features', {}).get('files') is not False:
+                from .models import PropertyRecord
+                promoted = PropertyRecord.objects.filter(
+                    office=user, office_promotions__office=user, kind='file', publication_state='published', archived_at=None,
+                ).select_related('created_by', 'assigned_expert', 'office').order_by('pk')[:min(limit, 12)]
+                featured = {'featured_files': [serialize(row) for row in promoted]}
         counts['presence']={'total':sum(presence_counts.values()),'recent':presence_counts['online'],'previous':presence_counts['offline']}
-        return envelope({'counts':counts,**map_data,'map_precision': 'record' if any(p.get('precision') == 'record' for p in map_data['points']) else 'city','period_days':30,'trend':[{'date':date,'count':count} for date,count in trend.items()],'distribution':[{'label':label,'count':count} for label,count in distribution.most_common()],'comparison':[{'label':label,'count':count} for label,count in regions.most_common(4)],'recent_requests':recent_requests,'recent_contracts':recent_contracts,'market_index':index, 'search_location':default_location, 'online_experts':online_experts})
+        return envelope({'counts':counts,**map_data,**featured,'map_precision': 'record' if any(p.get('precision') == 'record' for p in map_data['points']) else 'city','period_days':30,'trend':[{'date':date,'count':count} for date,count in trend.items()],'distribution':[{'label':label,'count':count} for label,count in distribution.most_common()],'comparison':[{'label':label,'count':count} for label,count in regions.most_common(4)],'recent_requests':recent_requests,'recent_contracts':recent_contracts,'market_index':index, 'search_location':default_location, 'online_experts':online_experts})

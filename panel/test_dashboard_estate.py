@@ -117,6 +117,51 @@ class DashboardEstateTests(TestCase):
             self.assertEqual(self.client.get('/panel/locations/tiles/5/0/0.png').status_code,404)
             self.assertEqual(get.call_count,1)
 
+    def test_public_tiles_work_with_read_only_cache_and_reuse_a_stale_tile(self):
+        from pathlib import Path
+        import os
+        from time import time
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch, Mock
+        import requests
+        from django.test import override_settings
+
+        url = '/panel/public/tiles/5/19/12.png'
+        png = b'\x89PNG\r\n\x1a\nfixture'
+        with TemporaryDirectory() as folder, override_settings(MLKINO_TILE_CACHE_DIR=folder), patch(
+            'panel.geography_api.requests.get', return_value=Mock(content=png),
+        ) as upstream:
+            with patch('panel.geography_api.os.replace', side_effect=PermissionError):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.content, png)
+            self.assertEqual(self.client.get(url).status_code, 200)
+            tile = Path(folder) / '5/19/12.png'
+            expired = time() - 8 * 86400
+            os.utime(tile, (expired, expired))
+            upstream.side_effect = requests.Timeout
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.content, png)
+            self.assertIn('max-age=300', response['Cache-Control'])
+
+    def test_dashboard_shows_only_promoted_files_with_active_office_entitlement(self):
+        from accounts.models import OfficeSubscription
+
+        office_file = self.file
+        office_file.publication_state = 'published'
+        office_file.office = self.agency
+        office_file.save(update_fields=['publication_state', 'office'])
+        sub = OfficeSubscription.objects.create(office=self.agency, tier='diamond',
+                                                  paid_until=timezone.now() + timedelta(days=30))
+        sub.promoted_files.add(office_file)
+        result = self.get(self.agency, include_featured='1').data['data']
+        self.assertEqual([row['id'] for row in result['featured_files']], [office_file.pk])
+        self.assertNotIn('featured_files', self.get(self.expert, include_featured='1').data['data'])
+        sub.paid_until = timezone.now() - timedelta(days=1)
+        sub.save(update_fields=['paid_until'])
+        self.assertNotIn('featured_files', self.get(self.agency, include_featured='1').data['data'])
+
     def test_chart_data_and_map_layers_follow_agency_scope(self):
         self.file.data.update(area=100);self.file.save(update_fields=['data'])
         self.old.data.update(province='قم');self.old.save(update_fields=['data'])

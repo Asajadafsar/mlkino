@@ -79,11 +79,23 @@ test('ordinary accounts keep national geography and can open a published result'
  await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.some(([url])=>String(url).includes('sort=price_desc'))).toBe(true))
 })
 
-test('featured cards and latest property rows use server records and live routes',async()=>{
+test('office dashboard lists the promoted server records and uses live routes',async()=>{
  const original=(DataProvider.get as jest.Mock).getMockImplementation()!
- ;(DataProvider.get as jest.Mock).mockImplementation((resource,params)=>resource==='files/'?Promise.resolve({data:{results:[{id:77,title:'ملک ویژه واقعی',propertyType:'آپارتمان',featured:true,totalPrice:4000000,images:[]} ]}}):original(resource,params))
- show()
- const links=await screen.findAllByRole('link',{name:'ملک ویژه واقعی'})
+ ;(DataProvider.get as jest.Mock).mockImplementation(async (resource,params)=>{
+  const response=await original(resource,params)
+  if(params?.include_featured)return {data:{...response.data,featured_files:[{id:77,title:'ملک ویژه واقعی',propertyType:'آپارتمان',totalPrice:4000000,images:[]}]}}
+  return response
+ })
+ show('agency')
+ const links=await screen.findAllByRole('link',{name:'ملک ویژه واقعی'}, {timeout: 7000})
  expect(links[0].getAttribute('href')).toBe('/files?demo=0&detail=77')
- expect(DataProvider.get).toHaveBeenCalledWith('files/',{page_size:5})
+ expect(DataProvider.get).toHaveBeenCalledWith('files/',{page_size:5,stats:'0'})
+ expect(screen.getByRole('heading',{name:'عملکرد مشاوران برتر'})).toBeTruthy()
+})
+test('expert dashboard omits paid promotion, period summary and advisor ranking',()=>{
+ show('expert')
+ expect(screen.queryByRole('heading',{name:'ملک‌های ویژه'})).toBeNull()
+ expect(screen.queryByRole('heading',{name:'خلاصه عملکرد دوره'})).toBeNull()
+ expect(screen.queryByRole('heading',{name:'عملکرد مشاوران برتر'})).toBeNull()
+ expect(screen.getByRole('heading',{name:'وضعیت درخواست‌ها'})).toBeTruthy()
 })

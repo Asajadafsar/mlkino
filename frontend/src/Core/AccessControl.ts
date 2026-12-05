@@ -5,7 +5,7 @@ export function canAccessUserRoute(role: UserRole | string | null, pathname: str
     if (pathname === '/role-applications') return role === UserRole.USER || role === UserRole.EXPERT ||
         role === UserRole.AGENCY || role === UserRole.SUPERADMIN
     if (['/plans','/plan-capabilities'].some(path=>pathname===path||pathname.startsWith(path+'/'))) return role===UserRole.SUPERADMIN
-    if (pathname.replace(/\/+$/, '') === '/profile-review') return role === UserRole.SUPERADMIN
+    if (pathname.replace(/\/+$/, '') === '/profile-review') return role === UserRole.SUPERADMIN || role === UserRole.AGENCY
     if (['/routing-settings','/workspace-roles','/sms-monitoring'].includes(pathname)) return role === UserRole.SUPERADMIN
     if(pathname==='/reports')return role===UserRole.SUPERADMIN||role===UserRole.AGENCY||permissions?.can_finance===true
     if (pathname==='/finance'||pathname.startsWith('/finance/')) return role===UserRole.SUPERADMIN||role===UserRole.AGENCY||permissions?.can_finance===true

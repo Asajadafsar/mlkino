@@ -69,29 +69,32 @@ class ReviewAndOfficeAssetsTest(TestCase):
                 self.assertEqual(response['Cache-Control'], 'private, no-store')
                 response.close()
 
-    def test_professional_queue_and_full_details_are_available_only_to_admin(self):
-        profile = ExpertProfile.objects.create(user=self.expert, job_title='مشاور فعلی', specialties=['فروش'], expert_code='EX-100')
-        self.client.force_authenticate(self.expert)
-        request = self.client.post('/api/accounts/professional-profile/', {'job_title': 'مشاور ارشد'}, format='json')
+    def test_office_queue_applies_changes_from_the_role_application_review_path(self):
+        self.client.force_authenticate(self.owner)
+        request = self.client.post('/api/accounts/professional-profile/', {'agency_name': 'دفتر به‌روز'}, format='json')
         self.assertEqual(request.status_code, 201, request.data)
         pk = request.data['id']
         queue = '/api/accounts/professional-review/'
+        self.client.force_authenticate(self.expert)
         self.assertEqual(self.client.get(queue).status_code, 403)
         self.assertEqual(self.client.get(f'{queue}{pk}/').status_code, 403)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(f'{queue}{pk}/').status_code, 404)
         self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get('/api/accounts/role-applications/').status_code, 200)
         notice = self.admin.notifications.get()
         self.assertEqual(notice.link, f'/profile-review?change={pk}')
         self.assertEqual(self.client.get('/api/accounts/notifications/', {'view': 'role-decisions'}).data['data']['profile_review_pending_count'], 1)
-        result = self.client.get(queue, {'role': 'expert'})
+        result = self.client.get(queue, {'role': 'agency'})
         self.assertEqual([row['id'] for row in result.data['results']], [pk])
         self.assertNotIn('changes', result.data['results'][0])
         detail = self.client.get(f'{queue}{pk}/')
-        self.assertEqual(detail.data['applicant_profile']['expert_profile']['expert_code'], 'EX-100')
-        self.assertEqual(detail.data['changes'], {'job_title': 'مشاور ارشد'})
+        self.assertEqual(detail.data['applicant_profile']['agency_profile']['agency_name'], 'دفتر نمونه')
         decision = self.client.post(f'/api/accounts/professional-profile/{pk}/decision/', {'decision': 'approve'})
         self.assertEqual(decision.status_code, 200, decision.data)
-        profile.refresh_from_db()
-        self.assertEqual(profile.job_title, 'مشاور ارشد')
+        own = APIClient()
+        own.force_authenticate(self.owner)
+        self.assertEqual(own.get('/api/accounts/profile/').data['data']['agency_profile']['agency_name'], 'دفتر به‌روز')
         self.assertEqual(ProfessionalProfileChange.objects.get(pk=pk).status, 'approved')
 
     def test_role_applications_batch_checkout_queries(self):

@@ -73,6 +73,8 @@ def validate_value(group, key, value):
     if (group,key)==("general","language") and value not in ("fa","fa-IR"):return "زبان پنل باید فارسی باشد."
     if (group, key) == ('general', 'allowSharedNationalCode'):
         return None if type(value) is bool else 'حالت ثبت کد ملی باید روشن یا خاموش باشد.'
+    if (group, key) == ('typography', 'family'):
+        return None if value in ('default', 'samim', 'vazirmatn', 'system') else 'فونت انتخاب‌شده معتبر نیست.'
     if group == 'typography':
         return None if type(value) is int and 80 <= value <= 140 else 'اندازه متن باید بین ۸۰ تا ۱۴۰ درصد باشد.'
     if group == 'presentation':

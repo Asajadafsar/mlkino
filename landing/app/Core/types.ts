@@ -2,6 +2,9 @@ export type PropertyType = {
 
     id: number
     title?: string
+    province?: string
+    latitude?: number | string
+    longitude?: number | string
     published?: boolean
     landUse?: string
     floor?: number
