@@ -25,6 +25,7 @@ def authenticated_user(token, impersonation_token=None):
             ).first()
             if not session or not (actor.is_superuser or actor.role == actor.Role.SUPER_ADMIN):
                 return actor
+            session.target._managed_websocket = True
             return session.target
         return actor
     except Exception:

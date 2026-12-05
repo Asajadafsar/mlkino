@@ -10,6 +10,7 @@ function isAction(config?: AxiosRequestConfig) {
         const path = new URL(config.url || '', base).pathname.replace(/^\/api\//, '/')
         return /^\/(panel|accounts)\//.test(path) &&
             !/^\/accounts\/(csrf|token|session|logout)(\/|$)/.test(path) &&
+            !/^\/panel\/chats\/\d+\/read\/?$/.test(path) &&
             !/\/advertisements\/\d+\/(status|quote)\/?$/.test(path)
     } catch {
         return false

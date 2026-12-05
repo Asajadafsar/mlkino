@@ -857,17 +857,27 @@ class ReminderSerializer(serializers.ModelSerializer):
 
 class ChatMessageSerializer(serializers.ModelSerializer):
     attachment = serializers.SerializerMethodField()
+    attachment_type = serializers.SerializerMethodField()
+    sender_name = serializers.CharField(source="sender.full_name", read_only=True)
+
     def get_attachment(self, obj):
+        from django.urls import reverse
         if not obj.attachment or obj.deleted_at:
             return None
-        request = self.context.get("request")
-        path = f"/panel/chats/{obj.conversation_id}/messages/{obj.pk}/attachment/"
-        return request.build_absolute_uri(path) if request else path
-    sender_name = serializers.CharField(source="sender.full_name", read_only=True)
+        return reverse('panel:chat-attachment', kwargs={'chat_id': obj.conversation_id, 'message_id': obj.pk})
+
+    def get_attachment_type(self, obj):
+        from .chat_media import attachment_details
+        if obj.attachment and not obj.deleted_at:
+            return attachment_details(obj)[0]
+        return None
+
     class Meta:
         model = DirectMessage
-        fields = ["id", "conversation", "sender", "sender_name", "body", "attachment", "attachment_kind", "reply_to", "created_at", "read_at", "deleted_at"]
+        fields = ["id", "conversation", "sender", "sender_name", "body", "attachment", "attachment_kind",
+                  "attachment_type", "reply_to", "created_at", "read_at", "deleted_at"]
         read_only_fields = ["id", "conversation", "sender", "sender_name", "created_at", "read_at", "deleted_at"]
+
 
 class ChatConversationSerializer(serializers.ModelSerializer):
     properties = serializers.SerializerMethodField()

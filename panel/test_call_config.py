@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import os
 from unittest.mock import patch
 from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
@@ -27,3 +28,12 @@ class CallConfigTests(TestCase):
         self.assertEqual(server['credential'], expected)
         self.assertNotIn('test-only-secret', str(response.data))
         self.assertEqual(response['Cache-Control'], 'no-store, private')
+
+    def test_current_production_environment_turn_is_read_without_legacy_settings(self):
+        self.client.force_authenticate(self.user)
+        with patch.dict(os.environ, {'MLKINO_TURN_SECRET': 'local-fixture-secret',
+                                    'MLKINO_TURN_URLS': 'turn:mlkino.com:3478?transport=udp,turn:mlkino.com:3478?transport=tcp'}):
+            config = self.client.get('/api/panel/chats/call-config/').data['data']
+        self.assertTrue(config['relay_available'])
+        self.assertEqual(config['ice_servers'][0]['urls'], ['turn:mlkino.com:3478?transport=udp', 'turn:mlkino.com:3478?transport=tcp'])
+        self.assertTrue(config['ice_servers'][-1]['urls'].startswith('stun:'))
