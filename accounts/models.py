@@ -840,7 +840,7 @@ class PaymentGatewayConfiguration(models.Model):
 class ProfessionalProfileChange(models.Model):
     applicant = models.ForeignKey(User, on_delete=models.PROTECT, related_name='professional_profile_changes')
     role = models.CharField(max_length=20, choices=User.Role.choices)
-    review_office = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name='+')
+    review_office = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name='+', db_index=False)
     changes = models.JSONField(default=dict)
     logo = models.FileField(storage=PrivateResumeStorage(), upload_to='profile-edits/logos/', blank=True)
     document = models.FileField(storage=PrivateResumeStorage(), upload_to='profile-edits/documents/', blank=True)

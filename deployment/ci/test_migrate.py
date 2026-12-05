@@ -52,6 +52,14 @@ class MigrationControllerTests(unittest.TestCase):
                 else:
                     executor.migrate.assert_not_called()
 
+    def test_profile_review_office_migration_is_allowed(self):
+        with patch.dict("os.environ", {"DJANGO_SETTINGS_MODULE": "mlkino.test_settings"}):
+            module = import_module("accounts.migrations.0027_profile_review_office")
+        migration = module.Migration("0027_profile_review_office", "accounts")
+        executor, _, output = self.run_controller(migration, "--plan")
+        self.assertIn("Validated 1 forward-compatible migrations.", output)
+        executor.migrate.assert_not_called()
+
     def test_non_column_and_unsafe_additions_still_require_review(self):
         from django.db import migrations, models
 
