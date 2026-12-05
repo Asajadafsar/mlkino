@@ -48,9 +48,91 @@ class WorkflowTests(TestCase):
         self.row.refresh_from_db();self.assertEqual(self.row.office_id,self.agency.pk);self.assertEqual(self.row.publication_state,'published');self.assertEqual(CRMContact.objects.count(),1)
         self.assertEqual(self.post(f'workflows/assignments/{ref.pk}/respond/',{'decision':'reject'},self.buyer).status_code,404)
     def test_rejection_and_expiry_advance_once(self):
+        AgencyExpertLink.objects.create(agency=self.agency, expert=self.next)
         ref=dispatch(self.row.pk);respond(ref.pk,self.expert,'reject');second=PropertyReferral.objects.get(property=self.row,status='pending');self.assertEqual(second.expert_id,self.next.pk)
         PropertyReferral.objects.filter(pk=second.pk).update(expires_at=timezone.now()-timedelta(seconds=1))
         self.assertEqual(expire_due(),1);self.assertEqual(expire_due(),0);self.assertEqual(PropertyReferral.objects.filter(property=self.row,status='market').count(),1)
+    def test_market_can_claim_both_submission_kinds_without_exposing_applicant(self):
+        market = User.objects.create_user('09000001300', role='agency', first_name='بازار')
+        AgencyProfile.objects.create(manager=market, agency_name='بازار املاک ملکینو')
+        settings = '/panel/workflows/settings/'
+        self.login(self.admin)
+        self.assertEqual(self.client.put(settings, {'mode':'market'}, format='json').status_code, 400)
+        response = self.client.put(settings, {'mode':'market', 'market_office_id':market.pk, 'response_minutes':60}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+        for path, author, role, kind, immediately in (
+            ('workflows/owner-submissions/', self.owner, 'landlord', 'file', False),
+            ('requests/', self.buyer, 'tenant', 'request', True),
+        ):
+            with self.subTest(kind=kind):
+                data = {'propertyType':'آپارتمان', 'contractType':'رهن و اجاره', 'province':'قم',
+                        'city':'قم', 'area':100, 'mortgagePrice':1000, 'address':'آدرس خصوصی آزمایشی'}
+                created = self.post(path, data, author)
+                self.assertEqual(created.status_code, 201, created.data)
+                pk = created.data['data']['id']
+                referral = PropertyReferral.objects.get(property_id=pk)
+                self.assertEqual(referral.status, 'market')
+                self.assertIsNone(referral.expires_at)
+                self.assertFalse(CRMContact.objects.filter(user=author).exists())
+                self.assertEqual(self.client.get(f'/panel/public/catalog/{pk}/').status_code, 404)
+                self.assertTrue(market.notifications.filter(link=f'/assignments?referral={referral.pk}').exists())
+
+                respond_to = f'workflows/assignments/{referral.pk}/respond/'
+                self.assertEqual(self.post(respond_to, {'decision':'accept'}, self.agency).status_code, 404)
+                self.assertEqual(self.post(respond_to, {'decision':'accept'}, self.admin).status_code, 403)
+                self.login(market)
+                listing = self.client.get('/panel/workflows/assignments/', {'referral': referral.pk}).data['data']['results'][0]
+                self.assertTrue(listing['can_accept'])
+                self.assertFalse(listing['can_open_property'])
+                self.assertNotContains(self.client.get('/panel/workflows/assignments/'), author.phone)
+                self.assertEqual(self.client.get(f'/panel/{kind}s/{pk}/').status_code, 404)
+
+                decision = self.post(respond_to, {'decision':'accept', 'publish':immediately})
+                self.assertEqual(decision.status_code, 200, decision.data)
+                self.assertEqual(decision.data['data']['status'], 'accepted')
+                self.assertEqual(self.post(respond_to, {'decision':'accept', 'publish':immediately}).status_code, 200)
+                row = PropertyRecord.objects.get(pk=pk)
+                self.assertEqual(row.office, market)
+                self.assertEqual(row.created_by, author)
+                self.assertIsNone(row.assigned_expert)
+                contact = CRMContact.objects.get(workspace=market, user=author)
+                self.assertIn(role, contact.roles)
+                self.assertEqual(list(contact.properties.all()), [row])
+                if not immediately:
+                    self.assertEqual(self.client.get(f'/panel/public/catalog/{pk}/').status_code, 404)
+                    publication = self.post(f'workflows/properties/{pk}/publish/', {'publish':True})
+                    self.assertEqual(publication.status_code, 200, publication.data)
+                public = self.client.get(f'/panel/public/catalog/{pk}/').data['data']
+                self.assertEqual(public['expert']['name'], 'بازار املاک ملکینو')
+                self.assertNotIn('ownerPhone', public)
+                self.assertNotIn('requesterPhone', public)
+                self.login(author)
+                own = self.client.get(f'/panel/{kind}s/{pk}/')
+                self.assertEqual(own.status_code, 200)
+                self.assertFalse(own.data['data']['can_edit'])
+                self.assertEqual(self.client.patch(f'/panel/{kind}s/{pk}/', {'publicationStatus':'pending'}, format='json').status_code, 403)
+
+    def test_self_service_file_tries_local_experts_then_reaches_market(self):
+        market = User.objects.create_user('09000001301', role='agency', first_name='بازار ملکینو')
+        outside = User.objects.create_user('09000001302', role='agency', province='تهران', city='تهران')
+        AgencyExpertLink.objects.create(agency=outside, expert=self.next)
+        AgencyProfile.objects.create(manager=self.agency, agency_name='دفتر قم', office_province='قم',
+                                     office_city='قم', office_district='۳', office_neighborhood='شهرک امام حسن')
+        self.login(self.admin)
+        result = self.client.put('/panel/workflows/settings/', {'market_office_id': market.pk, 'response_minutes': 60}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.row.data.update(district='منطقه ۳', neighborhood='شهرک امام حسن')
+        self.row.save(update_fields=['data'])
+        offer = dispatch(self.row.pk)
+        self.assertEqual(offer.expert, self.expert)
+        self.assertAlmostEqual((offer.expires_at - offer.created_at).total_seconds(), 3600, delta=2)
+        with patch('panel.workflow_services.timezone.now', return_value=offer.expires_at):
+            self.assertEqual(expire_due(), 1)
+            self.assertEqual(expire_due(), 0)
+        self.assertEqual(list(self.row.referrals.order_by('attempt').values_list('status', flat=True)), ['expired', 'market'])
+        self.assertFalse(self.row.referrals.filter(expert=self.next).exists())
+
     def test_owner_draft_does_not_dispatch_and_submit_does(self):
         data={'propertyType':'آپارتمان','contractType':'فروش','province':'قم','city':'قم','publicationStatus':'draft'}
         r=self.post('workflows/owner-submissions/',data,self.owner);self.assertEqual(r.status_code,201,r.data);pk=r.data['data']['id'];self.assertFalse(PropertyReferral.objects.filter(property_id=pk).exists())
@@ -360,7 +442,7 @@ class WorkflowTests(TestCase):
         setting_url = '/panel/workflows/settings/'
         self.assertEqual(self.client.put(setting_url, {'request_preferred_office_id': internal.pk}, format='json').status_code, 403)
         self.login(self.admin)
-        response = self.client.put(setting_url, {'request_preferred_office_id': internal.pk, 'response_minutes': 5}, format='json')
+        response = self.client.put(setting_url, {'request_preferred_office_id': internal.pk, 'response_minutes': 5, 'max_attempts': 1}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertIn(internal.pk, [office['id'] for office in response.data['data']['office_options']])
         self.assertEqual(PanelSettings.objects.get().data['workflow']['routing']['request_preferred_office_id'], internal.pk)
@@ -371,7 +453,7 @@ class WorkflowTests(TestCase):
         row = PropertyRecord.objects.get(pk=submitted.data['data']['id'])
         first = row.referrals.get(status='pending')
         self.assertEqual(first.expert_id, internal_expert.pk)
-        self.assertAlmostEqual((first.expires_at - first.created_at).total_seconds(), 1200, delta=2)
+        self.assertAlmostEqual((first.expires_at - first.created_at).total_seconds(), 300, delta=2)
         with patch('panel.workflow_services.timezone.now', return_value=first.expires_at-timedelta(seconds=1)):
             call_command('process_referrals', stdout=StringIO())
         self.assertEqual(row.referrals.get(status='pending').pk, first.pk)

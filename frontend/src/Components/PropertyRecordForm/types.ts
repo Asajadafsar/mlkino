@@ -8,6 +8,8 @@ export type PropertyType = {
     id: number
     status: string
     publicationStatus:string
+    publication_state?: string
+    can_edit?: boolean
     requestStatus:string
     propertyType: string
     landUse?: string

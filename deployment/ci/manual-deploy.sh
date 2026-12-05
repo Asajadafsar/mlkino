@@ -117,3 +117,11 @@ for url in https://mlkino.com/ https://mlkino.com/panel/ https://mlkino.com/api/
   test "$(curl -fsS --noproxy '*' --max-time 15 -o /dev/null -w '%{http_code}' "$url")" = 200
   printf 'HTTP 200 %s\n' "$url"
 done
+
+# Use the timer shipped with the approved release to advance due referrals.
+for unit in mlkino-referrals.service mlkino-referrals.timer; do
+  install -o root -g root -m 0644 "$work/src/deployment/single-domain/$unit" "/etc/systemd/system/$unit"
+done
+systemctl daemon-reload
+systemctl enable --now mlkino-referrals.timer
+systemctl is-active --quiet mlkino-referrals.timer

@@ -19,6 +19,8 @@ import {useRealtime} from '../../Core/RealtimeContext'
 import {AccountHero} from '../../Components/AccountWorkspace/AccountHero'
 import {OfficeCodeCard} from '../../Components/OfficeCodeCard'
 import {ProfileDetailsForm,ProfileIdentityHero} from './ProfileDetailsForm'
+import OfficeWelcomeImage from '../Dashboard/OfficeWelcomeImage'
+import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import OfficeNationalCard from './OfficeNationalCard'
 import ProfessionalProfile from './ProfessionalProfile'
 import PasswordOtpFlow from '../Auth/ChangePassword/PasswordOtpFlow'
@@ -28,7 +30,7 @@ const request=async(path:string)=>{const response=await api.get(`${ACCOUNTS_URL}
 const profileFromPayload=(payload:any)=>payload?.profile||payload?.user||payload
 const errorMessage=(error:any,fallback:string)=>error?.response?.data?.message||error?.message||fallback
 export default function Profile(){
- const navigate=useNavigate()
+ const navigate=useNavigate(), {settings}=usePanelSettings()
  const {user,setUser}=useContext(CurrentUserContext),{session}=useSelector(selectImpersonation),{lastEvent}=useRealtime()
  const userAtLoad=useRef(user)
  const readonly=Boolean(session?.active)
@@ -89,7 +91,18 @@ export default function Profile(){
     <Box sx={{p:{xs:2,md:3}}}>
      {(loading||sectionBusy)&&<Stack alignItems="center" sx={{py:3}}><CircularProgress size={26}/></Stack>}
      {tab==='profile'&&!loading&&<Box component="fieldset" disabled={readonly||saving} sx={{border:0,p:0,m:0,minWidth:0}}><ProfileDetailsForm value={profile} onChange={setProfile} mode="self"/><div className="profile-save-actions"><Button variant="contained" disabled={saving||loading||readonly} onClick={saveProfile}>{saving?'در حال ذخیره…':'ذخیره تغییرات'}</Button><Button variant="outlined" disabled={saving||readonly} onClick={()=>setProfile(initial)}>انصراف از تغییرات</Button></div></Box>}
-     {tab==='professional' && !readonly && <ProfessionalProfile role={user.role} linkedId={Number(params.get('change')) || undefined}/>}
+     {tab==='professional' && !readonly && <Stack spacing={2.5}>
+      {user.role==='agency' && <Paper variant="outlined" sx={{p:2.5,borderRadius:3}}>
+       <Stack spacing={1}>
+        <Typography fontWeight={800}>تصاویر دفتر</Typography>
+        <Typography color="text.secondary" variant="body2">تصویر پیشخوان کارکنان را اینجا تغییر دهید. لوگوی جدید را از فرم ویرایش پروفایل برای بررسی بفرستید.</Typography>
+        <OfficeWelcomeImage onHero={false} current={user.dashboard_welcome_image}
+         fallback={settings.presentation?.sectionImages.dashboard || settings.branding.dashboardImage || '/assets/estate-hero-v1.webp'}
+         onChange={image=>setUser({...user,dashboard_welcome_image:image})}/>
+       </Stack>
+      </Paper>}
+      <ProfessionalProfile role={user.role} linkedId={Number(params.get('change')) || undefined}/>
+     </Stack>}
      {tab==='security'&&!sectionBusy&&<Grid container spacing={2}><Grid item xs={12} md={6}><Paper variant="outlined" sx={{p:3,borderRadius:4}}><ShieldOutlinedIcon color="primary"/><Typography fontWeight={700} sx={{mt:1}}>امنیت رمز عبور</Typography><Typography color="text.secondary" sx={{my:1}}>برای حفظ امنیت حساب، رمز خود را فقط از همین بخش تغییر دهید. پس از تغییر رمز، نشست‌های قدیمی بسته می‌شوند.</Typography><Button onClick={()=>setParams({tab:'password'})}>تغییر رمز عبور</Button></Paper></Grid><Grid item xs={12} md={6}><Paper variant="outlined" sx={{p:3,borderRadius:4}}><DevicesOutlinedIcon color="primary"/><Typography fontWeight={700} sx={{mt:1}}>{devices.length.toLocaleString('fa-IR')} نشست فعال</Typography><Typography color="text.secondary" sx={{my:1}}>دستگاه‌های واردشده را بررسی کنید و نشست‌های دیگر را ببندید.</Typography><Button onClick={()=>setParams({tab:'sessions'})}>مدیریت دستگاه‌ها</Button></Paper></Grid></Grid>}
      {tab==='password'&&<Box sx={{maxWidth:560}}><PasswordOtpFlow authenticated phone={user.phone} onComplete={()=>navigate('/login',{replace:true,state:{passwordReset:true}})}/></Box>}
      {tab==='sessions'&&!sectionBusy&&<Stack spacing={2}><Stack direction="row" justifyContent="space-between"><Typography color="text.secondary">فقط نشست‌های حساب شما در این بخش نمایش داده می‌شوند.</Typography><Button color="error" disabled={saving||readonly} onClick={()=>revoke()}>بستن نشست‌های دیگر</Button></Stack>{devices.length?devices.map(device=><Paper variant="outlined" key={device.id} sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" gap={2}><Stack direction="row" gap={1.5}><DevicesOutlinedIcon color="primary"/><Box><Typography fontWeight={700}>{/Mobile|Android|iPhone/i.test(device.user_agent)?'تلفن همراه':'رایانه'} · {/Firefox/i.test(device.user_agent)?'Firefox':/Chrome/i.test(device.user_agent)?'Chrome':/Safari/i.test(device.user_agent)?'Safari':'مرورگر'}</Typography><Typography variant="caption" color="text.secondary" sx={{display:'block'}}>آخرین فعالیت: {formatDate(device.last_seen)}</Typography><Typography variant="caption" color="text.secondary" dir="ltr">IP: {device.ip_address||'—'}</Typography></Box></Stack>{device.current?<Chip size="small" label="همین دستگاه" color="success" variant="outlined"/>:<Button color="error" disabled={saving} onClick={()=>revoke(device.id)}>بستن نشست</Button>}</Stack></Paper>):<Alert severity="info">نشست قابل مدیریتی یافت نشد. یک بار دوباره وارد حساب شوید.</Alert>}</Stack>}

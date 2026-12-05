@@ -8,7 +8,7 @@ from django.http import FileResponse
 from accounts.media_processing import sanitized_document
 import re
 from django.db import transaction
-from django.db.models import Q,Count
+from django.db.models import Q,Count,Exists,OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -22,7 +22,7 @@ from .models import (PropertyRecord,AgencyExpertLink,CRMContact,ExpertPermission
 from .settings_api import envelope,is_superadmin
 from .settings_models import PanelSettings
 from .workflow_services import (workspaces,workspace,audit,feature,dispatch,respond,policy,ROUTING_DEFAULTS,
-    EXPERT_PERMISSION_DEFAULTS,expert_permissions,is_customer_request,require_expert_permission,touch_contact,dispatch_visit,respond_visit,
+    EXPERT_PERMISSION_DEFAULTS,expert_permissions,market_office_for,market_offices,record_feature,require_expert_permission,touch_contact,dispatch_visit,respond_visit,
     visit_office_id,calculate_visit_commission)
 from .property_api import scope,serialize as property_serialize,validate_payload,normalize,require_estate_write,property_contact,require_file_fields
 from .public_api import public_serialize,public_rows,ACTIVE_BOOKINGS
@@ -40,6 +40,8 @@ def can_manage(user,row):
     require_estate_write(user)
     if user.role not in ('agency','expert'):raise PermissionDenied('مدیریت حرفه‌ای این پرونده برای نقش شما مجاز نیست.')
     if not scope(user).filter(pk=row.pk).exists():raise PermissionDenied('این پرونده در محدوده دفتر شما نیست.')
+    if row.referrals.filter(status__in=['pending','market']).exists():
+        raise PermissionDenied('ابتدا پرونده را از کارتابل سیستم ارجاع بپذیرید.')
     if not(row.assigned_expert_id==user.pk or row.created_by_id==user.pk or user.role=='agency' and row.office_id==user.pk):raise PermissionDenied('مدیریت این پرونده مجاز نیست.')
 def view_property(user,pk):
     row=get_object_or_404(PropertyRecord.objects.select_related('assigned_expert','created_by','office'),pk=pk)
@@ -51,10 +53,17 @@ def contact_scope(user):
     if is_superadmin(user):return qs
     if user.role=='agency':return qs.filter(workspace=user)
     granted=UserBusinessRole.objects.filter(user=user,role='finance').values_list('workspace_id',flat=True)
-    if user.role=='expert':return qs.filter(Q(expert=user,workspace_id__in=workspaces(user))|Q(workspace=user)|Q(workspace_id__in=granted))
+    if user.role=='expert':
+        assigned = CRMContact.properties.through.objects.filter(crmcontact_id=OuterRef('pk'), propertyrecord__assigned_expert=user)
+        return qs.filter(workspace_id__in=workspaces(user)).filter(
+            Q(expert=user) | Q(Exists(assigned)) | Q(workspace=user) | Q(workspace_id__in=granted),
+        )
     return qs.filter(workspace_id__in=granted)
-def contact_json(r):
-    properties=[{'id':row.pk,'kind':row.kind,'title':row.data.get('title') or row.data.get('propertyType','ملک'),'contractType':row.data.get('contractType'),'city':row.data.get('city'),'source':row.data.get('source','panel'),'publication_state':row.publication_state,'updated_at':row.updated_at.isoformat()} for row in r.properties.all()[:100]]
+def contact_json(r, viewer=None):
+    records = r.properties.all()
+    if viewer and viewer.role == 'expert':
+        records = records.filter(pk__in=scope(viewer).values('pk'))
+    properties=[{'id':row.pk,'kind':row.kind,'title':row.data.get('title') or row.data.get('propertyType','ملک'),'contractType':row.data.get('contractType'),'city':row.data.get('city'),'source':row.data.get('source','panel'),'publication_state':row.publication_state,'updated_at':row.updated_at.isoformat()} for row in records[:100]]
     return {'id':r.pk,'name':r.name,'full_name':r.name,'phone':r.phone,'phone2':r.phone2,'job':r.job,'national_code':r.national_code,'roles':r.roles,'kind':('lessor' if r.roles[0]=='landlord' else r.roles[0]) if r.roles else 'owner','office_id':r.workspace_id,'workspace_id':r.workspace_id,'expert_id':r.expert_id,'user_id':r.user_id,'created_at':r.created_at.isoformat(),'properties':[x['id'] for x in properties],'property_records':properties,'file_count':sum(x['kind']=='file' for x in properties),'request_count':sum(x['kind']=='request' for x in properties),'activities':list(r.estate_activities.values_list('id',flat=True)),**r.data}
 
 class ContactsView(APIView):
@@ -62,17 +71,17 @@ class ContactsView(APIView):
     def get(self,request,pk=None):
         feature('crm', request.user);qs=contact_scope(request.user)
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_contacts')
-        if pk:return envelope(contact_json(get_object_or_404(qs,pk=pk)))
+        if pk:return envelope(contact_json(get_object_or_404(qs,pk=pk), request.user))
         national=normalize(request.query_params.get('national_code')).replace(' ','')
         if national:
             if not re.fullmatch(r'\d{10}',national):raise ValidationError({'national_code':'کد ملی باید ۱۰ رقم باشد.'})
             rows=list(qs.filter(national_code=national))
-            return envelope({'results':[contact_json(x) for x in rows],'total_results':len(rows),'exists':bool(rows)})
+            return envelope({'results':[contact_json(x, request.user) for x in rows],'total_results':len(rows),'exists':bool(rows)})
         if request.query_params.get('search'):qs=qs.filter(Q(name__icontains=request.query_params['search'])|Q(phone__icontains=request.query_params['search']))
         rows=list(qs)
         kind=request.query_params.get('kind') or request.query_params.get('role')
         if kind:rows=[x for x in rows if ('landlord' if kind=='lessor' else kind) in x.roles]
-        return envelope(paginate(rows,request,contact_json))
+        return envelope(paginate(rows,request,lambda row: contact_json(row, request.user)))
     def post(self,request):return self.save(request)
     def patch(self,request,pk):return self.save(request,pk)
     @transaction.atomic
@@ -137,46 +146,79 @@ class ContactsView(APIView):
         return envelope(contact_json(row),code=200 if pk else 201)
 
 def referral_scope(user):
-    qs=PropertyReferral.objects.select_related('property','expert')
-    if is_superadmin(user):return qs
-    if user.role=='agency':return qs.filter(Q(property__office=user)|Q(expert_id__in=AgencyExpertLink.objects.filter(agency=user).values('expert_id')))
-    if user.role=='expert':
+    qs = PropertyReferral.objects.select_related('property__office', 'property__created_by', 'expert')
+    if is_superadmin(user):
+        return qs
+    if user.role == 'agency':
+        offices = AgencyExpertLink.objects.filter(agency=user).values('expert_id')
+        visible = Q(property__office=user) | Q(expert_id__in=offices)
+        if market_office_for(user):
+            visible |= Q(status='market', property__archived_at=None)
+        return qs.filter(visible)
+    if user.role == 'expert':
         return qs.filter(Q(property_id__in=scope(user).values('pk')) |
-                         Q(expert=user, status='pending', expires_at__gt=timezone.now()))
+                         Q(expert=user, status='pending'))
     return qs.filter(property_id__in=scope(user).values('pk'))
-def referral_json(r):
-    data = r.property.data
+
+
+def referral_json(ref, user, *, market_reviewer=False):
+    data = ref.property.data
+    market = ref.status == 'market'
+    office = ref.property.office
     return {
-        'id': r.pk, 'property_id': r.property_id, 'property_kind': r.property.kind,
+        'id': ref.pk, 'property_id': ref.property_id, 'property_kind': ref.property.kind,
         'property_title': data.get('title') or data.get('propertyType', 'ملک'),
         'location': {key: data.get(key) for key in ('province', 'city', 'district', 'neighborhood')},
         'contract_type': data.get('contractType'),
-        'expert_id': r.expert_id, 'expert_name': r.expert.full_name if r.expert else 'بازار املاک ملکینو',
-        'status': r.status, 'expires_at': r.expires_at.isoformat() if r.expires_at else None,
-        'attempt': r.attempt, 'created_at': r.created_at.isoformat(),
+        'property_type': data.get('propertyType'),
+        'can_open_property': ref.status not in ('pending','market') or ref.property.created_by_id == user.pk or is_superadmin(user),
+        'can_accept': not ref.property.archived_at and (
+            market and market_reviewer or ref.status == 'pending' and ref.expert_id == user.pk and user.role == 'expert'
+        ),
+        'expert_id': ref.expert_id,
+        'expert_name': ref.expert.full_name if ref.expert else 'بازار املاک ملکینو',
+        'office_name': (getattr(getattr(office,'agency_profile',None),'agency_name','') or office.full_name) if office else '',
+        'status': ref.status, 'expires_at': ref.expires_at.isoformat() if ref.expires_at else None,
+        'attempt': ref.attempt, 'created_at': ref.created_at.isoformat(),
         'history': [{'event': e.event, 'actor_id': e.actor_id, 'created_at': e.created_at.isoformat()}
-                    for e in r.property.workflow_events.all()[:100]],
+                    for e in ref.property.workflow_events.all()[:100]],
     }
 
+
 class AssignmentsView(APIView):
-    permission_classes=[IsAuthenticated]
-    def get(self,request):
-        feature('assignments', request.user);qs=referral_scope(request.user)
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        feature('assignments')
+        qs = referral_scope(request.user)
         if request.query_params.get('referral'):
             qs = qs.filter(pk=ident(request.query_params['referral']))
-        if request.query_params.get('status'):qs=qs.filter(status=request.query_params['status'])
-        if request.query_params.get('kind') in ('file','request'):qs=qs.filter(property__kind=request.query_params['kind'])
-        if request.query_params.get('source') in ('landing','panel'):qs=qs.filter(property__data__source=request.query_params['source'])
-        return envelope(results(qs,referral_json,request))
+        if request.query_params.get('status'):
+            qs = qs.filter(status=request.query_params['status'])
+        if request.query_params.get('kind') in ('file','request'):
+            qs = qs.filter(property__kind=request.query_params['kind'])
+        if request.query_params.get('source') in ('landing','panel'):
+            qs = qs.filter(property__data__source=request.query_params['source'])
+        market_reviewer = market_office_for(request.user)
+        return envelope(results(qs, lambda row: referral_json(row, request.user, market_reviewer=market_reviewer), request))
+
+
 class AssignmentRespondView(APIView):
-    permission_classes=[IsAuthenticated]
-    def post(self,request,pk):
-        feature('assignments', request.user);referral=get_object_or_404(referral_scope(request.user),pk=pk)
-        if request.user.role=='expert' and not is_customer_request(referral.property):
-            require_expert_permission(request.user,'can_manage_files' if referral.property.kind=='file' else 'can_manage_requests')
-        decision=request.data.get('decision')
-        if decision not in ('accept','reject') or not isinstance(request.data.get('publish',False),bool):raise ValidationError('پاسخ ارجاع معتبر نیست.')
-        return envelope(referral_json(respond(pk,request.user,decision,request.data.get('publish',False))))
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        feature('assignments')
+        get_object_or_404(referral_scope(request.user), pk=pk)
+        decision = request.data.get('decision')
+        publish = request.data.get('publish', False)
+        if decision not in ('accept','reject') or not isinstance(publish, bool):
+            raise ValidationError('پاسخ ارجاع معتبر نیست.')
+        result = respond(pk, request.user, decision, publish)
+        if result.status == 'expired':
+            return envelope(message='مهلت این ارجاع تمام شد و پرونده به مرحلهٔ بعد رفت.', code=409)
+        return envelope(referral_json(result, request.user))
+
+
 class AssignmentReferView(APIView):
     permission_classes=[IsAuthenticated]
     @transaction.atomic
@@ -189,7 +231,10 @@ class AssignmentReferView(APIView):
         if ref.status=='accepted':raise ValidationError('ارجاع پذیرفته‌شده بدون بررسی پرونده قابل انتقال نیست.')
         if ref.status in ('pending','market'):ref.status='rejected';ref.save(update_fields=['status','updated_at'])
         expert=get_object_or_404(User,pk=ident(request.data.get('expert_id')),role='expert',is_active=True)
-        return envelope(referral_json(dispatch(ref.property_id,request.user,expert)))
+        result = dispatch(ref.property_id,request.user,expert)
+        if result is None:
+            raise ValidationError('ارجاع این پرونده در وضعیت فعلی امکان‌پذیر نیست.')
+        return envelope(referral_json(result, request.user))
 class OwnerSubmissionView(APIView):
     permission_classes=[IsAuthenticated]
     @transaction.atomic
@@ -271,7 +316,8 @@ class PropertyPublishView(APIView):
     permission_classes=[IsAuthenticated]
     @transaction.atomic
     def post(self,request,pk):
-        feature('files', request.user);row=get_object_or_404(PropertyRecord.objects.select_for_update(of=('self',)),pk=pk);can_manage(request.user,row)
+        row=get_object_or_404(PropertyRecord.objects.select_for_update(of=('self',)),pk=pk);can_manage(request.user,row)
+        feature(record_feature(row), request.user)
         if request.user.role=='expert':require_expert_permission(request.user,'can_publish',row.office_id)
         publish=request.data.get('publish')
         if not isinstance(publish,bool):raise ValidationError('وضعیت انتشار معتبر نیست.')
@@ -597,7 +643,7 @@ class RoutingSettingsView(APIView):
     def check(self,user):
         if not is_superadmin(user):raise PermissionDenied('تنظیمات توزیع فقط برای سوپرادمین مجاز است.')
     def payload(self, routing):
-        offices = User.objects.filter(role='agency', is_active=True, account_status='active').select_related('agency_profile').order_by('id')
+        offices = market_offices().select_related('agency_profile').order_by('id')
         return {**routing, 'office_options': [
             {'id': office.pk, 'name': getattr(getattr(office, 'agency_profile', None), 'agency_name', '') or office.full_name or str(office.pk)}
             for office in offices
@@ -609,7 +655,7 @@ class RoutingSettingsView(APIView):
 
     @transaction.atomic
     def put(self,request):
-        self.check(request.user);d=request.data;allowed=set(ROUTING_DEFAULTS)|{'market_office_id'}
+        self.check(request.user);d=request.data;allowed=set(ROUTING_DEFAULTS)
         if set(d)-allowed:raise ValidationError('فیلد تنظیمات توزیع معتبر نیست.')
         result={**policy(),**d}
         for key in ('enabled','notifications'):
@@ -622,8 +668,13 @@ class RoutingSettingsView(APIView):
         if result['request_preferred_office_id'] is not None:
             office = get_object_or_404(User, pk=ident(result['request_preferred_office_id']), role='agency', is_active=True, account_status='active')
             result['request_preferred_office_id'] = office.pk
-        if result.get('market_office_id'):get_object_or_404(User,pk=ident(result['market_office_id']),role='agency',is_active=True)
+        if result['market_office_id'] is not None:
+            office = get_object_or_404(market_offices(), pk=ident(result['market_office_id']))
+            result['market_office_id'] = office.pk
+        if result['enabled'] and result['mode'] == 'market' and not result['market_office_id']:
+            raise ValidationError('برای ارجاع مستقیم، دفتر فعال بازار املاک ملکینو را انتخاب کنید.')
         obj,_=PanelSettings.objects.select_for_update(of=('self',)).get_or_create(pk=1);cfg=dict(obj.data or {});wf=dict(cfg.get('workflow',{}));wf['routing']=result;cfg['workflow']=wf;obj.data=cfg;obj.save();cache.delete('mlkino:system-settings');audit(request.user,'routing.settings.changed','settings',1)
+        transaction.on_commit(lambda: cache.delete('mlkino:system-settings'))
         return envelope(self.payload(result))
 
 class BusinessRolesView(APIView):
@@ -680,7 +731,7 @@ class WorkflowOverviewView(APIView):
     def get(self,request):
         from .finance_api import finance_scope
         from .estate_activity_api import visible
-        return envelope({'counts':{'contacts':contact_scope(request.user).count(),'assignments':referral_scope(request.user).count(),'pending_assignments':referral_scope(request.user).filter(status='pending').count(),'visits':visit_scope(request.user).count(),'finance':finance_scope(request.user).count(),'files':scope(request.user).filter(kind='file').count(),'requests':scope(request.user).filter(kind='request').count(),'contracts':visible(request.user).filter(kind='contracts').count()},'permissions':{'manage_routing':is_superadmin(request.user),'manage_crm':is_superadmin(request.user) or request.user.role in ('agency','expert')},'market_name':'بازار املاک ملکینو'})
+        return envelope({'counts':{'contacts':contact_scope(request.user).count(),'assignments':referral_scope(request.user).count(),'pending_assignments':referral_scope(request.user).filter(status__in=['pending','market']).count(),'visits':visit_scope(request.user).count(),'finance':finance_scope(request.user).count(),'files':scope(request.user).filter(kind='file').count(),'requests':scope(request.user).filter(kind='request').count(),'contracts':visible(request.user).filter(kind='contracts').count()},'permissions':{'manage_routing':is_superadmin(request.user),'manage_crm':is_superadmin(request.user) or request.user.role in ('agency','expert')},'market_name':'بازار املاک ملکینو'})
 
 class ActivityAttachmentView(APIView):
     permission_classes=[IsAuthenticated]

@@ -11,10 +11,9 @@ from .models import (AgencyExpertLink,PropertyRecord,PropertyReferral,WorkflowEv
     UserBusinessRole,ExpertPermission,PropertyVisit,VisitAssignment,ExpertShareAgreement)
 from .settings_api import is_superadmin
 from .settings_runtime import system_settings
-from .property_api import normalize, require_file_fields
+from .property_api import is_self_service, normalize, require_file_fields
 
-CUSTOMER_REQUEST_MINUTES = 20
-ROUTING_DEFAULTS={'enabled':True,'mode':'round_robin','response_minutes':20,'max_attempts':20,'geographic_priority':['neighborhood','district','city','province','other'],'expert_order':[],'notifications':True,'request_preferred_office_id':None}
+ROUTING_DEFAULTS={'enabled':True,'mode':'round_robin','response_minutes':20,'max_attempts':20,'geographic_priority':['neighborhood','district','city','province','other'],'expert_order':[],'notifications':True,'request_preferred_office_id':None,'market_office_id':None}
 EXPERT_PERMISSION_DEFAULTS={
     'can_manage_files':True,'can_manage_requests':True,'can_manage_visits':True,
     'can_manage_contacts':True,'can_manage_followups':True,'can_manage_finance':True,
@@ -56,18 +55,19 @@ def audit(actor,event,entity,pk,property=None,**metadata):
     ActivityLog.objects.create(actor=actor,real_actor=session.actor if session else actor,impersonation_session=session,event=event,category='workflow',metadata={'target_type':entity,'target_id':str(pk),**clean},request_id=uuid.uuid4())
 
 def touch_contact(row,expert):
-    is_file=row.kind=='file' or row.data.get('requesterType')=='owner'
+    self_service = is_self_service(row)
+    is_file=row.kind=='file' or (not self_service and row.data.get('requesterType')=='owner')
     prefix='owner' if is_file else 'customer'
     phone=row.data.get(prefix+'Phone') or row.data.get('ownerPhone') or row.created_by.phone
     name=row.data.get(prefix+'Name') or row.data.get('ownerName') or row.created_by.full_name or 'متقاضی'
     roles=(['owner','landlord'] if row.data.get('contractType')=='رهن و اجاره' else ['owner']) if is_file else (['tenant'] if row.data.get('contractType')=='رهن و اجاره' else ['buyer'])
     ws=row.office_id or workspace(expert)
-    match=CRMContact.objects.filter(workspace_id=ws,phone=phone).first()
-    defaults={'name':name,'expert':expert,'user':row.created_by if row.created_by.phone==phone else User.objects.filter(phone=phone).first(),'roles':roles,'phone2':row.data.get(prefix+'Phone2',''),'job':row.data.get(prefix+'Job',''),'data':{'province':row.data.get('province',''),'city':row.data.get('city','')}}
-    if match:
-        contact,created=match,False
-    else:
-        contact,created=CRMContact.objects.get_or_create(workspace_id=ws,phone=phone,defaults=defaults)
+    if self_service and row.created_by.role == User.Role.USER:
+        phone = row.created_by.phone
+        name = row.created_by.full_name or name
+    applicant = row.created_by if row.created_by.phone == phone else User.objects.filter(phone=phone).first()
+    defaults={'name':name,'expert':expert,'user':applicant,'roles':roles,'phone2':row.data.get(prefix+'Phone2',''),'job':row.data.get(prefix+'Job',''),'data':{'province':row.data.get('province',''),'city':row.data.get('city','')}}
+    contact, created = CRMContact.objects.select_for_update().get_or_create(workspace_id=ws, phone=phone, defaults=defaults)
     if not created:
         contact.roles=list(dict.fromkeys(contact.roles+roles));contact.expert=expert
         if defaults['user'] and phone == contact.phone:
@@ -99,8 +99,27 @@ def candidates(row,config):
         return rank,order.index(user.pk) if user.pk in order else len(order),user.referral_load,user.pk
     return sorted(users,key=priority)
 
-def is_customer_request(row):
-    return row.kind == 'request' and row.data.get('selfServiceRequest', row.created_by.role == User.Role.USER)
+def market_offices():
+    return User.objects.filter(role=User.Role.AGENCY, is_active=True, account_status=User.AccountStatus.ACTIVE).exclude(
+        pk__in=paused_offices().values('office_id'),
+    )
+
+
+def market_office_for(user):
+    return user.role == User.Role.AGENCY and user.is_active and user.account_status == User.AccountStatus.ACTIVE and (
+        user.pk == policy()['market_office_id'] and not office_operations_paused(user)
+    )
+
+
+def record_feature(row):
+    return 'files' if row.kind == 'file' else 'requests'
+
+
+def eligible_referral_link(link, row):
+    from accounts.office_entitlements import office_access
+    key = record_feature(row)
+    return (expert_permissions(link.expert, link.agency_id).get('can_manage_' + key, False)
+            and office_access(link.agency_id)[0].get(key) is not False)
 
 
 def request_expert_links():
@@ -121,17 +140,19 @@ def request_geography(value, field):
     return value.removeprefix('منطقه').strip() if field == 'district' else value
 
 
-def request_candidates(row, config):
+def self_service_candidates(row, config):
     previous_ids = set(row.referrals.exclude(expert=None).values_list('expert_id', flat=True))
     links = list(request_expert_links().exclude(expert_id__in=previous_ids).order_by('id'))
     expert_ids = {link.expert_id for link in links}
     blocked = {
         (permission.expert_id, permission.workspace_id)
         for permission in ExpertPermission.objects.filter(expert_id__in=expert_ids)
-        if permission.permissions.get('can_manage_requests') is False
+        if permission.permissions.get('can_manage_' + record_feature(row)) is False
     }
     loads = dict(PropertyReferral.objects.filter(expert_id__in=expert_ids, status='pending')
                  .values_list('expert_id').annotate(total=Count('pk')))
+    from accounts.office_entitlements import office_access
+    office_features = {}
     previous_offices = set(WorkflowEvent.objects.filter(property=row, event='routing.assigned')
                            .values_list('metadata__office_id', flat=True))
     order = {pk: index for index, pk in enumerate(config['expert_order'])}
@@ -148,6 +169,9 @@ def request_candidates(row, config):
     for link in links:
         if (link.expert_id, link.agency_id) in blocked:
             continue
+        first = link.agency_id == preferred
+        if link.agency_id == config['market_office_id'] and not first:
+            continue
         profile = getattr(link.agency, 'agency_profile', None)
         office = {
             'province': getattr(profile, 'office_province', '') or link.agency.province,
@@ -162,8 +186,16 @@ def request_candidates(row, config):
         matches = {'province': match['province'], 'city': city_ok,
                    'district': city_ok and match['district'], 'neighborhood': district_ok and match['neighborhood']}
         rank = next((i for i, field in enumerate(config['geographic_priority']) if matches.get(field)), None)
-        first = link.agency_id == preferred
-        if rank is None and not first:
+        local = (
+            (district_ok and match['district']) if requested['district'] else
+            city_ok if requested['city'] else
+            match['province'] if requested['province'] else False
+        )
+        if not first and (rank is None or not local):
+            continue
+        if link.agency_id not in office_features:
+            office_features[link.agency_id] = office_access(link.agency_id)[0]
+        if office_features[link.agency_id].get(record_feature(row)) is False:
             continue
         ranked.append(((not first, rank if rank is not None else len(fields), link.agency_id in previous_offices,
                         loads.get(link.expert_id, 0), order.get(link.expert_id, len(order)), link.pk), link))
@@ -173,7 +205,7 @@ def request_candidates(row, config):
 @transaction.atomic
 def dispatch(property_id,actor=None,explicit_expert=None):
     row=PropertyRecord.objects.select_for_update(of=('self',)).get(pk=property_id)
-    if row.archived_at:return None
+    if row.archived_at or row.publication_state == 'published':return None
     existing=row.referrals.filter(status__in=['pending','accepted','market']).first()
     if existing:return existing
     config=policy()
@@ -181,16 +213,16 @@ def dispatch(property_id,actor=None,explicit_expert=None):
     attempt=row.referrals.count()+1
     chosen = explicit_expert
     office_id = None
-    customer_request = is_customer_request(row)
-    if explicit_expert and customer_request:
+    self_service = is_self_service(row)
+    if explicit_expert and self_service:
         link = next((link for link in request_expert_links().filter(expert=explicit_expert).order_by('id')
-                     if expert_permissions(explicit_expert, link.agency_id)['can_manage_requests']), None)
+                     if eligible_referral_link(link, row)), None)
         if not link:
-            raise ValidationError('کارشناس باید عضو یک دفتر فعال و مجاز به مدیریت درخواست باشد.')
+            raise ValidationError('کارشناس باید عضو یک دفتر فعال و مجاز به مدیریت پرونده باشد.')
         office_id = link.agency_id
-    if not chosen and attempt <= config['max_attempts'] and config['mode'] != 'market':
-        if customer_request:
-            options = request_candidates(row, config)
+    if not chosen and (self_service or attempt <= config['max_attempts']) and config['mode'] != 'market':
+        if self_service:
+            options = self_service_candidates(row, config)
             if options:
                 chosen, office_id = options[0].expert, options[0].agency_id
         else:
@@ -200,51 +232,105 @@ def dispatch(property_id,actor=None,explicit_expert=None):
                    or office_operations_paused(chosen)):
         raise ValidationError('کارشناس فعال و مجاز انتخاب کنید.')
     status='pending' if chosen else 'market'
-    minutes = CUSTOMER_REQUEST_MINUTES if customer_request else config['response_minutes']
+    minutes = config['response_minutes']
     referral=PropertyReferral.objects.create(property=row,expert=chosen,status=status,attempt=attempt,expires_at=timezone.now()+timedelta(minutes=minutes) if chosen else None)
     row.publication_state='pending'
-    if not chosen and not customer_request and config.get('market_office_id'):row.office_id=config['market_office_id']
-    row.save(update_fields=['publication_state','office','updated_at'])
-    audit(actor,'routing.assigned' if chosen else 'routing.market','referral',referral.pk,property=row,status=status,attempt=attempt,office_id=office_id)
-    if chosen and config['notifications']:notify(chosen,'referral','درخواست جدید برای بررسی',link=f'/assignments?referral={referral.pk}')
-    if not chosen:
-        for manager in User.objects.filter(role='superadmin',is_active=True):notify(manager,'referral','درخواست در بازار املاک ملکینو',link='/assignments')
+    row.data={**row.data, 'publicationStatus': 'pending'}
+    if row.kind == 'request' and self_service:
+        row.data.update(selfServiceRequest=True, requesterType='customer')
+    row.save(update_fields=['publication_state', 'data', 'updated_at'])
+    market = market_offices().filter(pk=config['market_office_id']).first() if not chosen else None
+    audit(actor,'routing.assigned' if chosen else 'routing.market','referral',referral.pk,property=row,
+          status=status,attempt=attempt,office_id=office_id or (market.pk if market else None))
+    if config['notifications']:
+        label = 'فایل' if row.kind == 'file' else 'درخواست'
+        link = f'/assignments?referral={referral.pk}'
+        if chosen:
+            notify(chosen,'referral',f'{label} جدید برای بررسی',link=link)
+        elif market:
+            notify(market,'referral',f'{label} جدید در بازار املاک ملکینو',link=link)
+        else:
+            for manager in User.objects.filter(Q(role=User.Role.SUPER_ADMIN) | Q(is_superuser=True),
+                                               is_active=True, account_status=User.AccountStatus.ACTIVE):
+                notify(manager,'referral',f'{label} در انتظار تعیین دفتر بازار املاک ملکینو',link=link)
     return referral
 
 @transaction.atomic
-def respond(referral_id,user,decision,publish=False):
-    if not is_superadmin(user) and user.role!='expert':raise PermissionDenied('پاسخ به ارجاع فقط برای کارشناس فعال مجاز است.')
-    ref=PropertyReferral.objects.select_related('property').get(pk=referral_id)
-    row=PropertyRecord.objects.select_for_update(of=('self',)).get(pk=ref.property_id)
-    ref=PropertyReferral.objects.select_for_update(of=('self',)).get(pk=referral_id)
-    if ref.expert_id!=user.pk and (is_customer_request(row) or not is_superadmin(user)):raise PermissionDenied('این ارجاع متعلق به شما نیست.')
-    target='accepted' if decision=='accept' else 'rejected'
-    if ref.status==target:return ref
-    if ref.status!='pending' or row.archived_at:raise ValidationError('این ارجاع دیگر قابل پاسخ نیست.')
-    if decision=='accept' and (not ref.expert or ref.expert.role!='expert' or not ref.expert.is_active
-                              or ref.expert.account_status!='active' or office_operations_paused(ref.expert)):
-        raise ValidationError('کارشناس این ارجاع فعال نیست؛ پرونده باید دوباره ارجاع شود.')
-    if ref.expires_at<=timezone.now():
-        ref.status='expired';ref.save(update_fields=['status','updated_at']);audit(user,'routing.expired','referral',ref.pk,property=row,status='expired');dispatch(row.pk,user);return ref
-    office_id = None
-    if decision == 'accept' and is_customer_request(row):
+def respond(referral_id, user, decision, publish=False):
+    from accounts.office_entitlements import require_plan_capacity
+
+    property_id = PropertyReferral.objects.values_list('property_id', flat=True).get(pk=referral_id)
+    row = PropertyRecord.objects.select_for_update(of=('self',)).get(pk=property_id)
+    ref = PropertyReferral.objects.select_for_update(of=('self',)).get(pk=referral_id)
+    if row.archived_at or not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
+        raise PermissionDenied('این ارجاع دیگر در دسترس نیست.')
+    market = ref.status == 'market'
+    target = 'accepted' if decision == 'accept' else 'rejected'
+    if ref.status == target and (ref.expert_id == user.pk or ref.expert_id is None and row.office_id == user.pk):
+        return ref
+    if market:
+        if not market_office_for(user) or decision != 'accept':
+            raise PermissionDenied('پذیرش این پرونده در اختیار دفتر بازار املاک ملکینو است.')
+        handler = User.objects.select_for_update().get(pk=user.pk)
+        if not market_office_for(handler):
+            raise PermissionDenied('دفتر مقصد در حال حاضر برای پذیرش فعال نیست.')
+        office_id = handler.pk
+    else:
+        if ref.expert_id != user.pk or user.role != User.Role.EXPERT:
+            raise PermissionDenied('این ارجاع متعلق به شما نیست.')
+        if ref.status != 'pending':
+            raise ValidationError('این ارجاع دیگر قابل پاسخ نیست.')
+        if ref.expires_at is None or ref.expires_at <= timezone.now():
+            ref.status = 'expired'
+            ref.save(update_fields=['status', 'updated_at'])
+            audit(user, 'routing.expired', 'referral', ref.pk, property=row, status='expired')
+            dispatch(row.pk, user)
+            return ref
+        handler = user
         offer = row.workflow_events.filter(event='routing.assigned', metadata__entity_id=ref.pk).first()
         office_id = offer.metadata.get('office_id') if offer else None
-        links = request_expert_links().filter(expert_id=ref.expert_id)
-        if office_id is not None:
-            links = links.filter(agency_id=office_id)
-        link = links.order_by('id').first()
-        if not link or not expert_permissions(ref.expert, link.agency_id)['can_manage_requests']:
-            raise PermissionDenied('عضویت یا دسترسی رسیدگی به این درخواست دیگر فعال نیست.')
-        office_id = link.agency_id
-    if decision == 'accept' and publish and row.kind == 'file':
+        if decision == 'accept' and is_self_service(row):
+            links = request_expert_links().filter(expert=user)
+            if office_id is not None:
+                links = links.filter(agency_id=office_id)
+            link = links.order_by('id').first()
+            if not link or not eligible_referral_link(link, row):
+                raise PermissionDenied('عضویت یا دسترسی رسیدگی به این پرونده دیگر فعال نیست.')
+            office_id = link.agency_id
+        if office_operations_paused(handler):
+            raise PermissionDenied('دفتر فعلی بسته است.')
+        office_id = office_id or workspace(handler)
+
+    if decision == 'reject':
+        ref.status = 'rejected'
+        ref.save(update_fields=['status', 'updated_at'])
+        audit(user, 'routing.responded', 'referral', ref.pk, property=row, decision=decision, status=target)
+        dispatch(row.pk, user)
+        return ref
+
+    feature(record_feature(row), handler)
+    if handler.role == User.Role.EXPERT:
+        require_expert_permission(handler, 'can_manage_' + record_feature(row), office_id)
+        if publish:
+            require_expert_permission(handler, 'can_publish', office_id)
+    if publish and row.kind == 'file':
         require_file_fields(row.data)
-    ref.status=target;ref.save(update_fields=['status','updated_at'])
-    audit(user,'routing.responded','referral',ref.pk,property=row,decision=decision,status=target)
-    if decision=='accept':
-        row.assigned_expert_id=ref.expert_id;row.office_id=office_id or workspace(ref.expert);row.publication_state='published' if publish else 'draft';row.data={**row.data,'publicationStatus':row.publication_state};row.save(update_fields=['assigned_expert','office','publication_state','data','updated_at']);touch_contact(row,ref.expert)
-        notify(row.created_by,'referral','درخواست شما پذیرفته شد',link=f'/{"files" if row.kind=="file" else "requests"}/{row.pk}')
-    else:dispatch(row.pk,user)
+    if office_id:
+        if not market:
+            User.objects.select_for_update().get(pk=office_id)
+        require_plan_capacity(office_id, 'files_limit' if row.kind == 'file' else 'requests_limit',
+                              PropertyRecord.objects.filter(office_id=office_id, kind=row.kind, archived_at=None).exclude(pk=row.pk))
+    ref.status = 'accepted'
+    ref.save(update_fields=['status', 'updated_at'])
+    row.assigned_expert = None if market else handler
+    row.office_id = office_id
+    row.publication_state = 'published' if publish else 'draft'
+    row.data = {**row.data, 'publicationStatus': row.publication_state}
+    row.save(update_fields=['assigned_expert', 'office', 'publication_state', 'data', 'updated_at'])
+    touch_contact(row, handler)
+    audit(user, 'routing.responded', 'referral', ref.pk, property=row, decision=decision, status=target, office_id=office_id)
+    label = 'ملک' if row.kind == 'file' else 'درخواست'
+    notify(row.created_by, 'referral', f'{label} شما پذیرفته شد', link=f'/{"files" if row.kind == "file" else "requests"}/{row.pk}')
     return ref
 
 def expire_due(limit=200):
@@ -257,7 +343,16 @@ def expire_due(limit=200):
             ref=PropertyReferral.objects.select_for_update(of=('self',)).get(pk=pk)
             if ref.status!='pending' or ref.expires_at>timezone.now():continue
             ref.status='expired';ref.save(update_fields=['status','updated_at']);audit(None,'routing.expired','referral',ref.pk,property=ref.property,status='expired');dispatch(ref.property_id);count+=1
+    if policy()['enabled'] and count < limit:
+        # Resume submissions left waiting while automatic routing was disabled.
+        waiting = PropertyRecord.objects.filter(
+            Q(data__ownerSubmission=True) | Q(data__selfServiceRequest=True),
+            publication_state='pending', archived_at=None,
+        ).exclude(referrals__status__in=['pending', 'accepted', 'market']).order_by('pk')
+        for property_id in waiting.values_list('pk', flat=True)[:limit - count]:
+            dispatch(property_id)
     return count
+
 
 def visit_office_id(visit):
     row=visit.slot.property
