@@ -1,4 +1,6 @@
 "use client";
+
+import {responsiveImage} from "@/app/Core/responsiveImages";
 import { useState } from "react";
 import FavoriteBorderRoundedIcon from "@mui/icons-material/FavoriteBorderRounded";
 import FavoriteRoundedIcon from "@mui/icons-material/FavoriteRounded";
@@ -191,7 +193,7 @@ export default function CardFile({
       <div className={showcase.cover}>
         <button type="button" className={showcase.imageLink} onClick={handleDetails} aria-label={`جزئیات ${data.propertyType} در ${Array.isArray(data.neighborhood) ? data.neighborhood.join("، ") : data.neighborhood}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={coverImage ?? "/images/properties/hero.webp"} alt={`${data.propertyType} در ${data.city}`} loading="lazy" decoding="async" />
+          <img {...responsiveImage(coverImage ?? "/images/properties/hero.webp", "(max-width: 600px) 100vw, 360px", data.image_variants)} alt={`${data.propertyType} در ${data.city}`} loading="lazy" decoding="async" />
         </button>
         <span className={`${showcase.badge} ${data.contractType === "پیش‌فروش" ? showcase.presale : data.contractType === "رهن و اجاره" ? showcase.rent : ""}`}>{data.contractType === "رهن و اجاره" ? "اجاره" : data.contractType}</span>
         <button type="button" className={showcase.favorite} onClick={handleBookmarkClick} aria-label={bookmarked ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={bookmarked}>{bookmarked ? <FavoriteRoundedIcon /> : <FavoriteBorderRoundedIcon />}</button>
@@ -260,7 +262,7 @@ export default function CardFile({
           {hasImages ? (
             <Box
               component="img"
-              src={coverImage ?? "/images/properties/hero.webp"}
+              {...responsiveImage(coverImage ?? "/images/properties/hero.webp", "(max-width: 600px) 100vw, 360px", data.image_variants)}
               alt={data.propertyType || "ملک"}
               loading="lazy"
               decoding="async"

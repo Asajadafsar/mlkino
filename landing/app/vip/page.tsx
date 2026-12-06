@@ -1,3 +1,4 @@
+import LoadingView from "../LoadingView";
 import { Container } from "@mui/material";
 import {Suspense} from "react";
 import TitleHeader from "../Components/PropertyDetail/TitleHeader";
@@ -22,7 +23,7 @@ export default function page() {
       }}
     >
       <TitleHeader title="لیست فایل های vip" />
-      <Suspense fallback={null}><FilesList featured/></Suspense>
+      <Suspense fallback={<LoadingView compact/>}><FilesList featured/></Suspense>
     </Container>
   );
 }

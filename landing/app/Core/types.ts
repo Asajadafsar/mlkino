@@ -1,3 +1,5 @@
+import type {ImageVariants} from "./responsiveImages";
+
 export type PropertyType = {
 
     id: number
@@ -125,6 +127,7 @@ export type PropertyType = {
     // پشتیبانی از هر دو حالت: فایل آپلودی (File) یا مسیر/URL تصویر (string) برای دیتای نمونه یا تصاویر از سرور
 
     images: (string | File)[]
+    image_variants?: ImageVariants
 
     description: string
 

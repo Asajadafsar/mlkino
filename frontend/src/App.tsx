@@ -11,7 +11,7 @@ import './App.css'
 import {LoadingBackdrop} from './Components/Backdrop/Backdrop'
 import {CustomizedSnackbars} from './Components/Snackbar/Snackbar'
 import {lazy,Suspense} from 'react'
-import {CircularProgress,Stack,Typography} from '@mui/material'
+import PanelLoading from './Components/PanelLoading'
 import {store} from './redux/store'
 import {RTL} from './RTL'
 import {AppTheme} from './Theme'
@@ -36,7 +36,7 @@ function App() {
                             <CustomizedSnackbars />
                             <LoadingBackdrop />
                             <QueryParamProvider adapter={ReactRouter6Adapter}>
-                                <Suspense fallback={<Stack alignItems="center" gap={2} sx={{p:6}}><CircularProgress aria-label="بارگذاری پنل"/><Typography>لود پنل</Typography></Stack>}><Routes>
+                                <Suspense fallback={<PanelLoading full/>}><Routes>
                                     <Route path="/" element={<LandingEntry/>} />
                                     <Route path="/*" element={<Home />} />
                                     <Route path="login" element={<LoginPage />} />

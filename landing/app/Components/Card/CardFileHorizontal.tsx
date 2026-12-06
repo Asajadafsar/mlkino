@@ -1,5 +1,7 @@
 "use client";
 
+import {responsiveImage} from "@/app/Core/responsiveImages";
+
 import * as React from "react";
 import {
   Box,
@@ -324,7 +326,7 @@ export default function CardFileHorizontal({
             <Box
               component="img"
               className="card-cover-img"
-              src={coverImage ?? "/images/properties/hero.webp"}
+              {...responsiveImage(coverImage ?? "/images/properties/hero.webp", "(max-width: 600px) 100vw, 360px", data.image_variants)}
               alt={data.propertyType || "ملک"}
               loading="lazy"
               decoding="async"

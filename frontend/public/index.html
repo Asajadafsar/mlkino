@@ -23,11 +23,16 @@
       work correctly both with client-side routing and a non-root public URL.
       Learn how to configure a non-root public URL by running `npm run build`.
     -->
+    <link rel="stylesheet" href="%PUBLIC_URL%/panel-loading.css" />
     <title>پنل ملکینو</title>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"></div>
+    <noscript>برای استفاده از پنل، جاوااسکریپت مرورگر را فعال کنید.<style>.panel-loader { display: none; }</style></noscript>
+    <div id="root"><div class="panel-loader panel-loader--full" role="status">
+      <span class="panel-loader__brand" aria-hidden="true"><img src="%PUBLIC_URL%/assets/mlkino-loading.webp" width="52" height="52" alt="" /></span>
+      <span>در حال بارگذاری پیشخوان</span>
+      <span class="panel-loader__track" aria-hidden="true"></span>
+    </div></div>
     <!--
       This HTML file is a template.
       If you open it directly in the browser, you will see an empty page.

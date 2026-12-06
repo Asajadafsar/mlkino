@@ -5,3 +5,4 @@
 @media(max-width:1199px){.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}}
 @media(max-width:899px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:599px){.cards{grid-template-columns:minmax(0,1fr);gap:12px;}}
+.loadMore{display:block;margin:12px auto 0;padding:8px 14px;border:1px solid var(--mlkino-divider,#dce5f6);border-radius:10px;background:var(--mlkino-surface,#fff);color:var(--mlkino-text,#19335e);font:inherit;cursor:pointer;}

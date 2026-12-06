@@ -194,7 +194,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
               {phone && <a href={`tel:${phone}`} className={styles.blueButton}><PhoneInTalkOutlined /><span>{isRequest ? "تماس با مسئول پرونده" : "تماس تلفنی با کارشناس"}</span></a>}
             </div>
           </section>
-          <div className={styles.galleryColumn}>{isRequest ? <div className={styles.requestVisual}><AssignmentOutlined /><span>درخواست {data.contractType}</span><h2>{data.propertyType} در {data.city}</h2><p>{neighborhood}</p><div>{data.amenities.map(amenity => <span key={amenity}>{amenity}</span>)}</div><button type="button" onClick={share}><LinkRounded />اشتراک‌گذاری درخواست</button></div> : <PropertyGallery images={photos} title={title} favorite={favorite} onFavorite={() => setFavorite(value => !value)} onShare={share} />}</div>
+          <div className={styles.galleryColumn}>{isRequest ? <div className={styles.requestVisual}><AssignmentOutlined /><span>درخواست {data.contractType}</span><h2>{data.propertyType} در {data.city}</h2><p>{neighborhood}</p><div>{data.amenities.map(amenity => <span key={amenity}>{amenity}</span>)}</div><button type="button" onClick={share}><LinkRounded />اشتراک‌گذاری درخواست</button></div> : <PropertyGallery images={photos} variants={data.image_variants} title={title} favorite={favorite} onFavorite={() => setFavorite(value => !value)} onShare={share} />}</div>
         </div>
         <div className={styles.mobileSocial}>{socialLinks}</div>
         <div className={styles.information}>

@@ -13,6 +13,7 @@ import { formatNumber } from "../Card/cardFileUtils";
 import InfiniteListingFeed from "../Card/InfiniteListingFeed";
 import PropertySearch, { DealTabs } from "./PropertySearch";
 import MapPreview from "./MapPreview";
+import LoadingView from "@/app/LoadingView";
 import PwaInstall from "../PwaInstall";
 import {Stack} from "@mui/material";
 import SearchBox from "../Navbar/SearchBox";
@@ -37,15 +38,14 @@ export default function HomeExperience() {
   const brand = appearance.brand_name || "ملکینو";
   const [deal, setDeal] = useState("buy");
   const [active, setActive] = useState("files");
-  const files = usePublicFiles(active === "vip" ? "featured=1&page_size=48" : "page_size=48");
   const requests = usePublicFiles("page_size=12", "request");
-  const fileFeed = (label: string) => files?.data?.items.length
-    ? <InfiniteListingFeed items={files.data.items} label={label}/>
-    : <p role="status">{files?.error || (files ? "فایل منتشرشده‌ای موجود نیست." : "در حال دریافت فایل‌ها…")}</p>;
 
   return <div className={styles.page}>
-    <section className={styles.hero} aria-label={labelFor("home.title", brand + "، مدیریت هوشمند املاک")}
-      style={hero ? {"--landing-hero-image": `url(${JSON.stringify(hero)})`} as React.CSSProperties : undefined}>
+    <section className={styles.hero} aria-label={labelFor("home.title", brand + "، مدیریت هوشمند املاک")}>
+      <picture aria-hidden="true">
+        {!hero && <source media="(max-width: 899px)" srcSet="/images/properties/hero-small.webp"/>}
+        <img className={styles.heroImage} src={hero || "/images/properties/hero.webp"} alt="" fetchPriority="high" decoding="async" width={1600} height={900}/>
+      </picture>
       <div className={styles.heroCopy}><h1>{appearance.labels?.["landing.home.title"] || <><span>{brand}</span>، مدیریت هوشمند املاک</>}</h1><p>{labelFor("home.subtitle", "خرید، فروش، رهن و اجاره ملک در سراسر کشور")}</p></div>
       <div className={styles.heroDeals}><DealTabs value={deal} onChange={setDeal} /></div>
     </section>
@@ -61,18 +61,18 @@ export default function HomeExperience() {
     <div className={styles.sections}>
       <section className={`${styles.panel} ${styles.featuredPanel}`} data-active={active === "vip"} aria-label="فایل‌های ویژه">
         <h2><WorkspacePremiumOutlined />{labelFor("nav.vip", "فایل‌های ویژه")}</h2>
-        {active === "vip" && fileFeed("فهرست پیمایشی فایل‌های ویژه")}
+        {active === "vip" && <InfiniteListingFeed featured label="فهرست پیمایشی فایل‌های ویژه"/>}
         <Link className={styles.viewAll} href="/vip">مشاهده همه فایل‌های ویژه <ArrowBackRounded /></Link>
       </section>
       <section className={styles.panel} data-active={active === "files"} aria-label="فایل‌های ملکی">
         <h2><ApartmentOutlined />{labelFor("home.latestFiles", "فایل‌های ملکی")}</h2>
-        {active === "files" && fileFeed("فهرست پیمایشی فایل‌های ملکی")}
+        {active === "files" && <InfiniteListingFeed label="فهرست پیمایشی فایل‌های ملکی"/>}
         <Link className={styles.viewAll} href="/files">مشاهده همه فایل‌های ملکی <ArrowBackRounded /></Link>
       </section>
       <section className={`${styles.panel} ${styles.requestsPanel}`} data-active={active === "requests"} aria-label="درخواست‌های ملکی">
         <h2><AssignmentOutlined />{labelFor("home.latestRequests", "درخواست‌های ملکی")}</h2>
         <div className={styles.requests}>{requests?.data?.items.map(item => <Link key={item.id} href={`/requests/${item.id}`} className={styles.request}><AssignmentOutlined /><div><h3>درخواست {["خرید", "فروش"].includes(item.contractType) ? "خرید" : "رهن"} {item.propertyType}</h3><p>{item.city} · {Array.isArray(item.neighborhood) ? item.neighborhood[0] : item.neighborhood}</p></div><span>تا {requestBudget(["خرید", "فروش"].includes(item.contractType) ? item.totalPriceTo || item.totalPrice : item.mortgagePriceTo || item.mortgagePrice)}</span></Link>)}</div>
-        {!requests?.data?.items.length && <p role="status">{requests?.error || (requests ? "درخواست منتشرشده‌ای موجود نیست." : "در حال دریافت درخواست‌ها…")}</p>}
+        {!requests?.data?.items.length && (requests ? <p role="status">{requests.error || "درخواست منتشرشده‌ای موجود نیست."}</p> : <LoadingView compact/>)}
         <Link className={styles.viewAll} href="/requests">مشاهده همه درخواست‌ها <ArrowBackRounded /></Link>
       </section>
     </div>

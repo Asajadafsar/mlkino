@@ -1,4 +1,4 @@
-import {useEffect, useState, type FormEvent} from 'react'
+import {useCallback, useEffect, useState, type FormEvent} from 'react'
 import {useSearchParams} from 'react-router-dom'
 import {Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
     FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
@@ -6,8 +6,11 @@ import CampaignOutlined from '@mui/icons-material/CampaignOutlined'
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined'
 import api from '../../Core/Request'
 import {apiErrorMessage} from '../../Core/ApiError'
+import {fieldSuggestions, locationSuggestion, type Option, type Rule, type Schema} from './divarDraft'
 
 const endpoint = 'advertisements/'
+const followupStatuses = new Set(['paying', 'payment_unknown', 'review', 'unknown'])
+const statusInterval = 30_000
 const fa = (value: number) => value.toLocaleString('fa-IR')
 const statuses: Record<string, string> = {
     draft: 'پیش‌نویس', submitting: 'در حال ارسال', submit_unknown: 'نیازمند بررسی ثبت در دیوار',
@@ -25,10 +28,7 @@ type Draft = {
     title: string; description: string; category?: string; city?: string; district?: string; business?: string
     hide_phone: boolean; chat_enabled: boolean; fields: Record<string, unknown>; images: string[]
 }
-type Row = {id: number; record_id: number; status: string; draft: Draft; photos: string[]; state: string; reason: string; post_token?: string; url?: string; checked_at?: string}
-type Option = {slug: string; display: string}
-type Rule = {type?: string; title?: string; enum?: (string | number | boolean)[]; enumNames?: string[]; items?: Rule}
-type Schema = {properties?: Record<string, Rule>; required?: string[]}
+type Row = {id: number; record_id: number; kind: 'file' | 'request'; facts: Record<string, unknown>; status: string; draft: Draft; photos: string[]; state: string; reason: string; post_token?: string; url?: string; checked_at?: string}
 type Listing = {configured: boolean; connected: boolean; ai_allowed: boolean; ai_configured: boolean; results: Row[]}
 type Quote = {cost_rials: number; allowed: boolean}
 
@@ -50,8 +50,19 @@ export default function Divarkoob() {
     const [confirm, setConfirm] = useState<'submit' | 'pay'>()
     const [quote, setQuote] = useState<Quote>()
     const [recovery, setRecovery] = useState('')
+    const [trackingUnavailable, setTrackingUnavailable] = useState(false)
     const row = state?.results.find(item => item.id === activeId)
     const connectionMessage = oauthMessages[params.get('connection') || '']
+    const editing = row?.status === 'draft'
+    const track = !!row?.post_token && followupStatuses.has(row.status)
+    const suggestedCity = !draft?.city ? locationSuggestion(row?.facts?.city, catalog?.cities || []) : undefined
+    const officeCity = locationSuggestion(row?.facts?.city, catalog?.cities || [])
+    const suggestedDistrict = draft?.city && draft.city === officeCity?.slug && !draft.district
+        ? locationSuggestion(row?.facts?.neighborhood, districts) : undefined
+    const suggestedFields = draft && row ? fieldSuggestions(schema, row.facts || {}, draft.fields, row.kind) : {}
+    const replaceRow = useCallback((updated: Row) => {
+        setState(old => old && ({...old, results: [updated, ...old.results.filter(item => item.id !== updated.id)]}))
+    }, [])
 
     const showError = (reason: unknown) => setError(apiErrorMessage(reason, 'عملیات دیوارکوب انجام نشد.'))
     const load = async () => {
@@ -59,11 +70,40 @@ export default function Divarkoob() {
         setState(data)
     }
     useEffect(() => {void load().catch(showError)}, [])
+    const storedDraft = row?.draft
+    useEffect(() => {setDraft(storedDraft)}, [storedDraft])
     useEffect(() => {
-        if (row) setDraft(row.draft)
         setQuote(undefined)
         setRecovery('')
-    }, [row])
+        setTrackingUnavailable(false)
+    }, [activeId])
+    useEffect(() => {
+        if (!track || !state?.connected || !activeId || busy) return
+        const controller = new AbortController()
+        let checking = false
+        let lastAttempt = Date.now()
+        const refresh = async () => {
+            if (document.visibilityState === 'hidden' || checking || Date.now() - lastAttempt < statusInterval) return
+            checking = true
+            lastAttempt = Date.now()
+            try {
+                const {data} = await api.post<Row>(endpoint + activeId + '/status/', {}, {signal: controller.signal})
+                if (!controller.signal.aborted) {
+                    replaceRow(data)
+                    setTrackingUnavailable(false)
+                }
+            } catch {
+                if (!controller.signal.aborted) setTrackingUnavailable(true)
+            } finally {checking = false}
+        }
+        const timer = window.setInterval(refresh, statusInterval)
+        document.addEventListener('visibilitychange', refresh)
+        return () => {
+            controller.abort()
+            window.clearInterval(timer)
+            document.removeEventListener('visibilitychange', refresh)
+        }
+    }, [activeId, busy, replaceRow, state?.connected, track])
     useEffect(() => {
         const controller = new AbortController()
         const timer = window.setTimeout(() => {
@@ -74,7 +114,7 @@ export default function Divarkoob() {
         return () => {controller.abort(); window.clearTimeout(timer)}
     }, [kind, search])
     useEffect(() => {
-        if (!state?.configured || !activeId) return
+        if (!state?.configured || !editing) return
         const controller = new AbortController()
         api.get(endpoint + 'assets/catalog/', {signal: controller.signal}).then(({data}) => setCatalog(data))
             .catch(reason => {if (!controller.signal.aborted) showError(reason)})
@@ -83,30 +123,29 @@ export default function Divarkoob() {
                 .catch(reason => {if (!controller.signal.aborted) showError(reason)})
         }
         return () => controller.abort()
-    }, [state?.configured, state?.connected, activeId])
+    }, [state?.configured, state?.connected, editing])
     useEffect(() => {
         setSchema(undefined)
-        if (!state?.configured || !draft?.category) return
+        if (!state?.configured || !editing || !draft?.category) return
         const controller = new AbortController()
         api.get(endpoint + 'assets/schema/', {params: {category: draft.category}, signal: controller.signal}).then(({data}) => setSchema(data.schema))
             .catch(reason => {if (!controller.signal.aborted) showError(reason)})
         return () => controller.abort()
-    }, [state?.configured, draft?.category])
+    }, [state?.configured, editing, draft?.category])
     useEffect(() => {
         setDistricts([])
-        if (!state?.configured || !draft?.city) return
+        if (!state?.configured || !editing || !draft?.city) return
         const controller = new AbortController()
         api.get(endpoint + 'assets/districts/', {params: {city: draft.city}, signal: controller.signal}).then(({data}) => setDistricts(data.districts))
             .catch(reason => {if (!controller.signal.aborted) showError(reason)})
         return () => controller.abort()
-    }, [state?.configured, draft?.city])
+    }, [state?.configured, editing, draft?.city])
 
     const run = async (action: () => Promise<void>) => {
         if (busy) return
         setBusy(true); setError(''); setNotice('')
         try {await action()} catch (reason) {showError(reason)} finally {setBusy(false)}
     }
-    const replaceRow = (updated: Row) => setState(old => old && ({...old, results: [updated, ...old.results.filter(item => item.id !== updated.id)]}))
     const open = (id: number) => setParams({ad: String(id)})
     const create = (recordId: number) => run(async () => {
         const {data} = await api.post<Row>(endpoint, {record_id: recordId})
@@ -129,6 +168,7 @@ export default function Divarkoob() {
         try {
             const response = await api.post<Row>(endpoint + row!.id + '/' + action + '/', data)
             replaceRow(response.data)
+            if (action === 'status') setTrackingUnavailable(false)
         } catch (reason) {
             await load().catch(() => {})
             throw reason
@@ -232,10 +272,16 @@ export default function Divarkoob() {
                                 </TextField>}
                                 {Object.entries(schema?.properties || {}).map(([name, rule])=>field(name,rule))}
                             </Box>}
+                            {(suggestedCity || suggestedDistrict || Object.keys(suggestedFields).length > 0) &&
+                                <Stack direction="row" gap={1} flexWrap="wrap">
+                                    {suggestedCity && <Button size="small" variant="outlined" onClick={()=>patch({city:suggestedCity.slug})}>استفاده از شهر پرونده · {suggestedCity.display}</Button>}
+                                    {suggestedDistrict && <Button size="small" variant="outlined" onClick={()=>patch({district:suggestedDistrict.slug})}>استفاده از محلهٔ پرونده · {suggestedDistrict.display}</Button>}
+                                    {Object.keys(suggestedFields).length > 0 && <Button size="small" variant="outlined" onClick={()=>patch({fields:{...draft.fields,...suggestedFields}})}>استفاده از متراژ و مبالغ پرونده</Button>}
+                                </Stack>}
                             {state?.connected && !businesses.length && <Button component="a" href="https://divar.ir/pro/new" target="_blank" rel="noopener noreferrer" sx={{alignSelf:'flex-start'}}>ساخت کسب‌وکار در دیوار</Button>}
                             {!!row.photos.length&&<Stack spacing={1}><Typography fontWeight={700}>تصاویر آگهی</Typography><Box sx={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(104px,1fr))',gap:1}}>
                                 {row.photos.map((image,index)=><Box key={image} sx={{minWidth:0,overflow:'hidden',borderRadius:2,border:'1px solid',borderColor:'divider'}}>
-                                    <Box component="img" src={image} alt={'تصویر پرونده '+fa(index+1)} sx={{display:'block',width:'100%',height:80,objectFit:'cover'}}/>
+                                    <Box component="img" src={image} alt={'تصویر پرونده '+fa(index+1)} loading="lazy" decoding="async" sx={{display:'block',width:'100%',height:80,objectFit:'cover'}}/>
                                     <FormControlLabel sx={{m:0}} label={'تصویر '+fa(index+1)} control={<Checkbox size="small" checked={draft.images.includes(image)}
                                         disabled={!draft.images.includes(image)&&draft.images.length>=10} onChange={(_,checked)=>patch({images:checked?[...draft.images,image]:draft.images.filter(item=>item!==image)})}/>}/>
                                 </Box>)}
@@ -250,6 +296,9 @@ export default function Divarkoob() {
                             </Stack>
                         </> : <>
                             {row.reason&&<Alert severity="warning">{row.reason}</Alert>}
+                            {track && state?.connected && <Typography variant="caption" color="text.secondary">
+                                {trackingUnavailable ? 'بررسی خودکار انجام نشد. دوباره تلاش می‌شود.' : 'در این صفحه، وضعیت آگهی هر ۳۰ ثانیه به‌روز می‌شود.'}
+                            </Typography>}
                             {row.checked_at&&<Typography variant="caption">آخرین بررسی {new Date(row.checked_at).toLocaleString('fa-IR')}</Typography>}
                             {row.post_token&&<Typography>شناسهٔ دیوار <bdi>{row.post_token}</bdi></Typography>}
                             {row.status==='payment_unknown'&&<Alert severity="warning">نتیجهٔ پرداخت هنوز مشخص نیست. وضعیت را دوباره از دیوار دریافت کنید.</Alert>}

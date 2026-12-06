@@ -1,4 +1,6 @@
 "use client";
+
+import LoadingView from "../LoadingView";
 import { Grid, Pagination, Paper, Typography } from "@mui/material";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import FileToolbar from "../Components/Sort/Sort";
@@ -45,7 +47,8 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
             <CardFile data={item} mode={kind} />
           </Grid>
         ))}
-        {!properties.length && <Grid size={12}><Paper variant="outlined" sx={{p:4,textAlign:"center",borderRadius:4}}><Typography role="status" sx={{fontWeight:800}}>{result?.error || (result ? "نتیجه‌ای با این فیلترها پیدا نشد." : "در حال دریافت فایل‌ها…")}</Typography></Paper></Grid>}
+        {!result && <Grid size={12}><LoadingView compact/></Grid>}
+        {result && !properties.length && <Grid size={12}><Paper variant="outlined" sx={{p:4,textAlign:"center",borderRadius:4}}><Typography role="status" sx={{fontWeight:800}}>{result.error || "نتیجه‌ای با این فیلترها پیدا نشد."}</Typography></Paper></Grid>}
         {pages > 1 && <Grid size={12}><Pagination count={pages} page={Number(filters.get("page")) || 1} onChange={(_, page) => {const next = new URLSearchParams(searchParams); next.set("page", String(page)); router.push(`${pathname}?${next}`);}}/></Grid>}
 
       </Grid>
