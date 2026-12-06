@@ -1,12 +1,13 @@
 import './platformAppearance.css'
 import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useState} from 'react'
-import {Box, CircularProgress, createTheme, ThemeProvider, useMediaQuery} from '@mui/material'
+import {createTheme, ThemeProvider, useMediaQuery} from '@mui/material'
 import api from './Request'
 import {useSelector} from 'react-redux'
 import {selectIsSuperAdmin} from '../redux/RoleSlice'
 import type {PanelSettingsState} from '../Pages/Settings/types'
 import {SETTINGS_DEFAULTS} from '../Pages/Settings/defaults'
 import {AppTheme} from '../Theme'
+import PanelLoading from '../Components/PanelLoading'
 import {normalizePanelSettings} from './normalizePanelSettings'
 
 const Context = createContext({settings: SETTINGS_DEFAULTS, loading: false, error: '', save: async (_settings: Partial<PanelSettingsState>) => {}})
@@ -106,6 +107,6 @@ export function PanelSettingsProvider({children}: {children: React.ReactNode}) {
         setError('')
         try {window.localStorage.setItem('mlkino:appearance-revision', String(Date.now()))} catch {}
     }
-    if (loading) return <Box sx={{minHeight:'60vh',display:'grid',placeItems:'center'}}><CircularProgress aria-label="لود پنل"/></Box>
+    if (loading) return <PanelLoading full/>
     return <Context.Provider value={{settings, loading, error, save}}><ThemeProvider theme={theme}>{customFont && <style>{`@font-face{font-family:MLKinoWeb;src:url("${customFont}") format("${customFont.endsWith(".woff2") ? "woff2" : "woff"}");font-style:normal;font-weight:100 900;font-display:swap}`}</style>}{children}</ThemeProvider></Context.Provider>
 }

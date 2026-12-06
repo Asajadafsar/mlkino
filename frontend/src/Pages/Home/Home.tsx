@@ -64,7 +64,8 @@ import RoleSelectPage from '../Lessors/RoleCard'
 import {TicketsList} from '../Tickets/List/TicketsList'
 import {TicketsEdit} from '../Tickets/Edit/TicketsEdit'
 import {TicketsCreate} from '../Tickets/Create/TicketsCreate'
-import {Alert, Button, CircularProgress, Stack} from '@mui/material'
+import {Alert, Button, Stack} from '@mui/material'
+import PanelLoading from '../../Components/PanelLoading'
 import {OwnersRequestCreate} from '../OwnersRequest/Create/OwnersRequestCreate'
 import {OwnersRequestList} from '../OwnersRequest/List/OwnersRequestList'
 import {OwnersRequestEdit} from '../OwnersRequest/Edit/OwnersRequestEdit'
@@ -102,7 +103,7 @@ const FinancialSettings=lazy(()=>import('../Workflows/FinancialSettings').then(m
 const WorkspaceRoles=lazy(()=>import('../Workflows/WorkspaceRoles').then(m=>({default:m.WorkspaceRoles})))
 function FeatureRouteGuard({children}:{children:React.ReactNode}){
  const {settings,loading}=usePanelSettings(),location=useLocation();const key=location.pathname.split('/')[1];
- if(loading)return <Stack alignItems="center" p={5}><CircularProgress aria-label="دریافت تنظیمات دسترسی"/></Stack>
+ if(loading)return <PanelLoading label="در حال دریافت دسترسی‌ها"/>
  const feature=location.pathname==='/files/create' ? 'fileCreation' : location.pathname.startsWith('/users/expert')
   ? 'experts' : ({views:'visits','landlord-tenant':'landlordTenant',owners:'crm',customers:'crm'} as Record<string,string>)[key]||key
  if(location.pathname === '/users/expert/collaboration' && settings.features['role-applications'] === false)
@@ -218,7 +219,7 @@ export function Home(props) {
     }, [])
 
     if (authStatus === 'loading') {
-        return <Stack alignItems="center" sx={{p: 4}}><CircularProgress aria-label="دریافت اطلاعات حساب" /></Stack>
+        return <PanelLoading full/>
     }
 
     if (authStatus === 'error') {
@@ -251,7 +252,7 @@ export function Home(props) {
                     {user.role === UserRole.EXPERT && user.office_paused &&
                         !['/role-applications', '/users/expert/collaboration', '/my-announcements', '/profile'].includes(location.pathname)
                         ? <Button sx={{mt: 2}} component={Link} to="/role-applications?request=expert">درخواست همکاری با دفتر جدید</Button>
-                        : <Suspense fallback={<Stack alignItems="center" p={5}><CircularProgress aria-label="بارگذاری صفحه"/></Stack>}><Routes>
+                        : <Suspense fallback={<PanelLoading label="در حال بارگذاری صفحه"/>}><Routes>
                         <Route path="my-announcements" element={<Navigate to="/profile?tab=notifications" replace/>}/>
                         <Route path="profile-review" element={<ProfessionalReviewQueue/>}/>
                         <Route path="role-applications" element={<Onboarding/>}/>

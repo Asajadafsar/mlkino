@@ -52,9 +52,15 @@ class DivarkoobTests(TestCase):
 
     def provider(self, method, path, *, token=None, **options):
         api_responses = {
-            ASSETS + 'category': {'categories': [{'slug': 'apartment-sell', 'display': 'فروش آپارتمان'}]},
+            ASSETS + 'category': {'categories': [
+                {'slug': 'apartment-sell', 'display': 'فروش آپارتمان'},
+                {'slug': 'sample-demand-category', 'display': 'درخواست آپارتمان (نمونهٔ تست)'},
+            ]},
             ASSETS + 'city': {'cities': [{'slug': 'qom', 'display': 'قم'}]},
             ASSETS + 'district/qom': {'districts': [{'slug': 'pardisan', 'display': 'پردیسان'}]},
+            ASSETS + 'submit-schema/sample-demand-category': {'schema': {
+                'required': ['budget'], 'properties': {'budget': {'type': 'integer', 'minimum': 1}},
+            }},
             ASSETS + 'submit-schema/apartment-sell': {'schema': {
                 'required': ['size', 'parking'], 'properties': {
                     'size': {'type': 'integer', 'minimum': 1, 'title': 'متراژ'},
@@ -181,6 +187,8 @@ class DivarkoobTests(TestCase):
         })
         row = self.draft(request)
         self.assertIn('درخواست خرید', row['draft']['title'])
+        self.assertEqual(row['facts']['totalPriceTo'], 500_000_000)
+        self.assertIn('حداکثر بودجه خرید', row['draft']['description'])
         copy = {'title': 'متقاضی خرید آپارتمان', 'description': 'خرید آپارتمان در قم با بودجه مشخص.'}
         with patch('panel.divar_client.call', return_value={'choices': [{'message': {'content': json.dumps(copy)}}]}) as ai:
             self.assertEqual(self.action(row, 'copy'), copy)
@@ -234,6 +242,42 @@ class DivarkoobTests(TestCase):
         self.divar_state = 'POST_STATE_PUBLISHED'
         published = self.action(row, 'status')
         self.assertEqual((published['status'], published['url']), ('published', 'https://divar.ir/v/' + TOKEN))
+
+    def test_demand_uses_the_provider_category_and_can_publish(self):
+        self.connect()
+        demand = PropertyRecord.objects.create(kind='request', created_by=self.user, data={
+            'contractType': 'خرید', 'city': 'قم', 'propertyType': 'آپارتمان',
+            'totalPriceTo': 500_000_000, 'selfServiceRequest': True,
+        })
+        row = self.draft(demand)
+        result = self.client.patch(BASE + f'{row["id"]}/', {
+            'category': 'sample-demand-category', 'city': 'qom', 'business': 'fixture-business',
+            'fields': {'budget': 500_000_000},
+        }, format='json')
+        self.assertEqual(result.status_code, 200)
+        self.action(row, 'submit', confirmed=True)
+        sent = next(call.kwargs['json'] for call in self.remote.call_args_list if call.args[1] == OPERATIONS + 'user-posts/new')
+        self.assertEqual(sent['general_data']['category_slug'], 'sample-demand-category')
+        self.assertEqual(sent['category_fields'], {'budget': 500_000_000})
+        self.assertEqual(sent['general_data']['images'], [])
+        self.transaction_state = 'TRANSACTION_STATE_COMPLETED'
+        self.action(row, 'pay', confirmed=True, cost_rials=PRICE)
+        self.divar_state = 'POST_STATE_PUBLISHED'
+        self.assertEqual(self.action(row, 'status')['url'], 'https://divar.ir/v/' + TOKEN)
+
+    def test_late_payment_response_keeps_reconciled_publication_status(self):
+        self.connect()
+        row = self.ready_draft()
+        self.action(row, 'submit', confirmed=True)
+
+        def provider(method, path, **options):
+            if path.endswith('/publish'):
+                DivarListing.objects.filter(pk=row['id']).update(status='published')
+            return self.provider(method, path, **options)
+
+        self.remote.side_effect = provider
+        self.transaction_state = 'TRANSACTION_STATE_COMPLETED'
+        self.assertEqual(self.action(row, 'pay', confirmed=True, cost_rials=PRICE)['status'], 'published')
 
     def test_ambiguous_submission_requires_reconciliation_and_avoids_duplicate(self):
         self.connect()

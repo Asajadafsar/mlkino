@@ -40,9 +40,12 @@ FACT_FIELDS = {
     'district': 'منطقه', 'neighborhood': 'محله', 'area': 'متراژ', 'roomCount': 'تعداد خواب',
     'buildYear': 'سال ساخت', 'floor': 'طبقه', 'totalPrice': 'قیمت فروش (تومان)',
     'mortgagePrice': 'ودیعه (تومان)', 'monthlyRent': 'اجاره (تومان)',
+}
+REQUEST_RANGES = {
     'areaFrom': 'حداقل متراژ', 'areaTo': 'حداکثر متراژ',
     'totalPriceFrom': 'حداقل بودجه خرید (تومان)', 'totalPriceTo': 'حداکثر بودجه خرید (تومان)',
-    'mortgagePriceTo': 'حداکثر ودیعه (تومان)', 'monthlyRentTo': 'حداکثر اجاره (تومان)',
+    'mortgagePriceFrom': 'حداقل ودیعه (تومان)', 'mortgagePriceTo': 'حداکثر ودیعه (تومان)',
+    'monthlyRentFrom': 'حداقل اجاره (تومان)', 'monthlyRentTo': 'حداکثر اجاره (تومان)',
 }
 POST_STATES = {
     'POST_STATE_IN_PUBLISH_QUEUE': 'review', 'POST_STATE_WAITING_FOR_REVIEW': 'review',
@@ -113,7 +116,8 @@ def photos(record):
 
 def facts(record):
     data = {}
-    for key in FACT_FIELDS:
+    fields = {**FACT_FIELDS, **REQUEST_RANGES} if record.kind == 'request' else FACT_FIELDS
+    for key in fields:
         value = record.data.get(key)
         if isinstance(value, (str, int, float, list)) and not isinstance(value, bool):
             data[key] = value
@@ -127,7 +131,8 @@ def suggested_copy(record):
         'خرید' if record.kind == 'request' and values.get('contractType') == 'فروش' else values.get('contractType', 'ملک'),
         values.get('propertyType', ''), values.get('city', ''),
     ] if value)[:100]
-    description = '\n'.join(f'{FACT_FIELDS[key]}: {", ".join(map(str, value)) if isinstance(value, list) else value}'
+    labels = {**FACT_FIELDS, **REQUEST_RANGES}
+    description = '\n'.join(f'{labels[key]}: {", ".join(map(str, value)) if isinstance(value, list) else value}'
                             for key, value in values.items() if value not in (None, '', []))
     return {'title': title or 'آگهی ملک', 'description': description[:4000] or 'مشخصات ملک را تکمیل کنید.'}
 
@@ -521,14 +526,16 @@ class DivarOperationView(DivarView):
             if state != 'TRANSACTION_STATE_COMPLETED':
                 raise kenar.DivarError(uncertain=True)
         except kenar.DivarError as exc:
-            row.status = 'payment_unknown' if exc.uncertain else 'payment_due'
-            if not exc.uncertain:
-                row.confirmed_cost = None
-            row.save(update_fields=['status', 'confirmed_cost', 'updated_at'])
+            DivarListing.objects.filter(pk=row.pk, payment_id=row.payment_id, status='paying').update(
+                status='payment_unknown' if exc.uncertain else 'payment_due',
+                confirmed_cost=current if exc.uncertain else None, updated_at=timezone.now(),
+            )
             raise
-        row.status = 'review'
-        row.save(update_fields=['status', 'updated_at'])
-        audit(request.user, 'divar.payment_confirmed', 'divar_listing', row.pk, property=row.record, status='review')
+        if DivarListing.objects.filter(pk=row.pk, payment_id=row.payment_id, status='paying').update(
+            status='review', updated_at=timezone.now(),
+        ):
+            audit(request.user, 'divar.payment_confirmed', 'divar_listing', row.pk, property=row.record, status='review')
+        row.refresh_from_db()
         return Response(dto(row))
 
     def refresh(self, request, row, token):

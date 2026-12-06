@@ -15,7 +15,7 @@ from .property_api import normalize, property_type, record_field, property_conta
 from .geography_api import IranLocationsView,MapTileView,county_name
 from .workflow_services import feature
 
-SAFE_FIELDS=('title','propertyType','landUse','contractType','province','county','city','district','neighborhood','area','totalPrice','mortgagePrice','monthlyRent','roomCount','images','latitude','longitude','description','technical','heating','cooling','direction','facade','amenities','buildYear','totalFloor','floor','external_links','image_variants','areaFrom','areaTo','totalPriceFrom','totalPriceTo','mortgagePriceFrom','mortgagePriceTo','monthlyRentFrom','monthlyRentTo','floorPreferences')
+SAFE_FIELDS=('title','propertyType','landUse','contractType','province','county','city','district','neighborhood','area','totalPrice','mortgagePrice','monthlyRent','roomCount','images','latitude','longitude','description','technical','heating','cooling','direction','facade','amenities','buildYear','totalFloor','floor','external_links','areaFrom','areaTo','totalPriceFrom','totalPriceTo','mortgagePriceFrom','mortgagePriceTo','monthlyRentFrom','monthlyRentTo','floorPreferences')
 ACTIVE_BOOKINGS = ('pending', 'confirmed')
 def public_rows():
     membership=AgencyExpertLink.objects.filter(agency_id=OuterRef('office_id'),expert_id=OuterRef('assigned_expert_id'))
@@ -39,6 +39,29 @@ def public_rows():
         & (Q(office__isnull=True) | Q(office_id=F('assigned_expert_id')) | Q(_expert_membership=True))
     ).select_related('assigned_expert', 'office__agency_profile', 'created_by')
 
+def public_image_variants(images, source):
+    if not isinstance(source, dict):
+        return {}
+    result = {}
+    for original in images:
+        candidates = source.get(original)
+        if not isinstance(candidates, list):
+            continue
+        folder = original.rsplit('/', 1)[0] + '/'
+        responsive = []
+        for candidate in candidates:
+            if not isinstance(candidate, dict) or candidate.get('mime') != 'image/webp':
+                continue
+            url, width, height = (candidate.get(key) for key in ('url', 'width', 'height'))
+            if (isinstance(url, str) and url.startswith(folder) and url.endswith('.webp')
+                    and '/' not in url[len(folder):] and not any(char in url for char in '?#')
+                    and type(width) is int and type(height) is int and 0 < width <= 1600 and 0 < height <= 1600):
+                responsive.append({'url': url, 'width': width, 'height': height, 'mime': 'image/webp'})
+        if responsive:
+            result[original] = responsive[:3]
+    return result
+
+
 def public_serialize(row):
     result={k:row.data[k] for k in SAFE_FIELDS if k in row.data}
     for key in ('propertyType', 'landUse'):
@@ -49,6 +72,7 @@ def public_serialize(row):
     # Internal notes, precise postal/address and owner details are never projected.
     if not isinstance(result.get('images',[]),list):result['images']=[]
     result['images']=[x for x in result.get('images',[]) if isinstance(x,str) and x.startswith(('https://','http://'))][:15]
+    result['image_variants'] = public_image_variants(result['images'], row.data.get('image_variants'))
     result.update(id=row.pk,kind=row.kind,featured=row.featured or getattr(row, "paid_promotion", False),created_at=row.created_at.isoformat(),title=row.data.get('title') or f'{row.data.get("propertyType", "ملک")} {row.data.get("city", "")}')
     expert = property_contact(row) if row.kind == 'file' else (
         property_responsible_user(row) if row.assigned_expert_id or row.office_id else None

@@ -1,5 +1,7 @@
 "use client";
 
+import {responsiveImage} from "@/app/Core/responsiveImages";
+
 import { useState } from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
@@ -31,7 +33,7 @@ export default function ListingCard({ data, variant = "featured" }: { data: Prop
     <article className={`${styles.card} ${styles[variant]}`} style={{cursor: "pointer"}}
       onClick={event => {if (isListingBodyClick(event.target)) router.push(href);}}>
       <div className={styles.cover}>
-        <Link href={href} aria-label={propertyTitle(data)}><img src={image} alt={propertyTitle(data)} loading="lazy" decoding="async" /></Link>
+        <Link href={href} aria-label={propertyTitle(data)}><img {...responsiveImage(image, "(max-width: 600px) 48vw, 320px", data.image_variants)} alt={propertyTitle(data)} loading="lazy" decoding="async" /></Link>
         {variant !== "compact" && <>
           <span className={styles.badge}><WorkspacePremiumOutlined /> ویژه</span>
           <button type="button" className={styles.favorite} aria-label="علاقه‌مندی ملک" aria-pressed={favorite} onClick={() => setFavorite(value => !value)}>{favorite ? <FavoriteRounded /> : <FavoriteBorderRounded />}</button>

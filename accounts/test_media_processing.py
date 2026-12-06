@@ -45,6 +45,18 @@ class RasterMediaTests(SimpleTestCase):
     def test_animated_gif_is_rejected_instead_of_silently_losing_frames(self):
         out=BytesIO();Image.new('RGB',(20,20),'red').save(out,'GIF',save_all=True,append_images=[Image.new('RGB',(20,20),'blue')])
         with self.assertRaises(ValidationError):decode_raster(SimpleUploadedFile('x.gif',out.getvalue(),content_type='image/gif'))
+    def test_public_variants_include_only_derivatives_of_projected_images(self):
+        from panel.public_api import public_image_variants
+
+        origin = 'https://mlkino.com/media/properties/test/'
+        cover = origin + '1600x1000.webp'
+        thumb = {'url': origin + '320x200.webp', 'width': 320, 'height': 200, 'mime': 'image/webp'}
+        other = {**thumb, 'url': 'https://example.com/hidden.webp'}
+        sources = {cover: [thumb, other, {**thumb, 'width': 'bad'}],
+                   origin + 'nonpublic.webp': [thumb]}
+        self.assertEqual(public_image_variants([cover], sources), {cover: [thumb]})
+        self.assertEqual(public_image_variants([cover], 'legacy-value'), {})
+
     def test_storage_uses_generated_paths_and_cleans_partial_failure(self):
         with TemporaryDirectory() as folder:
             storage=FileSystemStorage(location=folder,base_url='/media/')

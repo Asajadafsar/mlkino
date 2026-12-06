@@ -19,7 +19,21 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {themeColor: "#102a57"};
 
-async function getAppearance(): Promise<Appearance | undefined> {
+// All landing routes share the same public appearance. Coalesce concurrent
+// renders and keep the result briefly without caching the page or user state.
+let appearanceCache: {data: Appearance; expires: number} | undefined;
+let appearanceRequest: Promise<Appearance | undefined> | undefined;
+
+function getAppearance() {
+  if (appearanceCache && appearanceCache.expires > Date.now()) return Promise.resolve(appearanceCache.data);
+  appearanceRequest ??= fetchAppearance().then(data => {
+    if (data) appearanceCache = {data, expires: Date.now() + 2000};
+    return data;
+  }).finally(() => {appearanceRequest = undefined;});
+  return appearanceRequest;
+}
+
+async function fetchAppearance(): Promise<Appearance | undefined> {
   const origin = process.env.MLKINO_INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL ||
     (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "https://mlkino.com");
   try {
