@@ -1,7 +1,7 @@
 "use client";
 import {useEffect, useState} from "react";
 import Link from "next/link";
-import {Pagination, Skeleton} from "@mui/material";
+import {IconButton, InputAdornment, InputBase, Pagination, Skeleton} from "@mui/material";
 import SearchRounded from "@mui/icons-material/SearchRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import LoginRounded from "@mui/icons-material/LoginRounded";
@@ -75,7 +75,9 @@ export default function SavedItems() {
     <div className={styles.sectionHeading}><div><h2 id="saved-files-title">فایل‌های ذخیره‌شده</h2><p>جزئیات هر ملک را ببینید؛ برای حذف از فهرست، دوباره روی قلب بزنید.</p></div><span className={styles.resultCount}>{rows.length.toLocaleString("fa-IR")} فایل در این صفحه</span></div>
     <div className={styles.toolbar}>
       <div className={styles.filters} role="group" aria-label="نوع معامله در این صفحه">{([["all", "همه فایل‌ها"], ["sale", "فروش"], ["rent", "رهن و اجاره"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={deal === value} onClick={() => setDeal(value)}>{label}<span>{rows.filter(item => matchesDeal(item, value)).length.toLocaleString("fa-IR")}</span></button>)}</div>
-      <label className={styles.search}><SearchRounded/><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="جستجو در فایل‌های این صفحه" aria-label="جستجو در فایل‌های این صفحه"/>{search && <button type="button" aria-label="پاک کردن جستجو" onClick={() => setSearch("")}><CloseRounded/></button>}</label>
+      <InputBase className={styles.search} type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="جستجو در فایل‌های این صفحه" slotProps={{input: {"aria-label": "جستجو در فایل‌های این صفحه"}}}
+        startAdornment={<InputAdornment position="start"><SearchRounded/></InputAdornment>}
+        endAdornment={search ? <InputAdornment position="end"><IconButton size="small" aria-label="پاک کردن جستجو" onClick={() => setSearch("")}><CloseRounded/></IconButton></InputAdornment> : undefined}/>
     </div>
     {!shown.length ? <div className={styles.noResults}><SearchRounded/><h3>فایلی با این مشخصات پیدا نشد</h3><p>جستجو یا نوع معامله را تغییر دهید تا فایل‌های همین صفحه را ببینید.</p><button type="button" onClick={clearFilters} className={styles.secondaryLink}>پاک کردن فیلترها</button></div> : <div className={styles.grid}>{shown.map(item => <div className={styles.cardSlot} key={item.id}><CardFile data={item} appearance="showcase"/></div>)}</div>}
     <footer className={styles.pagination}><span>{filtered ? `${shown.length.toLocaleString("fa-IR")} نتیجه از ${rows.length.toLocaleString("fa-IR")} فایل این صفحه` : current?.total ? `نمایش ${((page - 1) * pageSize + 1).toLocaleString("fa-IR")} تا ${Math.min(page * pageSize, current.total).toLocaleString("fa-IR")} از ${current.total.toLocaleString("fa-IR")} فایل ذخیره‌شده` : ""}</span>{(current?.pages ?? 0) > 1 && <Pagination page={page} count={current?.pages} onChange={(_, next) => {clearFilters(); setPage(next);}} color="primary" shape="rounded" aria-label="صفحه‌های علاقه‌مندی‌ها"/>}</footer>
