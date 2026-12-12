@@ -22,7 +22,7 @@ const GallerySlides = dynamic(() => import("./GallerySlides"), {
 
 const DEFAULT_IMAGES = ["/images/properties/apartment.webp", "/images/properties/interior.webp", "/images/properties/hero.webp"];
 
-export default function PropertyGallery({ images = DEFAULT_IMAGES, variants, title = "تصاویر ملک", favorite = false, onFavorite, onShare }: { images?: string[]; variants?: ImageVariants; title?: string; favorite?: boolean; onFavorite?: () => void; onShare?: () => void }) {
+export default function PropertyGallery({ images = DEFAULT_IMAGES, variants, title = "تصاویر ملک", favorite = false, favoriteDisabled = false, onFavorite, onShare }: { images?: string[]; variants?: ImageVariants; title?: string; favorite?: boolean; favoriteDisabled?: boolean; onFavorite?: () => void; onShare?: () => void }) {
   const [active, setActive] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const photos = images.length ? images : DEFAULT_IMAGES;
@@ -34,7 +34,7 @@ export default function PropertyGallery({ images = DEFAULT_IMAGES, variants, tit
       <button type="button" className={styles.galleryImage} onClick={() => setFullscreen(true)} aria-label="باز کردن گالری تمام‌صفحه"><img {...responsiveImage(photos[current], "(max-width: 899px) 100vw, 750px", variants)} alt={`${title}؛ تصویر ${(active + 1).toLocaleString("fa-IR")}`} fetchPriority="high" decoding="async" /></button>
       <span className={styles.vipBadge}><WorkspacePremiumOutlined /> فایل ویژه</span>
       <div className={styles.galleryTools}>
-        <button type="button" aria-label="علاقه‌مندی ملک" aria-pressed={favorite} onClick={onFavorite}>{favorite ? <FavoriteRounded /> : <FavoriteBorderRounded />}</button>
+        <button type="button" disabled={favoriteDisabled} aria-label={favorite ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={favorite} onClick={onFavorite}>{favorite ? <FavoriteRounded /> : <FavoriteBorderRounded />}</button>
         <button type="button" aria-label="اشتراک‌گذاری فایل" onClick={onShare}><ShareOutlined /></button>
         <button type="button" aria-label="گالری تمام‌صفحه" onClick={() => setFullscreen(true)}><FullscreenRounded /></button>
       </div>

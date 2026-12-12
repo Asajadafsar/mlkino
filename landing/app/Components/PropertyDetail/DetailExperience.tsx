@@ -40,6 +40,7 @@ import PublicMap, {type MapPoint} from "../PublicMap";
 import {apiOrigin} from "@/app/Core/Session";
 import PropertyGallery from "./PropertyGallery";
 import ExpertContact from "../ExpertContact";
+import {useFileFavorite} from "@/app/Core/Favorites";
 import styles from "./detail.module.css";
 
 const technicalLabels: Record<string, string> = {
@@ -90,7 +91,7 @@ function DetailSection({ id, label, icon, children, className = "", desktop, exp
 export default function DetailExperience({ data, mode = "file" }: { data: PropertyType; mode?: "file" | "request" }) {
   const isRequest = mode === "request";
   const desktop = useMediaQuery("(min-width: 900px)");
-  const [favorite, setFavorite] = useState(false);
+  const {saved: favorite, disabled: favoriteDisabled, toggle: toggleFavorite} = useFileFavorite(data.id);
   const [visitOpen, setVisitOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
@@ -193,7 +194,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
               <ExpertContact propertyId={data.id} label={isRequest ? "تماس با مسئول پرونده" : "تماس تلفنی با کارشناس"} className={styles.blueButton} />
             </div>
           </section>
-          <div className={styles.galleryColumn}>{isRequest ? <div className={styles.requestVisual}><AssignmentOutlined /><span>درخواست {data.contractType}</span><h2>{data.propertyType} در {data.city}</h2><p>{neighborhood}</p><div>{data.amenities.map(amenity => <span key={amenity}>{amenity}</span>)}</div><button type="button" onClick={share}><LinkRounded />اشتراک‌گذاری درخواست</button></div> : <PropertyGallery images={photos} variants={data.image_variants} title={title} favorite={favorite} onFavorite={() => setFavorite(value => !value)} onShare={share} />}</div>
+          <div className={styles.galleryColumn}>{isRequest ? <div className={styles.requestVisual}><AssignmentOutlined /><span>درخواست {data.contractType}</span><h2>{data.propertyType} در {data.city}</h2><p>{neighborhood}</p><div>{data.amenities.map(amenity => <span key={amenity}>{amenity}</span>)}</div><button type="button" onClick={share}><LinkRounded />اشتراک‌گذاری درخواست</button></div> : <PropertyGallery images={photos} variants={data.image_variants} title={title} favorite={favorite} favoriteDisabled={favoriteDisabled} onFavorite={() => void toggleFavorite()} onShare={share} />}</div>
         </div>
         <div className={styles.mobileSocial}>{socialLinks}</div>
         <div className={styles.information}>

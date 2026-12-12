@@ -332,8 +332,18 @@ class PropertyPublishView(APIView):
         return envelope(property_serialize(row))
 class FavoritesView(APIView):
     permission_classes=[IsAuthenticated]
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response['Cache-Control'] = 'private, no-store'
+        from django.utils.cache import patch_vary_headers
+        patch_vary_headers(response, ('Cookie', 'Authorization'))
+        return response
     def get(self,request):
-        feature('favorites');qs=PropertyFavorite.objects.filter(user=request.user,property__publication_state='published',property__archived_at=None).select_related('property__assigned_expert','property__office__agency_profile','property__created_by')
+        feature('favorites');qs=PropertyFavorite.objects.filter(user=request.user,property_id__in=public_rows().values('pk')).select_related('property__assigned_expert','property__office__agency_profile','property__created_by')
+        kind = request.query_params.get('kind')
+        if kind:
+            if kind not in ('file', 'request'):raise ValidationError('نوع پرونده نامعتبر است.')
+            qs = qs.filter(property__kind=kind)
         if request.query_params.get('ids')=='true':return envelope({'ids':list(qs.values_list('property_id',flat=True))})
         return envelope(results(qs,lambda r:{'id':r.pk,'property_id':r.property_id,'property':public_serialize(r.property)},request))
     def post(self,request):

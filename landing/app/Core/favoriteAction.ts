@@ -15,8 +15,8 @@ export async function setFileFavorite(id: number, saved: boolean) {
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
-      throw new Error(response.status === 401 ? "برای ذخیرهٔ فایل وارد حساب شوید." :
-        payload?.message || "عملیات علاقه‌مندی انجام نشد.");
+      throw Object.assign(new Error(response.status === 401 ? "برای ذخیرهٔ فایل وارد حساب شوید." :
+        payload?.message || "عملیات علاقه‌مندی انجام نشد."), {status: response.status});
     }
     reportOperation(saved ? "ملک به علاقه‌مندی‌ها اضافه شد." : "ملک از علاقه‌مندی‌ها حذف شد.", "success");
   } catch (reason) {

@@ -1,6 +1,5 @@
 import { Container } from "@mui/material";
 import React from "react";
-import SavedItemsHeader from "../Components/SavedItems/SavedItemsHeader";
 import SavedItems from "../Components/SavedItems/SavedItems";
 import RequestPropertyBanner from "../Components/SavedItems/RequestPropertyBanner";
 
@@ -22,7 +21,6 @@ export default function SavedPage() {
         mt:2
       }}
     >
-      <SavedItemsHeader />
       <SavedItems/>
       <RequestPropertyBanner />
     </Container>

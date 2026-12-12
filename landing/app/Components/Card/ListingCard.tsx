@@ -18,10 +18,11 @@ import { formatNumber, getPriceInfo } from "./cardFileUtils";
 import VisitRequestModal from "./VisitRequestModal";
 import styles from "./listing.module.css";
 import ExpertContact from "../ExpertContact";
+import {useFileFavorite} from "@/app/Core/Favorites";
 
 export default function ListingCard({ data, variant = "featured" }: { data: PropertyType; variant?: "featured" | "compact" | "related" }) {
   const router = useRouter();
-  const [favorite, setFavorite] = useState(false);
+  const {saved: favorite, disabled: favoriteDisabled, toggle: toggleFavorite} = useFileFavorite(data.id);
   const [visitOpen, setVisitOpen] = useState(false);
   const image = typeof data.images[0] === "string" ? data.images[0] : "/images/properties/apartment.webp";
   const href = `/property/${data.id}`;
@@ -33,7 +34,7 @@ export default function ListingCard({ data, variant = "featured" }: { data: Prop
         <Link href={href} aria-label={propertyTitle(data)}><img {...responsiveImage(image, "(max-width: 600px) 48vw, 320px", data.image_variants)} alt={propertyTitle(data)} loading="lazy" decoding="async" /></Link>
         {variant !== "compact" && <>
           <span className={styles.badge}><WorkspacePremiumOutlined /> ویژه</span>
-          <button type="button" className={styles.favorite} aria-label="علاقه‌مندی ملک" aria-pressed={favorite} onClick={() => setFavorite(value => !value)}>{favorite ? <FavoriteRounded /> : <FavoriteBorderRounded />}</button>
+          <button type="button" className={styles.favorite} disabled={favoriteDisabled} aria-label={favorite ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={favorite} onClick={() => void toggleFavorite()}>{favorite ? <FavoriteRounded /> : <FavoriteBorderRounded />}</button>
         </>}
       </div>
       <div className={styles.content}>
