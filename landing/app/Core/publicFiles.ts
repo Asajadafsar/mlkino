@@ -50,7 +50,8 @@ export function toPublicFile(row: CatalogFile): PropertyType {
     advisorName: row.expert?.name,
     advisorId: row.expert?.profile_available ? row.expert.id : undefined,
     agencyName: row.office?.name,
-    contactPhone: row.workPhone || row.expert?.work_phone || undefined,
+    contactPhone: undefined,
+    requesterPhone: undefined,
     virtualTourLink: "",
     virtualTourUrl: row.external_links ? {
       telegram: row.external_links.telegram || "", instagram: row.external_links.instagram || "", eitaa: row.external_links.eitaa || "",

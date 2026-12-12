@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Dialog, IconButton, Snackbar, TextField, useMediaQuery } from "@mui/material";
 import LocationOnOutlined from "@mui/icons-material/LocationOnOutlined";
 import WorkspacePremiumOutlined from "@mui/icons-material/WorkspacePremiumOutlined";
-import PhoneInTalkOutlined from "@mui/icons-material/PhoneInTalkOutlined";
 import CalendarMonthOutlined from "@mui/icons-material/CalendarMonthOutlined";
 import BedOutlined from "@mui/icons-material/BedOutlined";
 import DirectionsCarOutlined from "@mui/icons-material/DirectionsCarOutlined";
@@ -40,6 +39,7 @@ import VirtualTourModal from "../Card/VirtualTourModal";
 import PublicMap, {type MapPoint} from "../PublicMap";
 import {apiOrigin} from "@/app/Core/Session";
 import PropertyGallery from "./PropertyGallery";
+import ExpertContact from "../ExpertContact";
 import styles from "./detail.module.css";
 
 const technicalLabels: Record<string, string> = {
@@ -103,9 +103,8 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
   const relatedRef = useRef<HTMLDivElement>(null);
   const neighborhood = Array.isArray(data.neighborhood) ? data.neighborhood.join("، ") : data.neighborhood;
   const title = isRequest ? `درخواست ${data.contractType} ${data.propertyType}` : propertyTitle(data);
-  const phone = isRequest ? data.requesterPhone || "" : data.contactPhone;
   const chatEnabled = isRequest || data.allowOnlineChat !== false;
-  const name = data.advisorName || data.agencyName || data.assignedTo;
+  const name = data.advisorName || data.agencyName || data.assignedTo || "کارشناس ملکینو";
   const catalog = usePublicFiles(new URLSearchParams({propertyType: data.propertyType, page_size: "5"}).toString());
   const related = (catalog?.data?.items || []).filter(item => item.id !== data.id).slice(0, 4);
   const photos = data.images.filter((image): image is string => typeof image === "string");
@@ -191,7 +190,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
             <div className={styles.metrics}>{metrics.filter(({value}) => value && value !== "—").map(({Icon,value,label}) => <div key={label}><Icon /><strong>{value}</strong><span>{label}</span></div>)}</div>
             <div className={styles.primaryActions}>
               <button type="button" className={styles.goldButton} onClick={() => isRequest ? setMessageOpen(true) : setVisitOpen(true)}>{isRequest ? <HandshakeOutlined /> : <CalendarMonthOutlined />}{isRequest ? "من ملک مناسب دارم" : "درخواست بازدید"}</button>
-              {phone && <a href={`tel:${phone}`} className={styles.blueButton}><PhoneInTalkOutlined /><span>{isRequest ? "تماس با مسئول پرونده" : "تماس تلفنی با کارشناس"}</span></a>}
+              <ExpertContact propertyId={data.id} label={isRequest ? "تماس با مسئول پرونده" : "تماس تلفنی با کارشناس"} className={styles.blueButton} />
             </div>
           </section>
           <div className={styles.galleryColumn}>{isRequest ? <div className={styles.requestVisual}><AssignmentOutlined /><span>درخواست {data.contractType}</span><h2>{data.propertyType} در {data.city}</h2><p>{neighborhood}</p><div>{data.amenities.map(amenity => <span key={amenity}>{amenity}</span>)}</div><button type="button" onClick={share}><LinkRounded />اشتراک‌گذاری درخواست</button></div> : <PropertyGallery images={photos} variants={data.image_variants} title={title} favorite={favorite} onFavorite={() => setFavorite(value => !value)} onShare={share} />}</div>
@@ -211,7 +210,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
         </div>
       </div>
       <aside className={styles.sidebar}>
-        <div className={styles.advisor}><div className={styles.advisorHeading}><img src="/images/profile.webp" alt="" loading="lazy" decoding="async" /><div><h2>{name}</h2><p>{isRequest ? "مسئول انتشار درخواست" : "کارشناس املاک"}</p></div></div><div className={styles.advisorMeta}><span><VerifiedUserOutlined />{isRequest ? "درخواست ثبت‌شده" : data.agencyName || "مشاور ملکینو"}</span><span>کد {formatNumber(data.id)}</span></div>{phone && <a href={`tel:${phone}`} className={styles.blueButton}><PhoneInTalkOutlined /><span>{isRequest ? "تماس با مسئول پرونده" : "تماس تلفنی با کارشناس"}</span>{!isRequest && <bdi>{phone}</bdi>}</a>}{chatEnabled && <button type="button" className={styles.softButton} onClick={() => setMessageOpen(true)}><ChatOutlined />گفتگو در ملکینو</button>}{!isRequest && data.advisorId && <a className={styles.softButton}
+        <div className={styles.advisor}><div className={styles.advisorHeading}><img src="/images/profile.webp" alt="" loading="lazy" decoding="async" /><div><h2>{name}</h2><p>{isRequest ? "مسئول انتشار درخواست" : "کارشناس املاک"}</p></div></div><div className={styles.advisorMeta}><span><VerifiedUserOutlined />{isRequest ? "درخواست ثبت‌شده" : data.agencyName || "مشاور ملکینو"}</span><span>کد {formatNumber(data.id)}</span></div><ExpertContact propertyId={data.id} label={isRequest ? "تماس با مسئول پرونده" : "تماس تلفنی با کارشناس"} className={styles.blueButton} />{chatEnabled && <button type="button" className={styles.softButton} onClick={() => setMessageOpen(true)}><ChatOutlined />گفتگو در ملکینو</button>}{!isRequest && data.advisorId && <a className={styles.softButton}
           href={`${process.env.NEXT_PUBLIC_PANEL_URL || "https://mlkino.com/panel"}/expert-profile/${data.advisorId}`}>مشاهدهٔ پروفایل کارشناس</a>}{!isRequest && socialLinks}</div>
         <section id="sidebar-address" className={styles.sidebarAddress}><h2><LocationOnOutlined />{isRequest ? "محدوده درخواستی" : "موقعیت و آدرس"}</h2>{addressView(wideMap)}</section>
       </aside>

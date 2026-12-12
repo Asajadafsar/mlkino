@@ -24,7 +24,7 @@ from .settings_models import PanelSettings
 from .workflow_services import (workspaces,workspace,audit,feature,dispatch,respond,policy,ROUTING_DEFAULTS,
     EXPERT_PERMISSION_DEFAULTS,expert_permissions,market_office_for,market_offices,record_feature,require_expert_permission,touch_contact,dispatch_visit,respond_visit,
     visit_office_id,calculate_visit_commission)
-from .property_api import scope,serialize as property_serialize,validate_payload,normalize,require_estate_write,property_contact,require_file_fields
+from .property_api import scope,serialize as property_serialize,validate_payload,normalize,require_estate_write,property_contact,property_responsible_user,require_file_fields
 from .public_api import public_serialize,public_rows,ACTIVE_BOOKINGS
 from .finance_api import money
 from .workflow_pagination import filtered,paginate
@@ -777,8 +777,12 @@ class PropertyContactView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request,pk):
         row=view_property(request.user,pk)
-        contact = property_contact(row)
+        contact = property_contact(row) if row.kind == 'file' else (
+            property_responsible_user(row) if row.assigned_expert_id or row.office_id else None
+        )
+        if contact and contact.role not in ('agency', 'expert'):
+            contact = None
         phone = contact.phone if contact else None
         if not phone:
-            raise ValidationError('شماره تماس کارشناس برای این ملک در دسترس نیست.')
+            raise ValidationError('شماره تماس کارشناس برای این پرونده در دسترس نیست.')
         response=envelope({'phone':phone,'property_id':row.pk});response['Cache-Control']='private, no-store';return response

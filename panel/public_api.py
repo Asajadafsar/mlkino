@@ -77,11 +77,13 @@ def public_serialize(row):
     expert = property_contact(row) if row.kind == 'file' else (
         property_responsible_user(row) if row.assigned_expert_id or row.office_id else None
     )
+    if expert and expert.role not in ('agency', 'expert'):
+        expert = None
     if row.kind == 'file':
         result['allowOnlineChat'] = row.data.get('allowOnlineChat') is not False
-        result['workPhone'] = expert.phone if expert else None
+        result['workPhone'] = None
     result['expert'] = {
-        'id': expert.pk, 'name': (getattr(getattr(expert, 'agency_profile', None), 'agency_name', '') or expert.full_name), 'work_phone': result.get('workPhone'), 'profile_available': expert.role == 'expert',
+        'id': expert.pk, 'name': (getattr(getattr(expert, 'agency_profile', None), 'agency_name', '') or expert.full_name), 'work_phone': None, 'profile_available': expert.role == 'expert',
     } if expert else None
     office=row.office
     result['office']={'id':office.pk,'name':getattr(getattr(office,'agency_profile',None),'agency_name',office.full_name)} if office else None
