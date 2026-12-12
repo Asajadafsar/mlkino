@@ -6,8 +6,6 @@ import Link from "next/link";
 import { Button, ButtonBase, FormControl, InputAdornment, InputLabel, MenuItem, Select, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import KeyOutlined from "@mui/icons-material/KeyOutlined";
-import LayersOutlined from "@mui/icons-material/LayersOutlined";
-import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
 import SearchRounded from "@mui/icons-material/SearchRounded";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
@@ -29,8 +27,6 @@ import styles from "./search.module.css";
 export const DEALS = [
   { value: "buy", label: "خرید", Icon: HomeOutlined },
   { value: "rent", label: "رهن و اجاره", Icon: KeyOutlined },
-  { value: "presale", label: "پیش‌فروش", Icon: LayersOutlined },
-  { value: "partnership", label: "مشارکت", Icon: GroupsOutlined },
 ];
 const LOCATION_LEVELS = ["county", "city", "district", "neighborhood"] as const;
 type LocationLevel = typeof LOCATION_LEVELS[number];
