@@ -26,29 +26,45 @@ class LandingVisitBookingTests(TestCase):
         self.client.force_authenticate(self.visitor)
 
     def book(self, **changes):
-        return self.client.post(self.url, {'slot_id': self.slot.pk, 'visitor_name': 'بازدیدکننده نمونه',
-            'visitor_phone': '۰۹۱۲۳۴۵۶۷۸۹', **changes}, format='json')
+        return self.client.post(self.url, {'slot_id': self.slot.pk, **changes}, format='json')
 
-    def test_form_values_persist_with_normalized_contact_and_server_slot(self):
+    def test_profile_values_persist_with_server_slot(self):
         with timezone.override('UTC'):
-            response = self.book(visitor_phone='+۹۸ ۹۱۲-۳۴۵-۶۷۸۹', preferred_days=['روز دلخواه'], preferred_time='03:00')
+            response = self.book(preferred_days=['روز دلخواه'], preferred_time='03:00')
         self.assertEqual(response.status_code, 201, response.data)
         visit = PropertyVisit.objects.get(pk=response.data['data']['id'])
         self.assertEqual(visit.visitor, self.visitor)
-        self.assertEqual(visit.visitor_name, 'بازدیدکننده نمونه')
-        self.assertEqual(visit.visitor_phone, '09123456789')
+        self.assertEqual(visit.visitor_name, self.visitor.full_name)
+        self.assertEqual(visit.visitor_phone, self.visitor.phone)
         local = self.slot.starts_at.astimezone(ZoneInfo('Asia/Tehran'))
         self.assertEqual(visit.preferred_days, [local.date().isoformat()])
         self.assertEqual(visit.preferred_time, '00:30-01:30')
         self.assertEqual(visit.status, 'pending')
 
-    def test_explicit_blank_and_malformed_contact_fields_are_rejected_without_booking(self):
-        for fields in ({'visitor_name':''}, {'visitor_name':' '}, {'visitor_name':'ا'}, {'visitor_name':[]},
-                       {'visitor_phone':''}, {'visitor_phone':None}, {'visitor_phone':['09123456789']},
-                       {'visitor_phone':'0912'}, {'visitor_phone':'not-a-phone'}):
-            with self.subTest(fields=fields):
-                self.assertEqual(self.book(**fields).status_code, 400)
-                self.assertFalse(PropertyVisit.objects.exists())
+    def test_public_payload_cannot_override_profile_or_visitor(self):
+        response = self.book(visitor_name=['نام جعلی'], visitor_phone={'phone': '09123456789'},
+                             user_id=self.expert.pk, visitor_id=self.expert.pk)
+        self.assertEqual(response.status_code, 201, response.data)
+        visit = PropertyVisit.objects.get(pk=response.data['data']['id'])
+        self.assertEqual(visit.visitor, self.visitor)
+        self.assertEqual(visit.visitor_name, self.visitor.full_name)
+        self.assertEqual(visit.visitor_phone, self.visitor.phone)
+
+    def test_incomplete_profile_cannot_be_replaced_by_client_contact_fields(self):
+        self.visitor.first_name = self.visitor.last_name = ''
+        self.visitor.save(update_fields=['first_name', 'last_name'])
+        response = self.book(visitor_name='نام ارسالی مرورگر', visitor_phone='09123456789')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(PropertyVisit.objects.exists())
+
+    def test_internal_customer_booking_still_accepts_explicit_contact_details(self):
+        self.client.force_authenticate(self.expert)
+        response = self.client.post('/api/panel/workflows/visits/', {
+            'slot_id': self.slot.pk, 'visitor_name': 'مشتری دفتر', 'visitor_phone': '+۹۸ ۹۱۲-۳۴۵-۶۷۸۹'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        visit = PropertyVisit.objects.get(pk=response.data['data']['id'])
+        self.assertEqual(visit.visitor_name, 'مشتری دفتر')
+        self.assertEqual(visit.visitor_phone, '09123456789')
 
     def test_repeated_submission_is_idempotent_and_capacity_is_enforced(self):
         first = self.book()

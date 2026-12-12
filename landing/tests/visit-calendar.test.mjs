@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {addDays, availableSlots, calendarDays, dayKey, normalizePhone, persianDate, slotLabel, timeChoices} from '../app/Core/visitCalendar.mjs';
+import {addDays, availableSlots, calendarDays, dayKey, persianDate, slotLabel, timeChoices} from '../app/Core/visitCalendar.mjs';
 const now = Date.parse('2026-12-12T06:00:00Z');
 const slot = {id: 1, starts_at: '2026-12-12T07:15:00Z', ends_at: '2026-12-12T08:15:00Z'};
 
@@ -34,8 +34,4 @@ test('hour tiles retain exact non-hour times and never invent availability', () 
 test('confirmation includes Tehran dates for visits crossing midnight', () => {
   const label = slotLabel({id:9,starts_at:'2026-12-12T20:00:00Z',ends_at:'2026-12-12T21:00:00Z'});
   assert.match(label, /۲۳:۳۰/); assert.match(label, /۰۰:۳۰/); assert.match(label, /۲۱ آذر/); assert.match(label, /۲۲ آذر/);
-});
-test('Persian/Arabic digits and +98 contacts normalize consistently with backend', () => {
-  assert.equal(normalizePhone('+۹۸ ۹۱۲-۳۴۵-۶۷۸۹'), '09123456789');
-  assert.equal(normalizePhone('٠٩١٢٣٤٥٦٧٨٩'), '09123456789');
 });

@@ -501,14 +501,20 @@ class VisitsView(APIView):
         if old:return envelope(visit_json(old))
         if slot.bookings.filter(status__in=ACTIVE_BOOKINGS).count()>=slot.capacity:raise ValidationError('ظرفیت این بازه تکمیل شده است.')
         if not professional and PropertyVisit.objects.filter(visitor=request.user,status__in=ACTIVE_BOOKINGS,slot__starts_at__lt=slot.ends_at,slot__ends_at__gt=slot.starts_at).exists():raise ValidationError('با بازدید دیگری که رزرو کرده‌اید تداخل دارد.')
-        name = request.data.get('visitor_name', request.user.full_name or 'کاربر ملکینو')
-        raw_phone = request.data.get('visitor_phone', request.user.phone)
+        profile_booking = public_property_id is not None
+        if profile_booking:
+            # Public visitors always book with their own authenticated profile.
+            name, raw_phone = request.user.full_name, request.user.phone
+        else:
+            name = request.data.get('visitor_name', request.user.full_name or 'کاربر ملکینو')
+            raw_phone = request.data.get('visitor_phone', request.user.phone)
+        profile_error = 'برای ثبت بازدید، نام و شماره تماس پروفایل خود را تکمیل کنید.'
         if not isinstance(name, str) or not 2 <= len(name.strip()) <= 200 or not isinstance(raw_phone, str):
-            raise ValidationError('نام و شماره تماس خریدار را معتبر وارد کنید.')
+            raise ValidationError(profile_error if profile_booking else 'نام و شماره تماس خریدار را معتبر وارد کنید.')
         try:
             phone = validate_iranian_mobile(raw_phone)
         except DjangoValidationError:
-            raise ValidationError('شماره تماس معتبر وارد کنید.')
+            raise ValidationError(profile_error if profile_booking else 'شماره تماس معتبر وارد کنید.')
         # The visitor cannot propose an arbitrary date/time. Both values are
         # derived from the expert-owned slot selected in the calendar.
         local_start=timezone.localtime(slot.starts_at, ZoneInfo('Asia/Tehran'));local_end=timezone.localtime(slot.ends_at, ZoneInfo('Asia/Tehran'))

@@ -5,14 +5,7 @@
 .heading :global(.MuiIconButton-root) {color:#8e95a3;}
 .form {display:flex;flex-direction:column;min-height:0;overflow:hidden;}
 .content:global(.MuiDialogContent-root) {display:flex;flex-direction:column;gap:22px;padding:10px 24px 20px;}
-.field {display:flex;flex-direction:column;gap:10px;}
-.field>label {font-size:13px;font-weight:500;}
-.field :global(.MuiOutlinedInput-root) {height:43px;border-radius:8px;font-size:14px;background:var(--visit-paper,#fff);}
-.field :global(.MuiOutlinedInput-notchedOutline) {border-color:#d9dce6;}
-.field :global(.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline) {border-color:var(--visit-accent,#0755ff);border-width:1px;}
-.field :global(.MuiOutlinedInput-root.Mui-disabled) {background:var(--visit-disabled-bg,#edf1f7);}
-.field :global(.MuiInputBase-input.Mui-disabled) {-webkit-text-fill-color:var(--visit-disabled-ink,#596b87);}
-.field :global(.MuiFormHelperText-root) {margin-inline:0;font-size:11px;}
+.profileNote {margin:0;font-size:11px;line-height:1.9;color:#7a849a;}
 .calendar h3 {margin:0 0 10px;font-size:13px;font-weight:500;}
 .dayHeading {display:flex;align-items:center;justify-content:space-between;min-height:23px;margin-bottom:7px;}
 .dayHeading>span,.timeHeading {font-size:11px;color:#7a849a;}

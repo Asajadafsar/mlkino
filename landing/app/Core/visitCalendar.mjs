@@ -51,7 +51,3 @@ export function slotLabel(slot) {
   const start = persianDate(slot.starts_at), end = persianDate(slot.ends_at);
   return `${start.format('dddd D MMMM YYYY')}، ${start.format('HH:mm')} تا ${dayKey(slot.starts_at) === dayKey(slot.ends_at) ? '' : end.format('dddd D MMMM YYYY') + '، '}${end.format('HH:mm')}`;
 }
-/** @param {string} value */
-export const latinDigits = value => value.replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) - (digit >= '۰' ? 1776 : 1632)));
-/** @param {string} value */
-export const normalizePhone = value => latinDigits(value).replace(/[\s-]/g, '').replace(/^(?:\+98|98)/, '0');
