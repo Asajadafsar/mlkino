@@ -1,13 +1,17 @@
 "use client";
 
 import {useLandingAppearance, useLandingLabel} from "@/app/Core/Appearance";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Swiper, SwiperSlide } from "swiper/react";
+import { A11y, FreeMode, Mousewheel, Navigation } from "swiper/modules";
 import WorkspacePremiumOutlined from "@mui/icons-material/WorkspacePremiumOutlined";
 import ApartmentOutlined from "@mui/icons-material/ApartmentOutlined";
 import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
+import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
+import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
 import {usePublicFiles} from "@/app/Core/usePublicFiles";
 import { formatNumber } from "../Card/cardFileUtils";
 import InfiniteListingFeed from "../Card/InfiniteListingFeed";
@@ -19,6 +23,9 @@ import {Stack} from "@mui/material";
 import SearchBox from "../Navbar/SearchBox";
 import { CATEGORIES } from "./categories";
 import styles from "./home.module.css";
+import "swiper/css";
+import "swiper/css/a11y";
+import "swiper/css/free-mode";
 
 function requestBudget(value: number) {
   return value >= 1_000_000_000 ? `${formatNumber(value / 1_000_000_000)} میلیارد` : `${formatNumber(value / 1_000_000)} میلیون`;
@@ -32,6 +39,8 @@ const SECTIONS = [
 
 export default function HomeExperience() {
   const router = useRouter();
+  const categoryNavigationId = useId();
+  const categorySliderId = `category-slides-${categoryNavigationId}`;
   const appearance = useLandingAppearance();
   const labelFor = useLandingLabel();
   const hero = appearance.branding?.heroImage;
@@ -54,7 +63,32 @@ export default function HomeExperience() {
 
     <Stack direction="row" sx={{gap: 1, flexWrap: "wrap", mb: 2}}><MapPreview/><PwaInstall/></Stack>
 
-    <section className={styles.categories} aria-label={labelFor("home.categories", "دسته‌بندی‌های ملک")}>{CATEGORIES.map(({label,Icon},i) => <Link key={label} href={`/files?propertyType=${encodeURIComponent(label)}`} data-land={label === "زمین" || undefined} className={`${styles.category} ${i === 0 ? styles.activeCategory : ""}`}><Icon /><span>{label}</span></Link>)}</section>
+    <section className={styles.categories} aria-label={labelFor("home.categories", "دسته‌بندی‌های ملک")}>
+      <Swiper
+        className={styles.categorySlider}
+        dir="rtl"
+        modules={[A11y, FreeMode, Mousewheel, Navigation]}
+        slidesPerView="auto"
+        spaceBetween={10}
+        breakpoints={{600: {spaceBetween: 12}, 1200: {spaceBetween: 18, slidesPerView: CATEGORIES.length}}}
+        freeMode
+        grabCursor
+        watchOverflow
+        mousewheel={{forceToAxis: true, releaseOnEdges: true}}
+        navigation={{
+          prevEl: `[data-category-prev="${categoryNavigationId}"]`,
+          nextEl: `[data-category-next="${categoryNavigationId}"]`,
+          addIcons: false,
+          disabledClass: styles.categoryNavDisabled,
+          lockClass: styles.categoryNavLocked,
+        }}
+        a11y={{id: categorySliderId, itemRoleDescriptionMessage: "دسته‌بندی", slideLabelMessage: "{{index}} از {{slidesLength}}", prevSlideMessage: "دسته‌بندی قبلی", nextSlideMessage: "دسته‌بندی بعدی"}}
+      >
+        {CATEGORIES.map(({label,Icon},i) => <SwiperSlide key={label} className={styles.categorySlide}><Link href={`/files?propertyType=${encodeURIComponent(label)}`} data-land={label === "زمین" || undefined} className={`${styles.category} ${i === 0 ? styles.activeCategory : ""}`}><Icon /><span>{label}</span></Link></SwiperSlide>)}
+      </Swiper>
+      <button type="button" className={`${styles.categoryNav} ${styles.categoryPrev}`} data-category-prev={categoryNavigationId} aria-label="دسته‌بندی قبلی" aria-controls={categorySliderId}><ChevronRightRounded /></button>
+      <button type="button" className={`${styles.categoryNav} ${styles.categoryNext}`} data-category-next={categoryNavigationId} aria-label="دسته‌بندی بعدی" aria-controls={categorySliderId}><ChevronLeftRounded /></button>
+    </section>
 
     <div className={styles.sectionTabs} role="group" aria-label="فایل‌ها و درخواست‌ها">{SECTIONS.map(({key,label,Icon}) => <button type="button" key={key} aria-pressed={active === key} onClick={() => setActive(key)}><Icon /><span>{labelFor(`nav.${key}`, label)}</span></button>)}</div>
 
