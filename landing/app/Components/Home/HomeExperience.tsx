@@ -119,6 +119,5 @@ export default function HomeExperience() {
         <Link className={styles.viewAll} href="/requests">مشاهده همه درخواست‌ها <ArrowBackRounded /></Link>
       </section>
     </div>
-    <Link className={styles.allCategories} href="/categories">مشاهده همه دسته‌بندی‌ها <ArrowBackRounded /></Link>
   </div>;
 }

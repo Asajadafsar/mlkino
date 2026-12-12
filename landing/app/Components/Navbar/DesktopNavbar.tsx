@@ -63,7 +63,7 @@ export default function DesktopNavbar() {
     <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)} slotProps={{ paper: { sx: { width: 320, maxWidth: "calc(100vw - 32px)", bgcolor:"#f9f9ff" } } }}>
       <div id="main-navigation-drawer" className={`landing-config-drawer ${styles.drawer}`}>
         <div className={styles.drawerTitle}><strong>{labelFor("nav.drawer", "منوی ملکینو")}</strong><IconButton aria-label="بستن منو" onClick={() => setDrawerOpen(false)}><CloseRounded /></IconButton></div>
-        <nav aria-label="منوی اصلی موبایل">{[...links, {href:"/categories",label:"همه دسته‌بندی‌ها"}, {href:"https://mlkino.com/panel/support",label:"چت و تماس"}, {href:"https://mlkino.com/panel",label:"ملکینوی من"}].map(({ href, label }) => <Link key={href} href={href} onClick={() => setDrawerOpen(false)} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{navLabel(href, label)}</Link>)}</nav>
+        <nav aria-label="منوی اصلی موبایل">{[...links, {href:"https://mlkino.com/panel/support",label:"چت و تماس"}, {href:"https://mlkino.com/panel",label:"ملکینوی من"}].map(({ href, label }) => <Link key={href} href={href} onClick={() => setDrawerOpen(false)} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{navLabel(href, label)}</Link>)}</nav>
       </div>
     </Drawer>
     <LocationPickerModal open={cityOpen} onClose={() => setCityOpen(false)} value={location} onApply={setLocation} />
