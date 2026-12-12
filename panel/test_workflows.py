@@ -359,17 +359,59 @@ class WorkflowTests(TestCase):
         self.assertNotEqual(first_version,second.data['data']['agreement_version'])
         self.assertEqual(ExpertShareAgreement.objects.get(pk=first_version).share_percent,Decimal('35.1234'))
         self.assertEqual(self.post('workflows/commission/calculate/',{**payload,'rate_version_id':'invalid'}).status_code,400)
-    def test_contact_requires_login_and_public_catalog_shows_only_work_phone(self):
+    def test_contact_requires_login_and_public_catalog_never_exposes_work_phone(self):
         self.row.publication_state='published';self.row.assigned_expert=self.expert
         self.row.data['workPhone']=self.expert.phone;self.row.save()
         public = self.client.get(f'/panel/public/catalog/{self.row.pk}/').data['data']
-        self.assertEqual(public['expert']['work_phone'], self.expert.phone)
+        self.assertIsNone(public['workPhone'])
+        self.assertIsNone(public['expert']['work_phone'])
+        self.assertNotContains(self.client.get('/panel/public/catalog/'), self.expert.phone)
         self.assertNotIn('ownerPhone', public)
         self.assertIn(self.client.get(f'/panel/workflows/properties/{self.row.pk}/contact/').status_code,(401,403))
         self.login(self.buyer)
         response=self.client.get(f'/panel/workflows/properties/{self.row.pk}/contact/')
         self.assertEqual(response.status_code,200,response.data);self.assertEqual(response.data['data']['phone'],self.expert.phone)
         self.assertIn('no-store',response['Cache-Control'])
+
+    def test_published_request_contact_requires_login_and_returns_responsible_expert(self):
+        row = PropertyRecord.objects.create(kind='request', created_by=self.buyer,
+            assigned_expert=self.expert, office=self.agency, publication_state='published',
+            data={'propertyType':'آپارتمان','contractType':'فروش','customerPhone':self.buyer.phone})
+        path = f'/panel/workflows/properties/{row.pk}/contact/'
+        public = self.client.get(f'/panel/public/catalog/{row.pk}/')
+        self.assertEqual(public.status_code, 200)
+        self.assertIsNone(public.data['data']['expert']['work_phone'])
+        self.assertNotContains(public, self.buyer.phone)
+        self.assertNotContains(public, self.expert.phone)
+        self.assertNotContains(self.client.get('/panel/public/catalog/', {'kind':'request'}), self.expert.phone)
+        self.assertIn(self.client.get(path).status_code, (401, 403))
+        self.login(self.owner)
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['phone'], self.expert.phone)
+        self.assertIn('no-store', response['Cache-Control'])
+
+    def test_request_contact_uses_office_and_never_falls_back_to_applicant(self):
+        row = PropertyRecord.objects.create(kind='request', created_by=self.buyer,
+            office=self.agency, publication_state='published', data={'selfServiceRequest':True})
+        path = f'/panel/workflows/properties/{row.pk}/contact/'
+        self.login(self.owner)
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['phone'], self.agency.phone)
+        row.office = None
+        row.save(update_fields=['office'])
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 400)
+        self.assertNotContains(response, self.buyer.phone, status_code=400)
+
+    def test_contact_does_not_expose_unpublished_record_to_other_users(self):
+        self.row.assigned_expert = self.expert
+        self.row.save(update_fields=['assigned_expert'])
+        self.login(self.buyer)
+        response = self.client.get(f'/panel/workflows/properties/{self.row.pk}/contact/')
+        self.assertEqual(response.status_code, 403)
+        self.assertNotContains(response, self.expert.phone, status_code=403)
     def test_workflow_pagination_search_role_and_favorite_ids(self):
         from .models import PropertyFavorite
         CRMContact.objects.bulk_create([CRMContact(workspace=self.agency,name=f'مخاطب {i}',phone=f'0900001{i:04}',roles=['owner' if i%2 else 'buyer']) for i in range(30)])
@@ -530,7 +572,7 @@ class WorkflowTests(TestCase):
         self.assertEqual(self.post('workflows/archive/',{'entity_type':'property','id':self.row.pk,'archived':True},self.buyer).status_code,404)
         self.assertEqual(self.post('workflows/archive/',{'entity_type':'property','id':self.row.pk,'archived':True},self.owner).status_code,200)
         self.assertEqual(self.client.get(f'/panel/public/catalog/{self.row.pk}/').status_code,404)
-    def test_expert_can_disable_file_chat_without_hiding_work_phone(self):
+    def test_expert_can_disable_file_chat_without_disabling_authenticated_contact(self):
         self.row.publication_state = 'published'
         self.row.assigned_expert = self.expert
         self.row.office = self.agency
@@ -545,7 +587,10 @@ class WorkflowTests(TestCase):
         self.login(self.buyer)
         public = self.client.get(f'/panel/public/catalog/{self.row.pk}/').data['data']
         self.assertIs(public['allowOnlineChat'], False)
-        self.assertEqual(public['expert']['work_phone'], self.expert.phone)
+        self.assertIsNone(public['expert']['work_phone'])
+        contact = self.client.get(f'/panel/workflows/properties/{self.row.pk}/contact/')
+        self.assertEqual(contact.status_code, 200, contact.data)
+        self.assertEqual(contact.data['data']['phone'], self.expert.phone)
         self.assertEqual(self.post(f'workflows/properties/{self.row.pk}/chat/', {}).status_code, 403)
         self.login(self.expert)
         self.assertEqual(self.client.patch(path, {'allowOnlineChat': True}, format='json').status_code, 200)

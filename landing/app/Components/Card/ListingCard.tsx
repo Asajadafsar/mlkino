@@ -11,21 +11,18 @@ import WorkspacePremiumOutlined from "@mui/icons-material/WorkspacePremiumOutlin
 import LocationOnOutlined from "@mui/icons-material/LocationOnOutlined";
 import BedOutlined from "@mui/icons-material/BedOutlined";
 import SquareFootRounded from "@mui/icons-material/SquareFootRounded";
-import PhoneInTalkOutlined from "@mui/icons-material/PhoneInTalkOutlined";
 import CalendarMonthOutlined from "@mui/icons-material/CalendarMonthOutlined";
-import { Dialog, IconButton } from "@mui/material";
-import CloseRounded from "@mui/icons-material/CloseRounded";
 import type { PropertyType } from "@/app/Core/types";
 import { isListingBodyClick, propertyTitle } from "@/app/Core/listings";
 import { formatNumber, getPriceInfo } from "./cardFileUtils";
 import VisitRequestModal from "./VisitRequestModal";
 import styles from "./listing.module.css";
+import ExpertContact from "../ExpertContact";
 
 export default function ListingCard({ data, variant = "featured" }: { data: PropertyType; variant?: "featured" | "compact" | "related" }) {
   const router = useRouter();
   const [favorite, setFavorite] = useState(false);
   const [visitOpen, setVisitOpen] = useState(false);
-  const [contactOpen, setContactOpen] = useState(false);
   const image = typeof data.images[0] === "string" ? data.images[0] : "/images/properties/apartment.webp";
   const href = `/property/${data.id}`;
 
@@ -45,9 +42,8 @@ export default function ListingCard({ data, variant = "featured" }: { data: Prop
         <div className={styles.metrics}><span><SquareFootRounded />{formatNumber(data.area)} متر</span><span><BedOutlined />{formatNumber(data.roomCount)} خواب</span>{variant === "related" && <span>{data.buildYear}</span>}</div>
         <p className={styles.price}>{getPriceInfo(data).value} <span>تومان</span></p>
       </div>
-      {variant === "featured" && <div className={styles.actions}><button type="button" className={styles.visit} onClick={() => setVisitOpen(true)}><CalendarMonthOutlined /> درخواست بازدید</button><button type="button" className={styles.call} onClick={() => setContactOpen(true)}><PhoneInTalkOutlined /> تماس</button></div>}
+      {variant === "featured" && <div className={styles.actions}><button type="button" className={styles.visit} onClick={() => setVisitOpen(true)}><CalendarMonthOutlined /> درخواست بازدید</button><ExpertContact propertyId={data.id} label="تماس" className={styles.call} /></div>}
     </article>
     <VisitRequestModal key={visitOpen ? "open" : "closed"} open={visitOpen} onClose={() => setVisitOpen(false)} property={data} />
-    <Dialog open={contactOpen} onClose={() => setContactOpen(false)} maxWidth="xs" fullWidth slotProps={{paper:{sx:{borderRadius:5}}}}><div className={styles.contact}><div><h2>تماس با کارشناس</h2><IconButton aria-label="بستن تماس" onClick={() => setContactOpen(false)}><CloseRounded /></IconButton></div><p>{data.advisorName || data.assignedTo}</p>{data.contactPhone && <a href={`tel:${data.contactPhone}`}><PhoneInTalkOutlined />{data.contactPhone}</a>}</div></Dialog>
   </>;
 }
