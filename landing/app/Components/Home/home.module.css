@@ -55,7 +55,6 @@
 .sectionTabs button{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:60px;padding:8px 12px;border:0;border-radius:15px;background:transparent;color:#172351;font:inherit;font-size:clamp(12px,1.15vw,16px);font-weight:800;cursor:pointer;}
 .sectionTabs button svg{font-size:25px;flex-shrink:0;}
 .sectionTabs button[aria-pressed=true]{background:var(--mlkino-accent,linear-gradient(140deg,#1389e9,#002a7c));color:var(--mlkino-button-text,#fff);box-shadow:0 4px 10px #0967ff25;}
-.allCategories{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;color:#6b76a0;margin-top:24px;min-height:44px;}
 .page :focus-visible{outline:3px solid #176eff;outline-offset:3px;}
 @media(min-width:1500px){.hero{min-height:350px}.panel{padding:24px}.panel h2{font-size:calc(27px * var(--mlkino-heading-scale, 1))}.request{padding-block:21px}}
 @media(max-width:1199px){.page{padding-inline:24px}.panel{padding:14px}.panel h2{font-size:calc(20px * var(--mlkino-heading-scale, 1))}.request{gap:6px;padding:12px 8px}.request h3{font-size:12px}.request > span{font-size:9px}.viewAll{font-size:13px}}
@@ -103,7 +102,6 @@
  .request h3{font-size:14px;}
  .request > span{font-size:11px;}
  .viewAll{font-size:13px;margin-top:10px;}
- .allCategories{font-size:11px;margin-top:12px;}
 }
 @media(max-width:359px){.page{padding-inline:12px}.heroCopy{padding-right:27%}.hero h1{font-size:calc(17px * var(--mlkino-heading-scale, 1))}.hero p{font-size:calc(9px * var(--mlkino-heading-scale, 1))}.stats{gap:4px}.stat{gap:2px}.stat >svg{font-size:15px;padding:3px}.stat strong{font-size:14px}.stat span{font-size:6px}.category span{font-size:10px}}
 @media(max-width:599px){.heroCopy{padding:0 0 0 32%;text-align:start;}}
