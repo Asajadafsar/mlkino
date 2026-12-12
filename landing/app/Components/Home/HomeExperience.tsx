@@ -18,7 +18,6 @@ import InfiniteListingFeed from "../Card/InfiniteListingFeed";
 import PropertySearch, { DealTabs } from "./PropertySearch";
 import MapPreview from "./MapPreview";
 import LoadingView from "@/app/LoadingView";
-import PwaInstall from "../PwaInstall";
 import {Stack} from "@mui/material";
 import SearchBox from "../Navbar/SearchBox";
 import { CATEGORIES } from "./categories";
@@ -61,7 +60,7 @@ export default function HomeExperience() {
     <div className={styles.desktopSearch}><PropertySearch compact hideDeals dealValue={deal} onDealChange={setDeal} /></div>
     <div className={styles.mobileSearch}><SearchBox placeholder="جستجوی ملک، محله یا کد آگهی…" onSearch={query => router.push(`/files?q=${encodeURIComponent(query)}`)} onFilterClick={() => router.push(`/search?deal=${deal}`)} /></div>
 
-    <Stack direction="row" sx={{gap: 1, flexWrap: "wrap", mb: 2}}><MapPreview/><PwaInstall/></Stack>
+    <Stack direction="row" sx={{gap: 1, flexWrap: "wrap", mb: 2}}><MapPreview/></Stack>
 
     <section className={styles.categories} aria-label={labelFor("home.categories", "دسته‌بندی‌های ملک")}>
       <Swiper
