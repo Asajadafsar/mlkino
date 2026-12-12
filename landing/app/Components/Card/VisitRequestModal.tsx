@@ -41,6 +41,7 @@ function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
   const [errors, setErrors] = useState<{name?: string; phone?: string}>({});
   const nameValue = name ?? user?.full_name ?? "";
   const selected = slots.find(slot => slot.id === selectedId);
+  const cannotBook = submitting || loading || Boolean(loadError) || !selected || sessionLoading || !user || !property.published;
 
   useEffect(() => {
     if (!property.published) return;
@@ -117,7 +118,7 @@ function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
     setDay(first ? dayKey(first.starts_at) : next); setSelectedId(undefined); setSubmitError("");
   };
 
-  return <Dialog open onClose={submitting ? undefined : onClose} fullWidth maxWidth={false} aria-labelledby={`${id}-title`} aria-describedby={`${id}-property`} slotProps={{paper: {className: styles.paper, style: {"--visit-accent": theme.palette.primary.main, "--visit-ink": theme.palette.text.primary, "--visit-paper": theme.palette.background.paper} as React.CSSProperties}}}>
+  return <Dialog open onClose={submitting ? undefined : onClose} fullWidth maxWidth={false} aria-labelledby={`${id}-title`} aria-describedby={`${id}-property`} slotProps={{paper: {className: styles.paper, style: {"--visit-accent": theme.palette.primary.main, "--visit-ink": theme.palette.text.primary, "--visit-paper": theme.palette.background.paper, "--visit-accent-text": theme.palette.primary.contrastText, "--visit-disabled-bg": theme.palette.mode === "dark" ? "#293548" : "#edf1f7", "--visit-disabled-ink": theme.palette.mode === "dark" ? "#c3d0e3" : "#596b87", "--visit-disabled-line": theme.palette.mode === "dark" ? "#41516b" : "#dce4ef"} as React.CSSProperties}}}>
     <header className={styles.heading}><h2 id={`${id}-title`}>درخواست بازدید</h2><IconButton aria-label="بستن درخواست بازدید" onClick={onClose} disabled={submitting} size="small"><CloseRounded/></IconButton></header>
     <span className={styles.srOnly} id={`${id}-property`}>بازدید از {propertyTitle(property)}</span>
     {saved ? <DialogContent className={styles.content}><div className={styles.success} role="status"><CheckCircleRounded/><h3>درخواست بازدید ثبت شد</h3><p>{slotLabel(saved)}</p><small>پس از تأیید کارشناس، زمان بازدید قطعی می‌شود.</small><Button variant="contained" fullWidth onClick={onClose}>بستن</Button></div></DialogContent> : <form onSubmit={submit} className={styles.form} noValidate>
@@ -131,11 +132,11 @@ function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
           <div className={styles.times} role="group" aria-label="ساعت بازدید">{times.map(choice => <Button type="button" key={choice.key} className={styles.time} aria-pressed={Boolean(choice.slot && selectedId === choice.slot.id)} aria-label={choice.slot ? slotLabel(choice.slot) : `${choice.label}، قابل رزرو نیست`} disabled={loading || submitting || !choice.slot} onClick={() => {setSelectedId(choice.slot?.id); setSubmitError("");}}>{choice.label}</Button>)}</div>
           {loadError ? <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>تلاش مجدد</Button>}>{loadError}</Alert> : !loading && !slots.length && <Alert severity="info" action={<Button onClick={() => setReload(value => value + 1)}>بازخوانی</Button>}>زمان آزادی برای بازدید این ملک ثبت نشده است.</Alert>}
         </section>
-        <div className={styles.field}><label htmlFor={`${id}-phone`}>شماره تماس</label><TextField id={`${id}-phone`} type="tel" value={phone} onChange={event => {setPhone(latinDigits(event.target.value)); setErrors(current => ({...current, phone: undefined}));}} disabled={submitting} fullWidth size="small" autoComplete="tel" error={Boolean(errors.phone)} helperText={errors.phone} slotProps={{htmlInput: {inputMode: "tel", maxLength: 20, dir: "ltr", required: true}}}/></div>
+        <div className={styles.field}><label htmlFor={`${id}-phone`}>شماره تماس</label><TextField id={`${id}-phone`} type="tel" value={phone} onChange={event => {setPhone(latinDigits(event.target.value)); setErrors(current => ({...current, phone: undefined}));}} disabled={cannotBook} fullWidth size="small" autoComplete="tel" error={Boolean(errors.phone)} helperText={errors.phone} slotProps={{htmlInput: {inputMode: "tel", maxLength: 20, dir: "ltr", required: true}}}/></div>
         {!sessionLoading && !user && <Alert severity="info" action={<Button component={Link} href={login} target="_blank" rel="noopener">ورود</Button>}>برای ثبت درخواست وارد حساب خود شوید.</Alert>}
         {submitError && <Alert severity="error">{submitError}</Alert>}
       </DialogContent>
-      <footer className={styles.footer}><Button fullWidth variant="contained" type="submit" disabled={submitting || loading || !selected || sessionLoading || !user} startIcon={submitting ? <CircularProgress size={16}/> : undefined}>{submitting ? "در حال ثبت…" : "ثبت"}</Button></footer>
+      <footer className={styles.footer}><Button fullWidth variant="contained" type="submit" disabled={cannotBook} startIcon={submitting ? <CircularProgress size={16}/> : undefined}>{submitting ? "در حال ثبت…" : "ثبت"}</Button></footer>
     </form>}
   </Dialog>;
 }

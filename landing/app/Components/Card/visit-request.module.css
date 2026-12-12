@@ -10,6 +10,8 @@
 .field :global(.MuiOutlinedInput-root) {height:43px;border-radius:8px;font-size:14px;background:var(--visit-paper,#fff);}
 .field :global(.MuiOutlinedInput-notchedOutline) {border-color:#d9dce6;}
 .field :global(.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline) {border-color:var(--visit-accent,#0755ff);border-width:1px;}
+.field :global(.MuiOutlinedInput-root.Mui-disabled) {background:var(--visit-disabled-bg,#edf1f7);}
+.field :global(.MuiInputBase-input.Mui-disabled) {-webkit-text-fill-color:var(--visit-disabled-ink,#596b87);}
 .field :global(.MuiFormHelperText-root) {margin-inline:0;font-size:11px;}
 .calendar h3 {margin:0 0 10px;font-size:13px;font-weight:500;}
 .dayHeading {display:flex;align-items:center;justify-content:space-between;min-height:23px;margin-bottom:7px;}
@@ -34,7 +36,8 @@
 .times .time:global(.Mui-disabled) {color:#a6afc0;border-color:#edf0f6;background:#fafbfe;}
 .calendar :global(.MuiAlert-root) {margin-top:12px;font-size:11px;border-radius:10px;}
 .footer {padding:2px 24px 22px;flex-shrink:0;}
-.footer :global(.MuiButton-root),.success :global(.MuiButton-root) {min-height:40px;border-radius:9px;background:var(--visit-accent,#0755ff);box-shadow:none;font-size:13px;font-weight:750;}
+.footer :global(.MuiButton-root),.success :global(.MuiButton-root) {min-height:40px;border-radius:9px;background:var(--visit-accent,#0755ff);color:var(--visit-accent-text,#fff);border:1px solid transparent;box-shadow:none;font-size:13px;font-weight:750;}
+.footer :global(.MuiButton-root.Mui-disabled) {background:var(--visit-disabled-bg,#edf1f7);color:var(--visit-disabled-ink,#596b87);border-color:var(--visit-disabled-line,#dce4ef);}
 .success {display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:24px 0;}
 .success>svg {font-size:58px;color:var(--visit-accent,#0755ff);}
 .success h3 {font-size:19px;margin:0;}
