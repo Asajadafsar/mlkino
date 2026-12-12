@@ -9,9 +9,10 @@
 .hero p{font-size:calc(18px * var(--mlkino-heading-scale, 1));color:var(--mlkino-hero-text,#f1f1ff);margin-top:10px;}
 .homeSearch{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:14px;margin-block:24px 16px;padding:14px;border:1px solid #fff;border-radius:24px;background:var(--mlkino-surface,#ffffff9c);box-shadow:0 5px 12px #606bca15;}
 .searchForm{display:flex;align-items:center;gap:8px;min-width:0;min-height:60px;padding:5px;border:1px solid #e1e4f6;border-radius:17px;background:#fafaff;box-shadow:0 4px 8px #686bd515;}
-.searchForm:focus-within{border-color:var(--mlkino-accent,#1667ff);box-shadow:0 0 0 3px #1667ff12;}
-.searchForm input{flex:1;min-width:0;width:100%;padding:10px 12px;border:0;outline:0;background:transparent;color:var(--mlkino-text,#172351);font:inherit;font-size:16px;}
-.searchForm input::placeholder{color:#8791af;font-size:14px;}
+.searchInput.searchInput{flex:1;min-width:0;color:var(--mlkino-text,#172351);font-size:16px;}
+.searchInput :global(.MuiInputBase-input){box-sizing:border-box;min-width:0;height:auto;padding:10px 12px;border:0;outline:0;background:transparent;font:inherit;}
+.searchInput :global(.MuiInputBase-input):focus,.searchInput :global(.MuiInputBase-input):focus-visible{outline:0;box-shadow:none;}
+.searchInput :global(.MuiInputBase-input)::placeholder{color:#8791af;font-size:14px;opacity:1;}
 .searchForm button{display:grid;place-items:center;flex-shrink:0;align-self:stretch;width:54px;padding:0;border:0;border-radius:13px;background:linear-gradient(140deg,#ffc900,#ffad00);color:#15234f;cursor:pointer;}
 .searchForm button:disabled{opacity:.5;cursor:default;}
 .searchForm button svg{font-size:25px;}
@@ -68,8 +69,8 @@
  .hero p{font-size:calc(10px * var(--mlkino-heading-scale, 1));line-height:1.7;margin-top:5px;}
  .homeSearch{gap:8px;margin-block:18px 12px;padding:8px;border-radius:20px;}
  .searchForm{gap:3px;min-height:50px;padding:3px;border-radius:13px;}
- .searchForm input{padding:8px;}
- .searchForm input::placeholder{font-size:11px;}
+ .searchInput :global(.MuiInputBase-input){padding:8px;}
+ .searchInput :global(.MuiInputBase-input)::placeholder{font-size:11px;}
  .searchForm button{width:40px;border-radius:10px;}
  .searchForm button svg{font-size:22px;}
  .advancedSearch{gap:5px;padding:8px 10px;border-radius:13px;font-size:11px;}

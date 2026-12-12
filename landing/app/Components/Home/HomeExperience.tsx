@@ -19,7 +19,7 @@ import { formatNumber } from "../Card/cardFileUtils";
 import InfiniteListingFeed from "../Card/InfiniteListingFeed";
 import MapPreview from "./MapPreview";
 import LoadingView from "@/app/LoadingView";
-import {Stack} from "@mui/material";
+import {InputBase, Stack} from "@mui/material";
 import { CATEGORIES } from "./categories";
 import styles from "./home.module.css";
 import "swiper/css";
@@ -64,7 +64,7 @@ export default function HomeExperience() {
     </section>
     <section className={styles.homeSearch} aria-label="جستجوی ملک">
       <form className={styles.searchForm} role="search" aria-label="جستجوی فایل‌های ملکی" onSubmit={submitSearch}>
-        <input type="search" name="q" aria-label="جستجوی ملک" placeholder="جستجوی ملک، شهر یا محله…" value={query} onChange={event => setQuery(event.target.value)} />
+        <InputBase className={styles.searchInput} type="search" name="q" fullWidth slotProps={{input: {"aria-label": "جستجوی ملک"}}} placeholder="جستجوی ملک، شهر یا محله…" value={query} onChange={event => setQuery(event.target.value)} />
         <button type="submit" aria-label="جستجو" disabled={!query.trim()}><SearchRounded /></button>
       </form>
       <Link href="/search" className={styles.advancedSearch}><TuneRounded /><span>سرچ پیشرفته</span></Link>
