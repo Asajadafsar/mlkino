@@ -1,6 +1,5 @@
 "use client";
 import {useEffect, useId, useRef, useState, type FormEvent} from "react";
-import Link from "next/link";
 import {Alert, Button, CircularProgress, Dialog, DialogContent, IconButton, Skeleton} from "@mui/material";
 import {useTheme} from "@mui/material/styles";
 import CloseRounded from "@mui/icons-material/CloseRounded";
@@ -17,8 +16,16 @@ import styles from "./visit-request.module.css";
 type Slot = {id: number; starts_at: string; ends_at: string};
 type Props = {open: boolean; onClose: () => void; property: PropertyType};
 
+function loginForVisit() {
+  window.location.assign(process.env.NODE_ENV === "development" ? `http://${window.location.hostname}:3000/login` : "/panel/login");
+}
+
 export default function VisitRequestModal({open, ...props}: Props) {
-  return open ? <VisitRequestForm {...props}/> : null;
+  const {user, loading} = useLandingSession();
+  useEffect(() => {
+    if (open && !loading && !user) loginForVisit();
+  }, [open, loading, user]);
+  return open && !loading && user ? <VisitRequestForm {...props}/> : null;
 }
 
 function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
@@ -86,7 +93,7 @@ function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
       if (!csrfResponse.ok) throw Error();
       const {csrfToken} = await csrfResponse.json();
       const response = await fetch(`${origin}/api/panel/public/catalog/${property.id}/visits/`, {method: "POST", credentials: "include", headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken}, body: JSON.stringify({slot_id: bookingSlot.id})});
-      if (response.status === 401) {setSubmitError("برای ثبت بازدید دوباره وارد حساب خود شوید."); return;}
+      if (response.status === 401) {loginForVisit(); return;}
       const body = await response.json();
       if (!response.ok) {
         const message = body.message || body.detail;
@@ -102,7 +109,6 @@ function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
 
   const days = calendarDays(windowStart, clock), times = timeChoices(day, slots);
   const firstDay = dayKey(clock), lastDay = slots.at(-1) ? dayKey(slots.at(-1)!.starts_at) : firstDay;
-  const login = process.env.NODE_ENV === "development" ? `http://${typeof window === "undefined" ? "localhost" : window.location.hostname}:3000/login` : "/panel/login";
   const moveWindow = (amount: number) => {
     const candidate = addDays(windowStart, amount), next = candidate < firstDay ? firstDay : candidate;
     setWindowStart(next);
@@ -124,7 +130,6 @@ function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
           {loadError ? <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>تلاش مجدد</Button>}>{loadError}</Alert> : !loading && !slots.length && <Alert severity="info" action={<Button onClick={() => setReload(value => value + 1)}>بازخوانی</Button>}>زمان آزادی برای بازدید این ملک ثبت نشده است.</Alert>}
         </section>
         {user && <p className={styles.profileNote}>درخواست با نام و شماره تماس پروفایل شما ثبت می‌شود.</p>}
-        {!sessionLoading && !user && <Alert severity="info" action={<Button component={Link} href={login} target="_blank" rel="noopener">ورود</Button>}>برای ثبت درخواست وارد حساب خود شوید.</Alert>}
         {submitError && <Alert severity="error">{submitError}</Alert>}
       </DialogContent>
       <footer className={styles.footer}><Button fullWidth variant="contained" type="submit" disabled={cannotBook} startIcon={submitting ? <CircularProgress size={16}/> : undefined}>{submitting ? "در حال ثبت…" : "ثبت"}</Button></footer>
