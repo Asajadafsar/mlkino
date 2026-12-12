@@ -1,0 +1,45 @@
+.paper:global(.MuiPaper-root) {width:500px;max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);margin:12px;border:1px solid #e1e6f0;border-radius:28px;background:var(--visit-paper,#fff);background-image:none;color:var(--visit-ink,#152653);box-shadow:0 20px 70px #15265330;direction:rtl;}
+.paper * {box-sizing:border-box;}
+.heading {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 24px 12px;flex-shrink:0;}
+.heading h2 {margin:0;font-size:19px;font-weight:850;line-height:1.6;}
+.heading :global(.MuiIconButton-root) {color:#8e95a3;}
+.form {display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+.content:global(.MuiDialogContent-root) {display:flex;flex-direction:column;gap:22px;padding:10px 24px 20px;}
+.field {display:flex;flex-direction:column;gap:10px;}
+.field>label {font-size:13px;font-weight:500;}
+.field :global(.MuiOutlinedInput-root) {height:43px;border-radius:8px;font-size:14px;background:var(--visit-paper,#fff);}
+.field :global(.MuiOutlinedInput-notchedOutline) {border-color:#d9dce6;}
+.field :global(.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline) {border-color:var(--visit-accent,#0755ff);border-width:1px;}
+.field :global(.MuiFormHelperText-root) {margin-inline:0;font-size:11px;}
+.calendar h3 {margin:0 0 10px;font-size:13px;font-weight:500;}
+.dayHeading {display:flex;align-items:center;justify-content:space-between;min-height:23px;margin-bottom:7px;}
+.dayHeading>span,.timeHeading {font-size:11px;color:#7a849a;}
+.dayHeading>div {display:flex;height:22px;gap:3px;}
+.dayHeading :global(.MuiIconButton-root) {padding:2px;color:#667a9f;}
+.dayHeading :global(.MuiIconButton-root) svg {font-size:18px;}
+.days,.times {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;}
+.days .day {display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0;height:64px;padding:4px 1px;border:1px solid #e0e5ef;border-radius:10px;background:var(--visit-paper,#fff);color:var(--visit-ink,#152653);font-family:inherit;line-height:1.4;}
+.day small {font-size:9px;white-space:nowrap;}
+.day strong {font-size:18px;font-weight:850;line-height:1.25;}
+.day span {font-size:10px;color:#7c879b;}
+.day.friday small {color:#e77b83;}
+.days .day[aria-pressed=true] {border-color:var(--visit-accent,#0755ff);background:var(--visit-accent,#0755ff);color:#fff;}
+.days .day[aria-pressed=true] small,.days .day[aria-pressed=true] span {color:#fff;}
+.days .day:global(.Mui-disabled) {color:#a6afc0;background:#fafbfe;border-color:#edf0f6;}
+.days .day:global(.Mui-disabled) small,.days .day:global(.Mui-disabled) span {color:#a6afc0;}
+.timeHeading {display:flex;align-items:center;justify-content:space-between;margin:15px 0 8px;}
+.timeHeading small {font-size:9px;color:#8a95a9;}
+.times .time {min-width:0;min-height:36px;padding:5px 1px;border:1px solid #e0e5ef;border-radius:10px;background:var(--visit-paper,#fff);color:var(--visit-ink,#152653);font-family:inherit;font-size:11px;line-height:1.6;}
+.times .time[aria-pressed=true] {border-color:var(--visit-accent,#0755ff);color:var(--visit-accent,#0755ff);background:#f5f8ff;box-shadow:inset 0 0 0 .5px var(--visit-accent,#0755ff);}
+.times .time:global(.Mui-disabled) {color:#a6afc0;border-color:#edf0f6;background:#fafbfe;}
+.calendar :global(.MuiAlert-root) {margin-top:12px;font-size:11px;border-radius:10px;}
+.footer {padding:2px 24px 22px;flex-shrink:0;}
+.footer :global(.MuiButton-root),.success :global(.MuiButton-root) {min-height:40px;border-radius:9px;background:var(--visit-accent,#0755ff);box-shadow:none;font-size:13px;font-weight:750;}
+.success {display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:24px 0;}
+.success>svg {font-size:58px;color:var(--visit-accent,#0755ff);}
+.success h3 {font-size:19px;margin:0;}
+.success p {font-size:14px;line-height:2;margin:0;color:var(--visit-accent,#0755ff);}
+.success small {font-size:12px;line-height:1.9;color:#7a849a;margin-bottom:8px;}
+.srOnly {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+.paper button:focus-visible {outline:2px solid #ffb000;outline-offset:2px;}
+@media(max-width:359px){.heading{padding:18px 16px 10px}.content:global(.MuiDialogContent-root){padding-inline:16px;gap:20px}.footer{padding-inline:16px}.heading h2{font-size:17px}.days,.times{gap:4px}.day small{font-size:8px}.day strong{font-size:17px}.times .time{font-size:10px}}
