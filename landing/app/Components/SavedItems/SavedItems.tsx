@@ -17,7 +17,7 @@ import SavedItemsHeader from "./SavedItemsHeader";
 import EmptySavedState from "./EmptySavedState";
 import styles from "./saved.module.css";
 
-type SavedState = {key: string; items?: PropertyType[]; pages?: number; total?: number; error?: string; login?: boolean};
+type SavedState = {key: string; identity: string; items?: PropertyType[]; pages?: number; total?: number; error?: string; login?: boolean};
 type Deal = "all" | "sale" | "rent";
 const pageSize = 24;
 const normalize = (value: string) => value.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ").trim().toLowerCase();
@@ -31,6 +31,7 @@ export default function SavedItems() {
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState("");
   const [deal, setDeal] = useState<Deal>("all");
+  const identity = `${user?.id ?? ""}:${page}`;
   const key = `${user?.id ?? ""}:${page}:${revision}:${retry}`;
   useEffect(() => {
     if (!user || !enabled) return;
@@ -40,7 +41,7 @@ export default function SavedItems() {
         const response = await fetch(`${apiOrigin()}/api/panel/workflows/favorites/?kind=file&page=${page}&page_size=${pageSize}`,
           {credentials: "include", signal: controller.signal, cache: "no-store"});
         if (response.status === 401) {
-          if (!controller.signal.aborted) setState({key, error: "برای مشاهدهٔ علاقه‌مندی‌ها دوباره وارد حساب شوید.", login: true});
+          if (!controller.signal.aborted) setState({key, identity, error: "برای مشاهدهٔ علاقه‌مندی‌ها دوباره وارد حساب شوید.", login: true});
           return;
         }
         if (!response.ok) throw new Error();
@@ -49,17 +50,18 @@ export default function SavedItems() {
         if (!controller.signal.aborted) {
           const pages = Math.ceil(data.total_results / pageSize);
           if (page > Math.max(1, pages)) {setPage(Math.max(1, pages)); return;}
-          setState({key, items: data.results.map((row: {property: Parameters<typeof toPublicFile>[0]}) => toPublicFile(row.property)), pages, total: data.total_results});
+          setState({key, identity, items: data.results.map((row: {property: Parameters<typeof toPublicFile>[0]}) => toPublicFile(row.property)), pages, total: data.total_results});
         }
       } catch {
-        if (!controller.signal.aborted) setState({key, error: "دریافت فایل‌های ذخیره‌شده انجام نشد. لطفاً دوباره تلاش کنید."});
+        if (!controller.signal.aborted) setState({key, identity, error: "دریافت فایل‌های ذخیره‌شده انجام نشد. لطفاً دوباره تلاش کنید."});
       }
     }
     void load();
     return () => controller.abort();
-  }, [user, page, key, enabled]);
+  }, [user, page, key, identity, enabled]);
 
-  const current = state?.key === key ? state : undefined;
+  // Keep same-account cards mounted during background refresh so open visit forms survive.
+  const current = state?.key === key || (state?.identity === identity && state.items) ? state : undefined;
   const pending = loading || Boolean(user && enabled && !current);
   const rows = current?.items ?? [];
   const shown = rows.filter(item => matchesDeal(item, deal) && normalize([item.title, item.propertyType, item.city, item.neighborhood].flat().filter(Boolean).join(" ")).includes(normalize(search)));

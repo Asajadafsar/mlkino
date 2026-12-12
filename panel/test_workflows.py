@@ -19,7 +19,7 @@ class WorkflowTests(TestCase):
         self.expert=User.objects.create_user('09000001003','test-password',role='expert',city='قم',province='قم')
         self.next=User.objects.create_user('09000001004','test-password',role='expert',city='تهران',province='تهران')
         self.owner=User.objects.create_user('09000001005','test-password',first_name='مالک',last_name='تست')
-        self.buyer=User.objects.create_user('09000001006','test-password')
+        self.buyer=User.objects.create_user('09000001006','test-password',first_name='خریدار',last_name='تستی')
         AgencyExpertLink.objects.create(agency=self.agency,expert=self.expert)
         self.row=PropertyRecord.objects.create(kind='file',created_by=self.owner,data={'ownerSubmission':True,'requesterType':'owner','propertyType':'آپارتمان','contractType':'فروش','province':'قم','city':'قم','title':'ملک آزمایشی','area':100,'totalPrice':100000,'ownerPhone':'09000001005','ownerName':'محرمانه','internalNote':'راز','address':'نشانی خصوصی','latitude':34.64,'longitude':50.87})
     def login(self,user):self.client.force_authenticate(user)

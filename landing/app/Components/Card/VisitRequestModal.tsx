@@ -1,159 +1,133 @@
 "use client";
-
-import {reportOperation} from "@/app/Core/OperationFeedback";
-
-import {useEffect, useState, type FormEvent} from "react";
-import {
-  Alert, alpha, Box, Button, CircularProgress, Dialog, DialogActions,
-  DialogContent, IconButton, InputAdornment, Stack, TextField, Typography, useMediaQuery,
-} from "@mui/material";
+import {useEffect, useId, useRef, useState, type FormEvent} from "react";
+import Link from "next/link";
+import {Alert, Button, CircularProgress, Dialog, DialogContent, IconButton, Skeleton} from "@mui/material";
 import {useTheme} from "@mui/material/styles";
-import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
-import EventAvailableRounded from "@mui/icons-material/EventAvailableRounded";
-import HomeWorkRounded from "@mui/icons-material/HomeWorkRounded";
+import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
+import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
+import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import {reportOperation} from "@/app/Core/OperationFeedback";
 import {apiOrigin, useLandingSession} from "@/app/Core/Session";
 import {propertyTitle} from "@/app/Core/listings";
+import {addDays, availableSlots, calendarDays, dayKey, slotLabel, timeChoices, WINDOW_DAYS} from "@/app/Core/visitCalendar.mjs";
 import type {PropertyType} from "@/app/Core/types";
+import styles from "./visit-request.module.css";
 
 type Slot = {id: number; starts_at: string; ends_at: string};
 type Props = {open: boolean; onClose: () => void; property: PropertyType};
-const timeZone = "Asia/Tehran";
-const dateFormat = new Intl.DateTimeFormat("fa-IR", {timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric"});
-const timeFormat = new Intl.DateTimeFormat("fa-IR", {timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
 
-function slotLabel(slot: Slot) {
-  const start = new Date(slot.starts_at), end = new Date(slot.ends_at);
-  const date = dateFormat.format(start), endDate = dateFormat.format(end);
-  return `${date}، ${timeFormat.format(start)} تا ${date === endDate ? "" : `${endDate}، `}${timeFormat.format(end)}`;
+export default function VisitRequestModal({open, ...props}: Props) {
+  return open ? <VisitRequestForm {...props}/> : null;
 }
 
-export default function VisitRequestModal({open, onClose, property}: Props) {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
+  const theme = useTheme(), id = useId();
   const {user, loading: sessionLoading} = useLandingSession();
+  const [clock, setClock] = useState(() => Date.now());
   const [slots, setSlots] = useState<Slot[]>([]);
-  const [selected, setSelected] = useState<Slot | null>(null);
+  const [selectedId, setSelectedId] = useState<number>();
+  const [day, setDay] = useState(() => dayKey(Date.now()));
+  const [windowStart, setWindowStart] = useState(() => dayKey(Date.now()));
   const [saved, setSaved] = useState<Slot | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(property.published));
   const [reload, setReload] = useState(0);
+  const posting = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const [notes, setNotes] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const selected = slots.find(slot => slot.id === selectedId);
+  const cannotBook = submitting || loading || Boolean(loadError) || !selected || sessionLoading || !user || !property.published;
 
   useEffect(() => {
-    if (!open || !property.published) return;
+    if (!property.published) return;
     const controller = new AbortController();
     async function loadSlots() {
-      setLoading(true);
-      setLoadError("");
+      setLoading(true); setLoadError("");
       try {
         const response = await fetch(`${apiOrigin()}/api/panel/public/catalog/${property.id}/visit-slots/`, {signal: controller.signal, cache: "no-store"});
         if (!response.ok) throw Error();
-        const result = (await response.json()).data.results as Slot[];
+        const result = (await response.json()).data;
+        if (!Array.isArray(result?.results)) throw Error();
+        const now = Date.now();
+        const rows = availableSlots(result.results, now);
         if (controller.signal.aborted) return;
-        setSlots(result);
-        setSelected(current => current && result.find(slot => slot.id === current.id) || null);
+        const first = rows[0] ? dayKey(rows[0].starts_at) : dayKey(Date.now());
+        setClock(now); setSlots(rows);
+        setSelectedId(current => rows.some(slot => slot.id === current) ? current : undefined);
+        setDay(current => rows.some(slot => dayKey(slot.starts_at) === current) ? current : first);
+        setWindowStart(current => {const start = current < dayKey(Date.now()) ? dayKey(Date.now()) : current; return rows.some(slot => dayKey(slot.starts_at) >= start && dayKey(slot.starts_at) <= addDays(start, WINDOW_DAYS - 1)) ? start : first;});
       } catch {
-        if (!controller.signal.aborted) setLoadError("دریافت زمان‌های بازدید انجام نشد.");
+        if (!controller.signal.aborted) {setSlots([]); setSelectedId(undefined); setLoadError("دریافت زمان‌های بازدید انجام نشد.");}
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     }
     void loadSlots();
     return () => controller.abort();
-  }, [open, property.id, property.published, reload]);
+  }, [property.id, property.published, reload]);
+
+  useEffect(() => {
+    if (submitting || saved) return;
+    const refresh = () => setReload(value => value + 1);
+    const timer = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    return () => {window.clearInterval(timer); window.removeEventListener("focus", refresh);};
+  }, [submitting, saved]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected || !user || submitting) return;
-    setSubmitting(true);
-    setSubmitError("");
+    if (!selected || !user || posting.current || loading || loadError) return;
+    const bookingSlot = selected;
+    posting.current = true; setSubmitting(true); setSubmitError("");
     try {
       const origin = apiOrigin();
       const csrfResponse = await fetch(`${origin}/api/accounts/csrf/`, {credentials: "include", cache: "no-store"});
       if (!csrfResponse.ok) throw Error();
       const {csrfToken} = await csrfResponse.json();
-      const response = await fetch(`${origin}/api/panel/public/catalog/${property.id}/visits/`, {
-        method: "POST", credentials: "include",
-        headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken},
-        body: JSON.stringify({slot_id: selected.id, visitor_name: name.trim(), visitor_phone: phone.trim(), notes: notes.trim()}),
-      });
-      if (response.status === 401) {
-        setSubmitError("برای ثبت بازدید دوباره وارد حساب خود شوید.");
-        reportOperation("برای ثبت بازدید دوباره وارد حساب خود شوید.", "error");
-        return;
-      }
+      const response = await fetch(`${origin}/api/panel/public/catalog/${property.id}/visits/`, {method: "POST", credentials: "include", headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken}, body: JSON.stringify({slot_id: bookingSlot.id})});
+      if (response.status === 401) {setSubmitError("برای ثبت بازدید دوباره وارد حساب خود شوید."); return;}
       const body = await response.json();
       if (!response.ok) {
         const message = body.message || body.detail;
-        const errorMessage = typeof message === "string" && /[\u0600-\u06ff]/.test(message) ? message : "ثبت درخواست بازدید انجام نشد.";
-        setSubmitError(errorMessage);
-        reportOperation(errorMessage, "error");
+        setSubmitError(typeof message === "string" && /[\u0600-\u06ff]/.test(message) ? message : "ثبت درخواست انجام نشد؛ زمان دیگری انتخاب کنید.");
         setReload(value => value + 1);
         return;
       }
-      setSaved(selected);
+      setSaved(bookingSlot);
       reportOperation("درخواست بازدید ثبت شد.", "success");
-    } catch {
-      setSubmitError("ثبت درخواست بازدید انجام نشد. دوباره تلاش کنید.");
-      reportOperation("ثبت درخواست بازدید انجام نشد. دوباره تلاش کنید.", "error");
-    } finally {
-      setSubmitting(false);
-    }
+    } catch {setSubmitError("ثبت درخواست بازدید انجام نشد. دوباره تلاش کنید.");}
+    finally {posting.current = false; setSubmitting(false);}
   }
 
+  const days = calendarDays(windowStart, clock), times = timeChoices(day, slots);
+  const firstDay = dayKey(clock), lastDay = slots.at(-1) ? dayKey(slots.at(-1)!.starts_at) : firstDay;
   const login = process.env.NODE_ENV === "development" ? `http://${typeof window === "undefined" ? "localhost" : window.location.hostname}:3000/login` : "/panel/login";
-  const available = property.published && !loading && !loadError && slots.length > 0;
+  const moveWindow = (amount: number) => {
+    const candidate = addDays(windowStart, amount), next = candidate < firstDay ? firstDay : candidate;
+    setWindowStart(next);
+    const first = slots.find(slot => dayKey(slot.starts_at) >= next && dayKey(slot.starts_at) <= addDays(next, WINDOW_DAYS - 1));
+    setDay(first ? dayKey(first.starts_at) : next); setSelectedId(undefined); setSubmitError("");
+  };
 
-  return <Dialog open={open} onClose={submitting ? undefined : onClose} fullWidth maxWidth="sm" fullScreen={isMobile}
-    aria-labelledby="visit-title" slotProps={{paper: {sx: {borderRadius: {xs: 0, sm: "16px"}, backgroundImage: "none"}}}}>
-    <Stack direction="row" sx={{alignItems: "center", justifyContent: "space-between", gap: 1.5, px: {xs: 2, sm: 3}, py: 2, borderBottom: "1px solid", borderColor: "background.border"}}>
-      <Stack direction="row" sx={{alignItems: "center", gap: 1.5}}>
-        <Box sx={{width: 40, height: 40, display: "grid", placeItems: "center", borderRadius: "10px", color: "primary.main", bgcolor: t => alpha(t.palette.primary.main, 0.1)}}><EventAvailableRounded/></Box>
-        <Typography id="visit-title" component="h2" sx={{fontSize: 17, fontWeight: 800, color: "text.title"}}>درخواست بازدید</Typography>
-      </Stack>
-      <IconButton onClick={onClose} disabled={submitting} aria-label="بستن"><CloseRounded/></IconButton>
-    </Stack>
-    <Box component="form" onSubmit={submit} sx={{minHeight: 0, display: "flex", flexDirection: "column"}}>
-      <DialogContent sx={{px: {xs: 2, sm: 3}, py: 2.5, bgcolor: "background.default"}}>
-        {saved ? <Stack spacing={1.5} sx={{py: 5, alignItems: "center", textAlign: "center"}}>
-          <CheckCircleRounded color="primary" sx={{fontSize: 56}}/>
-          <Typography sx={{fontWeight: 800}}>درخواست بازدید ثبت شد</Typography>
-          <Typography color="primary.dark">{slotLabel(saved)}</Typography>
-          <Typography color="text.secondary">کارشناس برای تأیید زمان با شما تماس می‌گیرد.</Typography>
-        </Stack> : <Stack spacing={2.5}>
-          <Stack direction="row" sx={{alignItems: "center", gap: 1.5, p: 1.5, borderRadius: "10px", bgcolor: "background.paper", border: "1px solid", borderColor: "background.border", borderInlineStart: "4px solid", borderInlineStartColor: "secondary.main"}}>
-            <HomeWorkRounded color="action"/>
-            <Typography sx={{fontSize: 14, fontWeight: 700}}>{propertyTitle(property)}</Typography>
-          </Stack>
-          {property.published && loading ? <CircularProgress size={24} aria-label="دریافت زمان‌های بازدید"/> :
-            loadError ? <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>تلاش مجدد</Button>}>{loadError}</Alert> :
-            !available ? <Alert severity="info">زمان آزادی برای بازدید این فایل ثبت نشده است.</Alert> : <>
-              <Stack role="group" aria-label="زمان‌های بازدید" spacing={1}>
-                <Typography sx={{fontWeight: 700}}>زمان بازدید را انتخاب کنید</Typography>
-                {slots.map(slot => <Button key={slot.id} type="button" aria-pressed={selected?.id === slot.id} disabled={submitting}
-                  onClick={() => {setSelected(slot); setSubmitError("");}} variant={selected?.id === slot.id ? "contained" : "outlined"} sx={{justifyContent: "flex-start", borderRadius: "8px"}}>{slotLabel(slot)}</Button>)}
-              </Stack>
-              {!sessionLoading && !user && <Alert severity="info" action={<Button component="a" href={login} target="_blank" rel="noopener">ورود</Button>}>برای ثبت درخواست وارد حساب ملکینو شوید.</Alert>}
-              {user && <>
-                <Stack direction={{xs: "column", sm: "row"}} spacing={2}>
-                  <TextField fullWidth label="نام و نام خانوادگی" value={name || user.full_name} onChange={event => setName(event.target.value)} slotProps={{htmlInput: {maxLength: 200}}}/>
-                  <TextField fullWidth label="شماره موبایل" value={phone} onChange={event => setPhone(event.target.value)} placeholder="شماره حساب کاربری" slotProps={{htmlInput: {inputMode: "tel", maxLength: 20}}}/>
-                </Stack>
-                <TextField label="توضیحات (اختیاری)" value={notes} onChange={event => setNotes(event.target.value)} fullWidth multiline minRows={2} slotProps={{htmlInput: {maxLength: 3000}, input: {endAdornment: <InputAdornment position="end">{notes.length.toLocaleString("fa-IR")} / ۳۰۰۰</InputAdornment>}}}/>
-              </>}
-            </>}
-          {submitError && <Alert severity="error">{submitError}</Alert>}
-        </Stack>}
+  return <Dialog open onClose={submitting ? undefined : onClose} fullWidth maxWidth={false} aria-labelledby={`${id}-title`} aria-describedby={`${id}-property`} slotProps={{paper: {className: styles.paper, style: {"--visit-accent": theme.palette.primary.main, "--visit-ink": theme.palette.text.primary, "--visit-paper": theme.palette.background.paper, "--visit-accent-text": theme.palette.primary.contrastText, "--visit-disabled-bg": theme.palette.mode === "dark" ? "#293548" : "#edf1f7", "--visit-disabled-ink": theme.palette.mode === "dark" ? "#c3d0e3" : "#596b87", "--visit-disabled-line": theme.palette.mode === "dark" ? "#41516b" : "#dce4ef"} as React.CSSProperties}}}>
+    <header className={styles.heading}><h2 id={`${id}-title`}>درخواست بازدید</h2><IconButton aria-label="بستن درخواست بازدید" onClick={onClose} disabled={submitting} size="small"><CloseRounded/></IconButton></header>
+    <span className={styles.srOnly} id={`${id}-property`}>بازدید از {propertyTitle(property)}</span>
+    {saved ? <DialogContent className={styles.content}><div className={styles.success} role="status"><CheckCircleRounded/><h3>درخواست بازدید ثبت شد</h3><p>{slotLabel(saved)}</p><small>پس از تأیید کارشناس، زمان بازدید قطعی می‌شود.</small><Button variant="contained" fullWidth onClick={onClose}>بستن</Button></div></DialogContent> : <form onSubmit={submit} className={styles.form} noValidate>
+      <DialogContent className={styles.content}>
+        <section className={styles.calendar} aria-labelledby={`${id}-date-title`} aria-busy={loading}>
+          <h3 id={`${id}-date-title`}>تاریخ و زمان</h3>
+          <div className={styles.dayHeading}><span>روز</span>{slots.length > 0 && <div><IconButton size="small" aria-label="روزهای قبل" disabled={submitting || loading || windowStart <= firstDay} onClick={() => moveWindow(-WINDOW_DAYS)}><ChevronRightRounded/></IconButton><IconButton size="small" aria-label="روزهای بعد" disabled={submitting || loading || addDays(windowStart, WINDOW_DAYS - 1) >= lastDay} onClick={() => moveWindow(WINDOW_DAYS)}><ChevronLeftRounded/></IconButton></div>}</div>
+          {loading ? <div className={styles.days} role="status" aria-label="دریافت زمان‌های بازدید">{days.map(date => <Skeleton variant="rounded" key={date.key} height={64}/>)}</div> : <div className={styles.days} role="group" aria-label="روز بازدید">{days.map(date => <Button key={date.key} type="button" className={`${styles.day} ${date.friday ? styles.friday : ""}`} aria-label={date.label} aria-pressed={day === date.key && slots.some(slot => dayKey(slot.starts_at) === day)} disabled={submitting || !slots.some(slot => dayKey(slot.starts_at) === date.key)} onClick={() => {setDay(date.key); setSelectedId(undefined); setSubmitError("");}}><small>{date.weekday}</small><strong>{date.day}</strong><span>{date.month}</span></Button>)}</div>}
+          <div className={styles.timeHeading}><span>ساعت</span><small>به وقت تهران</small></div>
+          <div className={styles.times} role="group" aria-label="ساعت بازدید">{times.map(choice => <Button type="button" key={choice.key} className={styles.time} aria-pressed={Boolean(choice.slot && selectedId === choice.slot.id)} aria-label={choice.slot ? slotLabel(choice.slot) : `${choice.label}، قابل رزرو نیست`} disabled={loading || submitting || !choice.slot} onClick={() => {setSelectedId(choice.slot?.id); setSubmitError("");}}>{choice.label}</Button>)}</div>
+          {loadError ? <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>تلاش مجدد</Button>}>{loadError}</Alert> : !loading && !slots.length && <Alert severity="info" action={<Button onClick={() => setReload(value => value + 1)}>بازخوانی</Button>}>زمان آزادی برای بازدید این ملک ثبت نشده است.</Alert>}
+        </section>
+        {user && <p className={styles.profileNote}>درخواست با نام و شماره تماس پروفایل شما ثبت می‌شود.</p>}
+        {!sessionLoading && !user && <Alert severity="info" action={<Button component={Link} href={login} target="_blank" rel="noopener">ورود</Button>}>برای ثبت درخواست وارد حساب خود شوید.</Alert>}
+        {submitError && <Alert severity="error">{submitError}</Alert>}
       </DialogContent>
-      <DialogActions sx={{px: {xs: 2, sm: 3}, py: 2}}>
-        <Button disabled={submitting} onClick={onClose}>{saved ? "بستن" : "انصراف"}</Button>
-        {!saved && available && <Button type="submit" variant="contained" disabled={submitting || !selected || sessionLoading || !user} startIcon={submitting ? <CircularProgress size={16}/> : <EventAvailableRounded/>}>{submitting ? "در حال ثبت…" : "ثبت درخواست بازدید"}</Button>}
-      </DialogActions>
-    </Box>
+      <footer className={styles.footer}><Button fullWidth variant="contained" type="submit" disabled={cannotBook} startIcon={submitting ? <CircularProgress size={16}/> : undefined}>{submitting ? "در حال ثبت…" : "ثبت"}</Button></footer>
+    </form>}
   </Dialog>;
 }
