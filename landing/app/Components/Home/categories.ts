@@ -18,7 +18,6 @@ export const CATEGORIES = [
   { label: "ساختمان یکجا", Icon: DomainOutlined },
   { label: "زمین", Icon: LandscapeOutlined },
   { label: "صنعتی", Icon: PrecisionManufacturingOutlined },
-  { label: "پیش‌فروش", Icon: ConstructionOutlined },
 ];
 
 export const LAND_SUBTYPES = ["مسکونی", "تجاری", "اداری", "کشاورزی", "باغی", "اوقاف", "مسکن ملی"];
