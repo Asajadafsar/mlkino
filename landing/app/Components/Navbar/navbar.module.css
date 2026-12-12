@@ -80,3 +80,11 @@
 }
 @media(max-width:599px){.shell{padding:10px 16px;gap:5px;min-height:68px;grid-template-columns:31px minmax(0,1fr) auto auto}.shell .menuButton{min-width:31px;padding:4px}.shell .menuButton svg{font-size:24px}.brand{gap:5px}.brand strong{font-size:23px;letter-spacing:-1px}.brand img{width:34px;height:34px}.cityButton{min-height:33px;padding:4px 6px;font-size:10px;max-width:75px}.actions{gap:5px}.iconLink{width:32px;height:34px;border-radius:11px}.iconLink svg{font-size:20px}.notificationDot{width:8px;height:8px;top:5px;right:5px}}
 @media(max-width:359px){.shell{padding-inline:12px;gap:4px;grid-template-columns:28px minmax(0,1fr) auto auto}.brand strong{font-size:20px}.brand img{width:31px;height:31px}.brand{gap:3px}.cityButton{font-size:9px;padding-inline:4px;max-width:60px}.cityButton svg{font-size:14px}.iconLink{width:29px;height:31px}.actions{gap:4px}}
+
+/* Keep the saved-files destination visible in desktop and drawer navigation. */
+.desktopLinks .savedLink {gap:6px;padding-inline:12px;min-height:40px;border-radius:12px;background:#eef2ff;color:#1547bd;font-size:12px;font-weight:800;}
+.savedLink svg {font-size:19px;flex-shrink:0;}
+.desktopLinks .savedLink[aria-current=page] {background:#dfe9ff;}
+.drawer nav .savedLink {display:flex;align-items:center;gap:8px;background:#eef2ff;color:#1547bd;}
+@media(min-width:1100px) and (max-width:1350px){.desktopLinks .savedLink{padding-inline:8px;font-size:11px;gap:4px}}
+@media(min-width:1100px) and (max-width:1199px){.shell{gap:12px;padding-inline:20px}.desktopLinks{gap:10px}}
