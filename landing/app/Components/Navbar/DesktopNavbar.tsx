@@ -13,6 +13,7 @@ import NotificationsNoneRounded from "@mui/icons-material/NotificationsNoneRound
 import ChatBubbleOutlineRounded from "@mui/icons-material/ChatBubbleOutlineRounded";
 import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRounded";
 import AddRounded from "@mui/icons-material/AddRounded";
+import FavoriteBorderRounded from "@mui/icons-material/FavoriteBorderRounded";
 import LocationPickerModal, { type LocationValue } from "../ChooseCity/LocationPickerModal";
 import { CITY_BY_ID, PROVINCE_BY_ID } from "@/app/data/iran/geography";
 import { isNavActive } from "./nav-items";
@@ -25,6 +26,7 @@ const links = [
   { href: "/requests", label: "درخواست‌های ملکی" },
   { href: "/vip", label: "فایل‌های ویژه" },
   { href: "/search", label: "جستجوی پیشرفته" },
+  { href: "/saved", label: "علاقه‌مندی‌ها" },
 ];
 
 export default function DesktopNavbar() {
@@ -51,7 +53,7 @@ export default function DesktopNavbar() {
         <Link href="/" className={styles.brand} aria-label={brandName + "، صفحه اصلی"}><picture><source media="(max-width: 1099px)" srcSet={mobileLogo}/>
           <img src={desktopLogo} alt="" width={54} height={54}/></picture><strong>{brandName}</strong></Link>
         <button type="button" className={styles.cityButton} onClick={() => setCityOpen(true)} aria-label="انتخاب شهر"><span>{cityLabel}</span><KeyboardArrowDownRounded /></button>
-        <nav className={styles.desktopLinks} aria-label="منوی اصلی سایت">{links.map(({ href, label }) => <Link key={href} href={href} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{navLabel(href, label)}</Link>)}</nav>
+        <nav className={styles.desktopLinks} aria-label="منوی اصلی سایت">{links.map(({ href, label }) => <Link key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</Link>)}</nav>
         <div className={styles.actions}>
           <button type="button" className={styles.submitDesktop} onClick={event => setSubmitAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><AddRounded />{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}</button>
           <Link href="https://mlkino.com/panel/support" className={styles.iconLink} aria-label="چت و تماس"><ChatBubbleOutlineRounded /></Link>
@@ -63,7 +65,7 @@ export default function DesktopNavbar() {
     <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)} slotProps={{ paper: { sx: { width: 320, maxWidth: "calc(100vw - 32px)", bgcolor:"#f9f9ff" } } }}>
       <div id="main-navigation-drawer" className={`landing-config-drawer ${styles.drawer}`}>
         <div className={styles.drawerTitle}><strong>{labelFor("nav.drawer", "منوی ملکینو")}</strong><IconButton aria-label="بستن منو" onClick={() => setDrawerOpen(false)}><CloseRounded /></IconButton></div>
-        <nav aria-label="منوی اصلی موبایل">{[...links, {href:"https://mlkino.com/panel/support",label:"چت و تماس"}, {href:"https://mlkino.com/panel",label:"ملکینوی من"}].map(({ href, label }) => <Link key={href} href={href} onClick={() => setDrawerOpen(false)} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{navLabel(href, label)}</Link>)}</nav>
+        <nav aria-label="منوی اصلی موبایل">{[...links, {href:"https://mlkino.com/panel/support",label:"چت و تماس"}, {href:"https://mlkino.com/panel",label:"ملکینوی من"}].map(({ href, label }) => <Link key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} onClick={() => setDrawerOpen(false)} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</Link>)}</nav>
       </div>
     </Drawer>
     <LocationPickerModal open={cityOpen} onClose={() => setCityOpen(false)} value={location} onApply={setLocation} />
