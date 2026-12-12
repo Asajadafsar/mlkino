@@ -1,7 +1,7 @@
 "use client";
 
 import {useLandingAppearance, useLandingLabel} from "@/app/Core/Appearance";
-import { useId, useState } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -12,14 +12,14 @@ import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
+import SearchRounded from "@mui/icons-material/SearchRounded";
+import TuneRounded from "@mui/icons-material/TuneRounded";
 import {usePublicFiles} from "@/app/Core/usePublicFiles";
 import { formatNumber } from "../Card/cardFileUtils";
 import InfiniteListingFeed from "../Card/InfiniteListingFeed";
-import PropertySearch, { DealTabs } from "./PropertySearch";
 import MapPreview from "./MapPreview";
 import LoadingView from "@/app/LoadingView";
-import {Stack} from "@mui/material";
-import SearchBox from "../Navbar/SearchBox";
+import {InputBase, Stack} from "@mui/material";
 import { CATEGORIES } from "./categories";
 import styles from "./home.module.css";
 import "swiper/css";
@@ -44,9 +44,15 @@ export default function HomeExperience() {
   const labelFor = useLandingLabel();
   const hero = appearance.branding?.heroImage;
   const brand = appearance.brand_name || "ملکینو";
-  const [deal, setDeal] = useState("buy");
+  const [query, setQuery] = useState("");
   const [active, setActive] = useState("files");
   const requests = usePublicFiles("page_size=12", "request");
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const search = query.trim();
+    if (search) router.push(`/files?${new URLSearchParams({q: search})}`);
+  }
 
   return <div className={styles.page}>
     <section className={styles.hero} aria-label={labelFor("home.title", brand + "، مدیریت هوشمند املاک")}>
@@ -55,10 +61,14 @@ export default function HomeExperience() {
         <img className={styles.heroImage} src={hero || "/images/properties/hero.webp"} alt="" fetchPriority="high" decoding="async" width={1600} height={900}/>
       </picture>
       <div className={styles.heroCopy}><h1>{appearance.labels?.["landing.home.title"] || <><span>{brand}</span>، مدیریت هوشمند املاک</>}</h1><p>{labelFor("home.subtitle", "خرید، فروش، رهن و اجاره ملک در سراسر کشور")}</p></div>
-      <div className={styles.heroDeals}><DealTabs value={deal} onChange={setDeal} /></div>
     </section>
-    <div className={styles.desktopSearch}><PropertySearch compact hideDeals dealValue={deal} onDealChange={setDeal} /></div>
-    <div className={styles.mobileSearch}><SearchBox placeholder="جستجوی ملک، محله یا کد آگهی…" onSearch={query => router.push(`/files?q=${encodeURIComponent(query)}`)} onFilterClick={() => router.push(`/search?deal=${deal}`)} /></div>
+    <section className={styles.homeSearch} aria-label="جستجوی ملک">
+      <form className={styles.searchForm} role="search" aria-label="جستجوی فایل‌های ملکی" onSubmit={submitSearch}>
+        <InputBase className={styles.searchInput} type="search" name="q" fullWidth slotProps={{input: {"aria-label": "جستجوی ملک"}}} placeholder="جستجوی ملک، شهر یا محله…" value={query} onChange={event => setQuery(event.target.value)} />
+        <button type="submit" aria-label="جستجو" disabled={!query.trim()}><SearchRounded /></button>
+      </form>
+      <Link href="/search" className={styles.advancedSearch}><TuneRounded /><span>سرچ پیشرفته</span></Link>
+    </section>
 
     <Stack direction="row" sx={{gap: 1, flexWrap: "wrap", mb: 2}}><MapPreview/></Stack>
 
