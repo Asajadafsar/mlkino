@@ -26,7 +26,6 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn'
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined'
-import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined'
 import BusinessCenterOutlinedIcon from '@mui/icons-material/BusinessCenterOutlined'
 import { UserRole } from '../../redux/RoleSlice'
@@ -92,7 +91,6 @@ export const drawerItems: DrawerItemType[] = [
     {title:'امکانات پلن‌ها',groupId:'management',link:'plan-capabilities',role:UserRole.SUPERADMIN,icon:<DiamondIcon sx={iconStyle}/>},
     {title:'فایل‌های ملکی',link:'files',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
     {title:'درخواست فایل',link:'requests',role:'all',groupId:'estate',icon:<AddCircleOutlineIcon sx={iconStyle}/>},
-    {title:'درخواست فروش',link:'seller-requests',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'estate',icon:<FolderSpecialOutlinedIcon sx={iconStyle}/>},
     {title:'سیستم ارجاع',link:'assignments',role:'all',groupId:'estate',icon:<TrackChangesIcon sx={iconStyle}/>},
     {title:'علاقه‌مندی‌ها',link:'favorites',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
     {title:'مالکین',link:'owners',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HomeWorkOutlinedIcon sx={iconStyle}/>},
