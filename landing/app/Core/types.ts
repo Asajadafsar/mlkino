@@ -8,6 +8,8 @@ export type PropertyType = {
     latitude?: number | string
     longitude?: number | string
     published?: boolean
+    featured?: boolean
+    floorPreferences?: string[]
     landUse?: string
     floor?: number
     virtualTourUrl?:{
@@ -37,6 +39,7 @@ export type PropertyType = {
     city: string
 
     virtualTourLink: string
+    externalLinks?: {virtualTour?: string; other?: string}
 
     // در حالت «فایل» رشته آزاد و در حالت «درخواست» چند مقداری است
 
