@@ -62,7 +62,7 @@ def public_image_variants(images, source):
     return result
 
 
-def public_serialize(row):
+def public_serialize(row, request=None):
     result={k:row.data[k] for k in SAFE_FIELDS if k in row.data}
     for key in ('propertyType', 'landUse'):
         if (value := record_field(row.data, key)) is not None:
@@ -82,10 +82,13 @@ def public_serialize(row):
     if row.kind == 'file':
         result['allowOnlineChat'] = row.data.get('allowOnlineChat') is not False
         result['workPhone'] = None
+    avatar = expert.avatar.url if expert and expert.avatar else None
     result['expert'] = {
-        'id': expert.pk, 'name': (getattr(getattr(expert, 'agency_profile', None), 'agency_name', '') or expert.full_name), 'work_phone': None, 'profile_available': expert.role == 'expert',
+        'id': expert.pk, 'name': (getattr(getattr(expert, 'agency_profile', None), 'agency_name', '') or expert.full_name),
+        'avatar': request.build_absolute_uri(avatar) if request and avatar else avatar,
+        'role': expert.role, 'work_phone': None, 'profile_available': expert.role == 'expert',
     } if expert else None
-    office=row.office
+    office=row.office or (expert if expert and expert.role == 'agency' else None)
     result['office']={'id':office.pk,'name':getattr(getattr(office,'agency_profile',None),'agency_name',office.full_name)} if office else None
     links=row.data.get('external_links') or row.data.get('virtualTourLink') or {}
     result['external_links']=links if isinstance(links,dict) else {'virtual_tour':links} if isinstance(links,str) and links.startswith(('https://','http://')) else {}
@@ -174,7 +177,7 @@ class PublicCatalogView(APIView):
         if kind not in ('file','request'):raise ValidationError('نوع فهرست معتبر نیست.')
         if not pk:feature('files' if kind=='file' else 'requests')
         if pk:
-            row=get_object_or_404(public_rows(),pk=pk);feature('files' if row.kind=='file' else 'requests');return envelope(public_serialize(row))
+            row=get_object_or_404(public_rows(),pk=pk);feature('files' if row.kind=='file' else 'requests');return envelope(public_serialize(row, request))
         qs=public_rows().filter(kind=kind)
         if request.query_params.get('featured') in ('true','1'):qs=qs.filter(Q(featured=True) | Q(paid_promotion=True))
         try:page=max(1,int(request.query_params.get('page',1)));size=min(60,max(1,int(request.query_params.get('page_size',24))))
@@ -183,9 +186,9 @@ class PublicCatalogView(APIView):
         # The home page must not deserialize the entire catalog to render 24 cards.
         if not filters:
             count=qs.count();rows=qs[(page-1)*size:page*size]
-            return envelope({'results':[public_serialize(r) for r in rows],'total_results':count,'page':page,'page_size':size,'has_more':page*size<count})
+            return envelope({'results':[public_serialize(r, request) for r in rows],'total_results':count,'page':page,'page_size':size,'has_more':page*size<count})
         rows=filter_catalog(list(qs),request.query_params)
-        return envelope({'results':[public_serialize(r) for r in rows[(page-1)*size:page*size]],'total_results':len(rows),'page':page,'page_size':size,'has_more':page*size<len(rows)})
+        return envelope({'results':[public_serialize(r, request) for r in rows[(page-1)*size:page*size]],'total_results':len(rows),'page':page,'page_size':size,'has_more':page*size<len(rows)})
 
 def bookable_office_slots(slots):
     former = ExpertOfficeHandover.objects.filter(

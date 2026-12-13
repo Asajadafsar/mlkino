@@ -348,7 +348,7 @@ class FavoritesView(APIView):
             if kind not in ('file', 'request'):raise ValidationError('نوع پرونده نامعتبر است.')
             qs = qs.filter(property__kind=kind)
         if request.query_params.get('ids')=='true':return envelope({'ids':list(qs.values_list('property_id',flat=True))})
-        return envelope(results(qs,lambda r:{'id':r.pk,'property_id':r.property_id,'property':public_serialize(r.property)},request))
+        return envelope(results(qs,lambda r:{'id':r.pk,'property_id':r.property_id,'property':public_serialize(r.property, request)},request))
     def post(self,request):
         feature('favorites');row=get_object_or_404(public_rows(),pk=ident(request.data.get('property_id')))
         fav,created=PropertyFavorite.objects.get_or_create(user=request.user,property=row)
@@ -592,7 +592,7 @@ class OffersView(APIView):
                 qs = qs.filter(Q(property_id__in=visible_properties) | Q(request_id__in=visible_properties))
             else:
                 qs = qs.filter(Q(created_by=user) | Q(request__created_by=user) | Q(request__assigned_expert=user))
-        return envelope(results(qs,lambda r:{'id':r.pk,'request_id':r.request_id,'property_id':r.property_id,'message':r.message,'created_by':r.created_by_id,'created_at':r.created_at.isoformat(),'property':public_serialize(r.property)},request))
+        return envelope(results(qs,lambda r:{'id':r.pk,'request_id':r.request_id,'property_id':r.property_id,'message':r.message,'created_by':r.created_by_id,'created_at':r.created_at.isoformat(),'property':public_serialize(r.property, request)},request))
     def post(self,request):
         feature('offers');target=get_object_or_404(public_rows(),pk=ident(request.data.get('request_id')),kind='request')
         row=get_object_or_404(scope(request.user),pk=ident(request.data.get('property_id')),kind='file',publication_state='published',archived_at=None)

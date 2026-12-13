@@ -146,6 +146,8 @@ export type PropertyType = {
 
     advisorName?: string
     advisorId?: number
+    advisorAvatar?: string | null
+    advisorRole?: "expert" | "agency"
 
     agencyName?: string
 

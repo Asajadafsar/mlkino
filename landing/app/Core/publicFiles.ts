@@ -5,7 +5,7 @@ type CatalogFile = Omit<Partial<PropertyType>, "buildYear"> & {
   kind: "file" | "request";
   buildYear?: string | number;
   workPhone?: string | null;
-  expert?: {id: number; name: string; work_phone: string | null; profile_available?: boolean};
+  expert?: {id: number; name: string; avatar?: string | null; role?: "expert" | "agency"; work_phone: string | null; profile_available?: boolean};
   office?: {name: string};
   external_links?: {telegram?: string; instagram?: string; eitaa?: string; virtual_tour?: string; other?: string};
 };
@@ -49,6 +49,8 @@ export function toPublicFile(row: CatalogFile): PropertyType {
     buildYear: row.buildYear ? Number(row.buildYear).toLocaleString("fa-IR", {useGrouping: false}) : undefined,
     advisorName: row.expert?.name,
     advisorId: row.expert?.profile_available ? row.expert.id : undefined,
+    advisorAvatar: row.expert?.avatar,
+    advisorRole: row.expert?.role,
     agencyName: row.office?.name,
     contactPhone: undefined,
     requesterPhone: undefined,
