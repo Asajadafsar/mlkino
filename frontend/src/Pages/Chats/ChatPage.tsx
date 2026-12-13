@@ -1,11 +1,10 @@
 import NewConversationDialog from './NewConversationDialog'
-import {FilterPanel} from '../../Components/Filter/FilterPanel'
+import ChatInbox from './ChatInbox'
 import {useCallback, useContext, useEffect, useRef, useState} from 'react'
-import {Alert, Avatar, Badge, Box, Button, Chip, CircularProgress, Divider, IconButton, InputAdornment, ListItemButton, Paper, Stack, TextField, Tooltip, Typography} from '@mui/material'
+import {Alert, Avatar, Box, Button, Chip, CircularProgress, IconButton, Paper, Stack, TextField, Tooltip, Typography} from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import './chatWorkspace.css'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
-import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded'
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
@@ -46,8 +45,6 @@ export default function ChatPage() {
     const [attachment, setAttachment] = useState<File | null>(null)
     const [uploadProgress, setUploadProgress] = useState<number>()
     const [error, setError] = useState('')
-    const [search, setSearch] = useState('')
-    const [chatTab,setChatTab]=useState('all')
     const [showInfo,setShowInfo]=useState(false)
     const [newCall,setNewCall]=useState(false)
     const [newOpen, setNewOpen] = useState(false)
@@ -148,25 +145,13 @@ export default function ChatPage() {
     }
     const archiveSelected=async()=>{if(!selectedId||sending)return;setSending(true);try{await DataProvider.post('workflows/archive/',{data:{entity_type:'conversation',id:selectedId,archived:true}});await reload();setParams({});setNotice('گفتگو بایگانی شد.')}catch(e:any){setError(e.message||'بایگانی گفتگو انجام نشد.')}finally{setSending(false)}}
     const unreadCount=conversations.reduce((sum,chat)=>sum+chat.unread_count,0)
-    const filtered = conversations.filter(chat => (chatTab!=='unread'||chat.unread_count>0)&&(chatTab!=='property'||!!chat.properties?.length)&&((chat.peer.full_name || '').includes(search) || chat.last_message?.body?.includes(search)))
     return <Stack spacing={2} className="chat-workspace">
         <header className="chat-hero" style={{'--chat-image':"url('/assets/estate-hero-v1.webp')"} as React.CSSProperties}><div className="chat-hero-title"><span><ChatBubbleOutlineRoundedIcon/></span><div><h1>چت و تماس</h1><p>گفتگوهای شما، ارتباط با مشتریان و پیگیری‌های مرتبط با املاک در یک مکان</p></div></div><div className="chat-hero-actions"><Button variant="contained" startIcon={<AddRoundedIcon/>} onClick={()=>{setNewCall(false);setNewOpen(true)}}>گفتگوی جدید</Button><Button variant="outlined" startIcon={<CallOutlinedIcon/>} disabled={!connected} onClick={()=>{setNewCall(true);setNewOpen(true)}}>تماس جدید</Button><div className="chat-unread-stat"><strong>{unreadCount.toLocaleString('fa-IR')}</strong><span>پیام خوانده‌نشده</span></div></div></header>
         {notice&&<Alert severity="success" onClose={()=>setNotice('')} action={<Button component={Link} to="/archives">مشاهده بایگانی</Button>}>{notice}</Alert>}
         {(error || inboxError) && <Alert severity="error" onClose={() => setError('')}>{error || inboxError}</Alert>}
         {!connected && <Alert severity="info">اتصال لحظه‌ای برقرار نیست. برای دریافت پیام‌های جدید، اتصال سرور را بررسی کنید. پیام‌های شما محفوظ‌اند.</Alert>}
         <Paper className="chat-columns" variant="outlined" sx={{borderRadius: '18px', overflow: 'hidden', height: {xs: 'calc(100dvh - 260px)', md: 'calc(100dvh - 225px)'}, minHeight: 470, display: 'flex'}}>
-            <Stack className="chat-inbox" sx={{width: {xs: '100%', md: 300, lg: 330}, flexShrink: 0, borderRight: '1px solid', borderColor: 'divider', display: {xs: selectedId ? 'none' : 'flex', md: 'flex'}}}>
-                <div className="chat-inbox-tabs">{[['all','همه گفتگوها'],['unread','خوانده‌نشده'],['property','مرتبط با ملک']].map(([key,text])=><button key={key} aria-pressed={chatTab===key} onClick={()=>setChatTab(key)}>{text}{key==='unread'&&unreadCount>0&&<b>{unreadCount.toLocaleString('fa-IR')}</b>}</button>)}</div>
-                <FilterPanel title="جستجو در گفتگوها"><Box sx={{px: 2, pb: 2}}><TextField size="small" inputProps={{'aria-label':'جستجو در گفتگوها'}} fullWidth placeholder="جستجو در گفتگوها…" value={search} onChange={event => setSearch(event.target.value)} InputProps={{startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>}} /></Box></FilterPanel>
-                <Divider />
-                <Box sx={{overflowY: 'auto', flex: 1}}>
-                    {!filtered.length && <Stack sx={{p: 4, textAlign: 'center'}} alignItems="center" spacing={1}><ChatBubbleOutlineRoundedIcon sx={{fontSize: 38, color: '#b5c8ec'}} /><Typography color="text.secondary">هنوز گفتگویی ندارید</Typography><Button onClick={() => {setNewCall(false);setNewOpen(true)}}>شروع اولین گفتگو</Button></Stack>}
-                    {filtered.map(chat => <ListItemButton className="chat-inbox-item" key={chat.id} selected={selectedId === chat.id} onClick={() => choose(chat.id)} sx={{p: 2, borderBottom: '1px solid', borderColor: 'divider', gap: 1.5, '&.Mui-selected': {bgcolor: '#edf4ff', borderLeft: '3px solid #246bfd'}}}>
-                        <Badge badgeContent={chat.unread_count} color="primary"><Avatar src={chat.peer.avatar || undefined} sx={{bgcolor: '#e9effc', color: '#4974c0'}}>{chat.peer.full_name?.[0] || 'م'}</Avatar></Badge>
-                        <Box sx={{minWidth: 0, flex: 1}}><Stack direction="row" justifyContent="space-between"><Typography fontSize={13} fontWeight={700} noWrap>{chat.peer.full_name || `کاربر #${chat.peer.id}`}</Typography><Typography variant="caption" color="text.secondary">{time(chat.updated_at)}</Typography></Stack><Typography className="chat-preview" fontSize={11} color="text.secondary" noWrap>{chat.last_message?.deleted_at ? 'پیام حذف شده' : chat.last_message?.body || (chat.last_message?.attachment ? chat.last_message.attachment_type === 'image' ? 'عکس' : 'فایل پیوست' : 'شروع گفتگو')}</Typography></Box>
-                    </ListItemButton>)}
-                </Box>
-            </Stack>
+            <ChatInbox conversations={conversations} selectedId={selectedId} userId={user.id} onSelect={choose} onNew={() => {setNewCall(false); setNewOpen(true)}}/>
             <Stack className="chat-thread" sx={{flex: 1, minWidth: 0, display: {xs: selectedId ? 'flex' : 'none', md: 'flex'}}}>
                 {loading ? <Stack alignItems="center" justifyContent="center" flex={1}><CircularProgress /></Stack> : !selected ? <Stack alignItems="center" justifyContent="center" flex={1} spacing={2} sx={{background: 'radial-gradient(ellipse at center,#edf4ff,transparent 70%)', p: 3}}><Box sx={{p: 3, bgcolor: '#eaf1ff', borderRadius: '28px'}}><ChatBubbleOutlineRoundedIcon sx={{fontSize: 52, color: 'primary.main'}} /></Box><Typography variant="h5">یک گفتگوی خوب از اینجا شروع می‌شود</Typography><Typography color="text.secondary">یک مخاطب انتخاب کنید؛ پیام بدهید یا تماس بگیرید.</Typography><Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => {setNewCall(false);setNewOpen(true)}}>گفتگوی جدید</Button></Stack> : <>
                     <Stack className="chat-thread-heading" direction="row" alignItems="center" gap={1.5} sx={{px: 2.5, py: 2, borderBottom: '1px solid', borderColor: 'divider'}}>
