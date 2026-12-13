@@ -3,3 +3,32 @@
 @media(max-width:899px){.request-detail-layout{display:flex;flex-direction:column}.request-sidebar{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.request-detail-main{width:100%}.request-overview{grid-template-columns:minmax(0,1fr) 240px}.requests-workspace .files-view-bar{align-items:flex-start}.requests-workspace .files-contract-tabs{max-width:100%;overflow:auto;flex-wrap:nowrap;white-space:nowrap}.request-detail-hero{flex-direction:row}}
 @media(max-width:599px){.request-overview{display:flex;flex-direction:column}.request-gallery{order:-1}.request-gallery-main{height:230px}.request-detail-panels{grid-template-columns:1fr}.request-sidebar{grid-template-columns:1fr}.request-detail-hero h2{font-size:19px}.request-header-tags .MuiChip-root{font-size:11px;max-width:260px}.request-editor-grid{grid-template-columns:1fr}.request-detail-hero{padding:17px}.request-overview .file-detail-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.requests-workspace .files-contract-tabs button{font-size:13px;padding:11px}.request-detail-main .file-detail-tabs{margin:12px 0!important}}
 .request-sidebar>.file-detail-panel{width:100%;align-self:stretch}.request-summary>div{min-width:0}.request-summary dd{min-width:0;overflow-wrap:anywhere}.request-detail-hero>.MuiIconButton-root{flex-shrink:0;background:#ffffffe8;border:1px solid #d9e4ff;border-radius:12px;color:#25446e}.request-detail-panels .file-detail-panel>div{min-width:0}.request-header-tags .MuiChip-label{white-space:normal;line-height:1.6}.request-header-tags .MuiChip-root{height:auto;min-height:32px;padding-top:4px;padding-bottom:4px}
+
+/* Size request cards from the available panel width, including its sidebar. */
+.property-files-grid.property-files-grid--requests {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+.property-files-grid--requests .request-card .file-card-image {
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 16 / 10;
+  flex-shrink: 0;
+}
+.request-card .file-card-body { padding: 16px; gap: 12px; }
+.request-card .file-title-button,
+.request-card .file-location {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.request-card .request-applicant { overflow-wrap: anywhere; }
+.request-card .request-card-facts > span { flex-wrap: wrap; align-items: flex-start; }
+.request-card .request-card-facts strong {
+  margin-inline-start: auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 599px) {
+  .property-files-grid.property-files-grid--requests { gap: 18px; }
+}
