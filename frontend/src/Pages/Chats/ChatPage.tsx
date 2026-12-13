@@ -1,7 +1,7 @@
 import NewConversationDialog from './NewConversationDialog'
 import ChatInbox from './ChatInbox'
 import {useCallback, useContext, useEffect, useRef, useState} from 'react'
-import {Alert, Avatar, Box, Button, Chip, CircularProgress, IconButton, Paper, Stack, TextField, Tooltip, Typography} from '@mui/material'
+import {Alert, Avatar, Box, Button, Chip, CircularProgress, IconButton, ListItemIcon, Menu, MenuItem, Paper, Stack, TextField, Tooltip, Typography} from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import './chatWorkspace.css'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
@@ -13,6 +13,7 @@ import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import {apiErrorMessage} from '../../Core/ApiError'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
+import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded'
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
@@ -45,6 +46,9 @@ export default function ChatPage() {
     const [attachment, setAttachment] = useState<File | null>(null)
     const [uploadProgress, setUploadProgress] = useState<number>()
     const [error, setError] = useState('')
+    const [messageMenu, setMessageMenu] = useState<{anchor: HTMLElement; message: ChatMessage} | null>(null)
+    const [deletingId, setDeletingId] = useState<number | null>(null)
+    const deletePending = useRef(false)
     const [showInfo,setShowInfo]=useState(false)
     const [newCall,setNewCall]=useState(false)
     const [newOpen, setNewOpen] = useState(false)
@@ -64,7 +68,7 @@ export default function ChatPage() {
         try {await DataProvider.post(`chats/${id}/read/`, {data: {last_message_id: Math.max(...rows.map(message => message.id))}}); await reload()}
         catch { /* Messages stay available; the next connection retries read status. */ }
     }, [user.id, reload])
-    useEffect(() => {setSelected(null); setMessages([]); setBody(''); setAttachment(null);setShowInfo(false)}, [selectedId])
+    useEffect(() => {setSelected(null); setMessages([]); setBody(''); setAttachment(null);setShowInfo(false);setMessageMenu(null)}, [selectedId])
     useEffect(() => {
         let active = true
         if (!selectedId) {setSelected(null); setMessages([]); return}
@@ -87,6 +91,7 @@ export default function ChatPage() {
             setMessages(previous => mergeMessages(previous, [data]))
             if (!document.hidden) markRead([data], selectedId)
         } else if (event === 'chat.message.deleted') {
+            setMessageMenu(current => current?.message.id === data.message_id ? null : current)
             setMessages(previous => previous.map(message => message.id === data.message_id ? {...message, body: '', attachment: null, deleted_at: new Date().toISOString()} : message))
         } else if (event === 'chat.message.read') {
             setMessages(previous => previous.map(message => message.sender !== data.reader_id && message.id <= data.last_message_id ? {...message, read_at: new Date().toISOString()} : message))
@@ -140,8 +145,14 @@ export default function ChatPage() {
         catch (error: any) {setError(error.message)}
     }
     const deleteMessage = async (message: ChatMessage) => {
-        try {await DataProvider.delete(`chats/${message.conversation}/messages/${message.id}/`); setMessages(previous => previous.map(item => item.id === message.id ? {...item, deleted_at: new Date().toISOString(), body: '', attachment: null} : item))}
-        catch (error: any) {setError(error.message)}
+        if (deletePending.current || message.sender !== user.id || message.deleted_at) return
+        deletePending.current = true; setDeletingId(message.id); setError('')
+        try {
+            await DataProvider.delete(`chats/${message.conversation}/messages/${message.id}/`)
+            if (selectedRef.current === message.conversation) setMessages(previous => previous.map(item => item.id === message.id ? {...item, deleted_at: new Date().toISOString(), body: '', attachment: null} : item))
+        } catch (reason) {
+            if (selectedRef.current === message.conversation) setError(apiErrorMessage(reason, 'حذف پیام انجام نشد؛ دوباره تلاش کنید.'))
+        } finally {deletePending.current = false; setDeletingId(null)}
     }
     const archiveSelected=async()=>{if(!selectedId||sending)return;setSending(true);try{await DataProvider.post('workflows/archive/',{data:{entity_type:'conversation',id:selectedId,archived:true}});await reload();setParams({});setNotice('گفتگو بایگانی شد.')}catch(e:any){setError(e.message||'بایگانی گفتگو انجام نشد.')}finally{setSending(false)}}
     const unreadCount=conversations.reduce((sum,chat)=>sum+chat.unread_count,0)
@@ -169,9 +180,15 @@ export default function ChatPage() {
                                 <Box className="chat-bubble" sx={{p: 1.5, px: 2, bgcolor: mine ? 'primary.main' : 'background.paper', color: mine ? '#fff' : 'text.primary', borderRadius: mine ? '16px 16px 4px 16px' : '16px 16px 16px 4px', boxShadow: '0 2px 8px #203b6c05', minWidth: 90}}>
                                     <Typography fontSize={13} sx={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{message.deleted_at ? 'این پیام حذف شده است' : message.body}</Typography>
                                     {!message.deleted_at && message.attachment && <ChatAttachment key={message.attachment} message={message} />}
-                                    <Stack direction="row" justifyContent="flex-end" gap={.5} alignItems="center" sx={{opacity: .75, mt: .5}}><Typography fontSize={9}>{time(message.created_at)}</Typography>{mine && <DoneAllRoundedIcon sx={{fontSize: 14, opacity: message.read_at ? 1 : .45}} />}</Stack>
+                                    <Stack direction="row" justifyContent="flex-end" gap={.5} alignItems="center" sx={{opacity: .75, mt: .5}}>
+                                        {mine && !message.deleted_at && <IconButton className="chat-message-actions" size="small" aria-label="گزینه‌های پیام" aria-haspopup="menu"
+                                            aria-expanded={messageMenu?.message.id === message.id ? true : undefined} aria-controls={messageMenu?.message.id === message.id ? 'chat-message-actions-menu' : undefined}
+                                            disabled={deletingId !== null} onClick={event => setMessageMenu({anchor: event.currentTarget, message})}>
+                                            {deletingId === message.id ? <CircularProgress size={14} color="inherit"/> : <MoreHorizRoundedIcon fontSize="small"/>}
+                                        </IconButton>}
+                                        <Typography fontSize={9}>{time(message.created_at)}</Typography>{mine && <DoneAllRoundedIcon sx={{fontSize: 14, opacity: message.read_at ? 1 : .45}} />}
+                                    </Stack>
                                 </Box>
-                                {mine && !message.deleted_at && <IconButton size="small" aria-label="حذف پیام" onClick={() => deleteMessage(message)} sx={{opacity: .4, '&:hover': {opacity: 1}}}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton>}
                             </Stack>
                         })}
                         <div ref={bottom} />
@@ -200,6 +217,14 @@ export default function ChatPage() {
                 {selected?<><div className="chat-contact-profile"><Avatar src={selected.peer.avatar||undefined}>{selected.peer.full_name?.[0]||'م'}</Avatar><strong>{selected.peer.full_name||'مخاطب'}</strong><span>{roleNames[selected.peer.role]||'کاربر'}</span></div><div className="chat-contact-actions"><Button disabled={!connected} onClick={()=>startCall(selected)}><CallOutlinedIcon/>تماس صوتی</Button><Button disabled={!connected} onClick={()=>startCall(selected,true)}><VideocamOutlinedIcon/>تماس تصویری</Button></div><section><h3>املاک و درخواست‌های مرتبط</h3>{selected.properties?.length?selected.properties.map(property=><Link className="chat-related-property" key={property.id} to={`/${property.kind==='request'?'requests':'files'}?demo=0&detail=${property.id}`}><ChatBubbleOutlineRoundedIcon/><div><strong>{property.title}</strong><small>{property.kind==='request'?'درخواست ملک':'فایل ملکی'} · مشاهده جزئیات</small></div></Link>):<p>ملک یا درخواستی به این گفتگو متصل نیست.</p>}</section><section><h3>پیوست‌های گفتگو</h3><p>{messages.filter(m=>!m.deleted_at&&m.attachment).length.toLocaleString('fa-IR')} پیوست در پیام‌های دریافت‌شده</p></section><section><h3>اقدامات سریع</h3><Button component={Link} to="/follow-ups">ثبت پیگیری</Button>{['superadmin','agency'].includes(user.role)&&<Button component={Link} to="/tasks/create">ایجاد وظیفه</Button>}</section><p className="chat-connection-note">{connected?'اتصال لحظه‌ای برقرار است':'در حال اتصال مجدد…'}</p></>:<div className="chat-contact-empty"><ChatBubbleOutlineRoundedIcon/><p>برای مشاهده اطلاعات مخاطب، یک گفتگو انتخاب کنید.</p></div>}
             </aside>
         </Paper>
+        <Menu id="chat-message-actions-menu" anchorEl={messageMenu?.anchor || null} open={Boolean(messageMenu)} onClose={() => setMessageMenu(null)}
+            anchorOrigin={{vertical: 'top', horizontal: 'left'}} transformOrigin={{vertical: 'bottom', horizontal: 'left'}}
+            MenuListProps={{'aria-label': 'گزینه‌های پیام'}} PaperProps={{sx: {minWidth: 160, borderRadius: 2.5, mt: -.5}}}>
+            <MenuItem disabled={deletingId !== null} sx={{color: 'error.main', fontSize: 13, gap: 1}}
+                onClick={() => {const target = messageMenu?.message; setMessageMenu(null); if (target) void deleteMessage(target)}}>
+                <ListItemIcon sx={{color: 'inherit', minWidth: '24px !important'}}><DeleteOutlineRoundedIcon fontSize="small"/></ListItemIcon>حذف پیام
+            </MenuItem>
+        </Menu>
         <NewConversationDialog open={newOpen} call={newCall} onClose={() => setNewOpen(false)} onStarted={conversationStarted}/>
 
     </Stack>

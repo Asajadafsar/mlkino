@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import {render,screen,fireEvent,waitFor} from '@testing-library/react'
+import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
 import ChatPage from './ChatPage'
 import {CurrentUserContext} from '../../Core/CurrentUser'
@@ -39,4 +39,58 @@ test('new calls select a saved private contact and retain call integration',asyn
  await waitFor(()=>expect(call).toHaveBeenCalledWith(chat))
  expect(DataProvider.post).toHaveBeenCalledWith('chats/',{data:{user_id:chat.peer.id}})
  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+const ownMessage={id:9,conversation:1,sender:1,sender_name:'من',body:'پیام قابل مدیریت',attachment_kind:'file',created_at:'2026-11-21T10:01:00Z'}
+const peerMessage={id:10,conversation:1,sender:2,sender_name:'مخاطب',body:'پیام مخاطب',attachment_kind:'file',created_at:'2026-11-21T10:02:00Z',read_at:'2026-11-21T10:03:00Z'}
+function showMessageActions(rows:any[]=[ownMessage,peerMessage]){
+ (DataProvider.get as jest.Mock).mockImplementation(async path=>({data:path.includes('messages')?{results:rows,has_more:false}:chat}))
+ show()
+}
+test('message deletion is inside the options menu and closing it does not delete',async()=>{
+ showMessageActions();await screen.findByText(ownMessage.body)
+ expect(screen.queryByRole('button',{name:'حذف پیام',exact:true})).toBeNull()
+ expect(screen.getAllByRole('button',{name:'گزینه‌های پیام',exact:true})).toHaveLength(1)
+ fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ const menu=await screen.findByRole('menu',{name:'گزینه‌های پیام'})
+ expect(within(menu).getByRole('menuitem',{name:'حذف پیام',exact:true})).toBeVisible()
+ fireEvent.keyDown(menu,{key:'Escape'})
+ await waitFor(()=>expect(screen.queryByRole('menu')).toBeNull())
+ expect(DataProvider.delete).not.toHaveBeenCalled()
+ expect(screen.getByText(ownMessage.body)).toBeVisible()
+})
+test('deleting from the menu targets only the own message and prevents duplicate requests',async()=>{
+ let finish!:(value:unknown)=>void
+ ;(DataProvider.delete as jest.Mock).mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
+ showMessageActions();await screen.findByText(ownMessage.body)
+ fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ const action=await screen.findByRole('menuitem',{name:'حذف پیام',exact:true})
+ fireEvent.click(action);fireEvent.click(action)
+ expect(DataProvider.delete).toHaveBeenCalledTimes(1)
+ expect(DataProvider.delete).toHaveBeenCalledWith('chats/1/messages/9/')
+ expect(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeDisabled()
+ await act(async()=>{finish({data:{}})})
+ expect(await screen.findByText('این پیام حذف شده است')).toBeVisible()
+ expect(screen.getByText(peerMessage.body)).toBeVisible()
+ await waitFor(()=>expect(screen.queryByRole('menu')).toBeNull())
+ expect(screen.queryByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeNull()
+})
+test('failed deletion keeps the message available and permits retry from the menu',async()=>{
+ (DataProvider.delete as jest.Mock).mockRejectedValueOnce(Error('حذف انجام نشد')).mockResolvedValueOnce({data:{}})
+ showMessageActions();await screen.findByText(ownMessage.body)
+ fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ fireEvent.click(await screen.findByRole('menuitem',{name:'حذف پیام',exact:true}))
+ expect(await screen.findByRole('alert')).toHaveTextContent('حذف انجام نشد')
+ expect(screen.getByText(ownMessage.body)).toBeVisible()
+ await waitFor(()=>expect(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeEnabled())
+ fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ fireEvent.click(await screen.findByRole('menuitem',{name:'حذف پیام',exact:true}))
+ expect(await screen.findByText('این پیام حذف شده است')).toBeVisible()
+ expect(DataProvider.delete).toHaveBeenCalledTimes(2)
+})
+test('peer messages and deleted own messages do not offer message actions',async()=>{
+ showMessageActions([{...ownMessage,deleted_at:'2026-11-21T10:03:00Z',body:''},peerMessage])
+ await screen.findByText('این پیام حذف شده است')
+ expect(screen.queryByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeNull()
+ expect(screen.queryByRole('menuitem',{name:'حذف پیام',exact:true})).toBeNull()
 })
