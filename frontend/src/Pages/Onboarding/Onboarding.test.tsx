@@ -93,6 +93,7 @@ test('office review list supports searching applicants and opening their detail 
         {...request, id: 8, kind: 'expert', status: 'pending', name: 'مریم شریفی', review_actions: ['approve', 'reject', 'fix']},
     ]})
     await screen.findByRole('button', {name: 'مشاهده درخواست علی رضایی'})
+    fireEvent.click(screen.getByRole('button', {name: 'جستجو و فیلترها'}))
     fireEvent.change(screen.getByLabelText('جستجو در درخواست‌ها'), {target: {value: 'مریم'}})
     expect(screen.queryByRole('button', {name: 'مشاهده درخواست علی رضایی'})).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', {name: 'مشاهده درخواست مریم شریفی'}))

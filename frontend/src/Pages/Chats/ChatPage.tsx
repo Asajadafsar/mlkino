@@ -1,3 +1,4 @@
+import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useCallback, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Avatar, Badge, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, InputAdornment, ListItemButton, Paper, Stack, TextField, Tooltip, Typography} from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -168,7 +169,7 @@ export default function ChatPage() {
         <Paper className="chat-columns" variant="outlined" sx={{borderRadius: '18px', overflow: 'hidden', height: {xs: 'calc(100dvh - 260px)', md: 'calc(100dvh - 225px)'}, minHeight: 470, display: 'flex'}}>
             <Stack className="chat-inbox" sx={{width: {xs: '100%', md: 300, lg: 330}, flexShrink: 0, borderRight: '1px solid', borderColor: 'divider', display: {xs: selectedId ? 'none' : 'flex', md: 'flex'}}}>
                 <div className="chat-inbox-tabs">{[['all','همه گفتگوها'],['unread','خوانده‌نشده'],['property','مرتبط با ملک']].map(([key,text])=><button key={key} aria-pressed={chatTab===key} onClick={()=>setChatTab(key)}>{text}{key==='unread'&&unreadCount>0&&<b>{unreadCount.toLocaleString('fa-IR')}</b>}</button>)}</div>
-                <Box sx={{px: 2, pb: 2}}><TextField size="small" inputProps={{'aria-label':'جستجو در گفتگوها'}} fullWidth placeholder="جستجو در گفتگوها…" value={search} onChange={event => setSearch(event.target.value)} InputProps={{startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>}} /></Box>
+                <FilterPanel title="جستجو در گفتگوها"><Box sx={{px: 2, pb: 2}}><TextField size="small" inputProps={{'aria-label':'جستجو در گفتگوها'}} fullWidth placeholder="جستجو در گفتگوها…" value={search} onChange={event => setSearch(event.target.value)} InputProps={{startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>}} /></Box></FilterPanel>
                 <Divider />
                 <Box sx={{overflowY: 'auto', flex: 1}}>
                     {!filtered.length && <Stack sx={{p: 4, textAlign: 'center'}} alignItems="center" spacing={1}><ChatBubbleOutlineRoundedIcon sx={{fontSize: 38, color: '#b5c8ec'}} /><Typography color="text.secondary">هنوز گفتگویی ندارید</Typography><Button onClick={() => {setNewCall(false);setNewOpen(true)}}>شروع اولین گفتگو</Button></Stack>}

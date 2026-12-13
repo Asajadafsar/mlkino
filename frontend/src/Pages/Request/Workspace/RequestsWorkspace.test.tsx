@@ -24,3 +24,16 @@ test('shows the first page while the next page is still loading', async () => {
     finish({data:{results:[{id:9,title:'دومین درخواست'}],total_results:2}})
     expect(await screen.findByRole('button',{name:'مشاهده دومین درخواست'})).toBeTruthy()
 })
+
+test('request search in the URL remains applied with the filter section initially closed',async()=>{
+ show('/requests?demo=1&search=ولنجک')
+ expect(await screen.findAllByRole('article')).toHaveLength(1)
+ const toggle=screen.getByRole('button',{name:/فیلترهای جستجوی درخواست‌ها/})
+ expect(toggle.getAttribute('aria-expanded')).toBe('false')
+ expect(screen.queryByRole('textbox',{name:'جستجوی درخواست'})).toBeNull()
+ fireEvent.click(toggle)
+ expect((screen.getByRole('textbox',{name:'جستجوی درخواست'}) as HTMLInputElement).value).toBe('ولنجک')
+ fireEvent.click(toggle)
+ fireEvent.click(toggle)
+ expect((screen.getByRole('textbox',{name:'جستجوی درخواست'}) as HTMLInputElement).value).toBe('ولنجک')
+})

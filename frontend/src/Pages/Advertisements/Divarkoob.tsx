@@ -1,3 +1,4 @@
+import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useCallback, useEffect, useState, type FormEvent} from 'react'
 import {useSearchParams} from 'react-router-dom'
 import {Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
@@ -225,10 +226,10 @@ export default function Divarkoob() {
                 <Stack spacing={1.4}>
                     <Typography fontWeight={900}>انتخاب پرونده</Typography>
                     {params.get('record') && <Button variant="contained" disabled={busy} onClick={()=>create(Number(params.get('record')))}>آماده‌سازی پروندهٔ انتخاب‌شده</Button>}
-                    <TextField select size="small" label="نوع پرونده" value={kind} onChange={event=>setKind(event.target.value)}>
+                    <FilterPanel><Stack spacing={1.4}><TextField select size="small" label="نوع پرونده" value={kind} onChange={event=>setKind(event.target.value)}>
                         <MenuItem value="files">فایل ملکی</MenuItem><MenuItem value="requests">درخواست ملک</MenuItem>
                     </TextField>
-                    <TextField size="small" label="جست‌وجوی عنوان پرونده" value={search} onChange={event=>setSearch(event.target.value)}/>
+                    <TextField size="small" label="جست‌وجوی عنوان پرونده" value={search} onChange={event=>setSearch(event.target.value)}/></Stack></FilterPanel>
                     <Stack spacing={0.5} sx={{maxHeight:215,overflowY:'auto'}}>
                         {records.map(record=><Button key={record.id} disabled={busy||!state} onClick={()=>create(record.id)} sx={{justifyContent:'start',textAlign:'start'}}>
                             {record.title || [record.propertyType,record.city].filter(Boolean).join(' · ') || 'پرونده'} · {fa(record.id)}
