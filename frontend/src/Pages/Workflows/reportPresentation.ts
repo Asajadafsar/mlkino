@@ -1,3 +1,4 @@
+import {isRemovedPanelSectionLink} from '../../Core/RemovedPanelSections'
 import {dateTime, digits, label, persianNumber, WorkflowRow} from './workflowClient'
 
 export type ReportType = 'operations' | 'agencies' | 'experts' | 'finance'
@@ -27,8 +28,16 @@ export function reportValidation(filters: ReportFilters) {
   if (filters.period === 'custom' && filters.date_from > filters.date_to) return 'تاریخ پایان باید پس از شروع باشد.'
   return ''
 }
-export function reportQuery(filters: ReportFilters) {
-  return Object.fromEntries(Object.entries({...filters, period: filters.period === 'custom' ? 'month' : filters.period})
+export function visibleOperationFilters(filters = '') {
+  const types = {op: 'or', rules: ['فایل ملکی', 'درخواست ملک', 'بازدید', 'قرارداد', 'پیگیری', 'مخاطب CRM'].map(value => ({field: 'type', op: 'eq', value}))}
+  try {
+    return JSON.stringify(filters ? {op: 'and', rules: [types, JSON.parse(filters)]} : types)
+  } catch {
+    return filters
+  }
+}
+export function reportQuery(filters: ReportFilters, report?: ReportType) {
+  return Object.fromEntries(Object.entries({...filters, ...(report === 'operations' ? {filters: visibleOperationFilters(filters.filters)} : {}), period: filters.period === 'custom' ? 'month' : filters.period})
     .filter(([key, value]) => value !== '' && (!['date_from', 'date_to'].includes(key) || filters.period === 'custom')))
 }
 export const reportLabel = (value: any) => ({active:'فعال',inactive:'غیرفعال',archived:'بایگانی‌شده'} as Record<string,string>)[String(value)] || label(value)
@@ -53,6 +62,7 @@ export const reportLink = (row: WorkflowRow, report: ReportType) => {
   if (report === 'experts') return '/users/expert/' + row.id
   if (report === 'finance') return '/finance'
   const url = String(row.record_url || '')
+  if (isRemovedPanelSectionLink(url)) return ''
   const match = url.match(/^\/(files|requests)\/(\d+)$/)
   return match ? `/${match[1]}?demo=0&detail=${match[2]}` : url.startsWith('/') && !url.startsWith('//') ? url : ''
 }

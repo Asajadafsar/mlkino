@@ -97,7 +97,6 @@ const Reports=lazy(()=>import('../Workflows/Reports').then(m=>({default:m.Report
 const WorkflowPage=lazy(()=>import('../Workflows/WorkflowPage').then(m=>({default:m.WorkflowPage})))
 const Divarkoob=lazy(()=>import('../Advertisements/Divarkoob'))
 const WorkflowOverview=lazy(()=>import('../Workflows/WorkflowOverview').then(m=>({default:m.WorkflowOverview})))
-const RoutingSettings=lazy(()=>import('../Workflows/RoutingSettings').then(m=>({default:m.RoutingSettings})))
 const SmsMonitoring=lazy(()=>import("../Settings/SmsMonitoring"))
 const FinancialSettings=lazy(()=>import('../Workflows/FinancialSettings').then(m=>({default:m.FinancialSettings})))
 const WorkspaceRoles=lazy(()=>import('../Workflows/WorkspaceRoles').then(m=>({default:m.WorkspaceRoles})))
@@ -264,14 +263,12 @@ export function Home(props) {
                         <Route path="reports" element={<Reports/>}/>
                         <Route path="workflows" element={<WorkflowOverview/>}/>
                         <Route path="crm" element={<WorkflowPage section="contacts"/>}/>
-                        <Route path="assignments" element={<WorkflowPage section="assignments"/>}/>
                         <Route path="favorites" element={<WorkflowPage section="favorites"/>}/>
                         <Route path="visits" element={<WorkflowPage section="visits"/>}/>
                         <Route path="visit-slots" element={<WorkflowPage section="visit-slots"/>}/>
                         <Route path="finance" element={<WorkflowPage section="finance"/>}/>
                         <Route path="financial-settings" element={<FinancialSettings/>}/>
                         <Route path="offers" element={<WorkflowPage section="offers"/>}/>
-                        <Route path="routing-settings" element={<RoutingSettings/>}/>
                         <Route path="sms-monitoring" element={<SmsMonitoring/>}/>
                         <Route path="workspace-roles" element={<WorkspaceRoles/>}/>
 

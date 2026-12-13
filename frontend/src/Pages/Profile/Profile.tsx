@@ -1,3 +1,4 @@
+import {isRemovedPanelSectionLink} from '../../Core/RemovedPanelSections'
 import {useCallback,useContext,useEffect,useRef,useState} from 'react'
 import {Alert, Box, Button, Chip, CircularProgress, Divider, Grid, ListItemButton, ListItemIcon, Paper, Stack, Switch, Typography} from '@mui/material'
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded'
@@ -47,7 +48,7 @@ export default function Profile(){
   setSectionBusy(true);setError('')
   try{
    if(['security','sessions'].includes(tab)){const data=await request('sessions');setDevices(data.results)}
-   if(['notifications','privacy'].includes(tab)){setPreferences(await request('preferences'));if(tab==='notifications'){const data=await request('notifications');setNotices(data.results)}}
+   if(['notifications','privacy'].includes(tab)){setPreferences(await request('preferences'));if(tab==='notifications'){const data=await request('notifications');setNotices(data.results.filter((notice:any)=>!isRemovedPanelSectionLink(notice.link || '')))}}
    if(tab==='activity'){const data=await request('activity');setActivities(data.results)}
   }catch(error:any){setError(error.message||'دریافت اطلاعات انجام نشد.')}finally{setSectionBusy(false)}
  },[readonly,tab])
