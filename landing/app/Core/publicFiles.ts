@@ -7,7 +7,7 @@ type CatalogFile = Omit<Partial<PropertyType>, "buildYear"> & {
   workPhone?: string | null;
   expert?: {id: number; name: string; work_phone: string | null; profile_available?: boolean};
   office?: {name: string};
-  external_links?: {telegram?: string; instagram?: string; eitaa?: string};
+  external_links?: {telegram?: string; instagram?: string; eitaa?: string; virtual_tour?: string; other?: string};
 };
 
 export function toPublicFile(row: CatalogFile): PropertyType {
@@ -53,6 +53,10 @@ export function toPublicFile(row: CatalogFile): PropertyType {
     contactPhone: undefined,
     requesterPhone: undefined,
     virtualTourLink: "",
+    externalLinks: {
+      virtualTour: row.external_links?.virtual_tour,
+      other: row.external_links?.other,
+    },
     virtualTourUrl: row.external_links ? {
       telegram: row.external_links.telegram || "", instagram: row.external_links.instagram || "", eitaa: row.external_links.eitaa || "",
     } : undefined,
