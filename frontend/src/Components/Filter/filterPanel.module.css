@@ -1,0 +1,12 @@
+.panel{min-width:0;width:100%;flex:1 1 auto}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 10px;border-width:1px;border-style:solid;border-radius:13px}
+.heading .toggle:global(.MuiButton-root){display:flex;justify-content:flex-start;gap:8px;min-height:40px;padding:8px 10px;background:transparent;box-shadow:none;border:0;border-radius:9px;font-size:13px;font-weight:700;line-height:1.9;flex:1 1 auto;text-align:start}
+.toggle :global(.MuiButton-startIcon){margin-inline:0 0}
+.toggle :global(.MuiButton-endIcon){margin-inline-start:auto;margin-inline-end:0}
+.toggle svg{font-size:21px}
+.toggle :global(.MuiButton-endIcon) svg{transition:transform 150ms ease}
+.rotated{transform:rotate(180deg)}
+.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.body{padding-top:12px;min-width:0}
+@media(max-width:599px){.heading{padding:5px 8px;gap:6px}.heading .toggle:global(.MuiButton-root){min-height:42px;font-size:12px;padding:8px}.actions{gap:6px;max-width:100%}.body{padding-top:10px}}
+@media(prefers-reduced-motion:reduce){.toggle svg{transition:none!important}}

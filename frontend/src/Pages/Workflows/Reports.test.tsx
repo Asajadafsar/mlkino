@@ -17,12 +17,12 @@ test('reports retain real API data, scoped chart queries and read-only detail li
  expect(api.post).not.toHaveBeenCalled()
 })
 test('invalid ranges stop API loads and column selection retains at least one column',async()=>{
- show();await screen.findByText('آپارتمان تست');fireEvent.change(screen.getByRole('textbox',{name:'حداقل قیمت (تومان)'}),{target:{value:'100'}});fireEvent.change(screen.getByRole('textbox',{name:'حداکثر قیمت (تومان)'}),{target:{value:'10'}})
+ show();await screen.findByText('آپارتمان تست');fireEvent.click(screen.getByRole('button',{name:'جستجو و فیلترهای گزارش'}));fireEvent.change(screen.getByRole('textbox',{name:'حداقل قیمت (تومان)'}),{target:{value:'100'}});fireEvent.change(screen.getByRole('textbox',{name:'حداکثر قیمت (تومان)'}),{target:{value:'10'}})
  expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeInTheDocument();expect(screen.getByRole('button',{name:'خروجی CSV'})).toBeDisabled()
  fireEvent.click(screen.getByRole('button',{name:'پاک‌کردن فیلترها'}));await screen.findByText('آپارتمان تست');fireEvent.click(screen.getByRole('button',{name:'ستون‌ها'}));const menu=screen.getByRole('menu');fireEvent.click(within(menu).getByText('عنوان'));expect(within(menu).getAllByRole('checkbox').filter(input=>(input as HTMLInputElement).checked)).toHaveLength(3)
 })
 test('filter saving preserves report and conditions in the existing API',async()=>{
- show('agency');await screen.findByText('آپارتمان تست');fireEvent.click(screen.getByRole('button',{name:'ذخیره فیلتر'}));fireEvent.change(screen.getByRole('textbox',{name:'نام فیلتر'}),{target:{value:'گزارش ماهانه'}});fireEvent.click(screen.getByRole('button',{name:'ذخیره فیلتر جاری'}));await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/saved-filters/',expect.objectContaining({name:'گزارش ماهانه',report:'operations',filters:expect.objectContaining({period:'month'})})));await screen.findByText('فیلتر در حساب شما ذخیره شد.')
+ show('agency');await screen.findByText('آپارتمان تست');fireEvent.click(screen.getByRole('button',{name:'جستجو و فیلترهای گزارش'}));fireEvent.click(screen.getByRole('button',{name:'ذخیره فیلتر'}));fireEvent.change(screen.getByRole('textbox',{name:'نام فیلتر'}),{target:{value:'گزارش ماهانه'}});fireEvent.click(screen.getByRole('button',{name:'ذخیره فیلتر جاری'}));await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/saved-filters/',expect.objectContaining({name:'گزارش ماهانه',report:'operations',filters:expect.objectContaining({period:'month'})})));await screen.findByText('فیلتر در حساب شما ذخیره شد.')
 })
 test('date presets discard stale custom dates, Persian numbers format and CSV formulas escape',()=>{
  expect(reportQuery({...initialReportFilters,date_from:'2026-01-01',date_to:'2026-01-02'})).not.toHaveProperty('date_from')

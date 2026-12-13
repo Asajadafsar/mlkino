@@ -6,7 +6,7 @@ jest.setTimeout(20000)
 beforeEach(()=>localStorage.clear())
 test('follow-up reference view searches rows, opens details, and edits the selected record',async()=>{
  const save=jest.fn();render(<EstateActivityList kind="follow-ups" rows={rows} onSave={save}/>);
- expect(screen.getByRole('heading',{name:'مدیریت پیگیری‌ها'})).toBeTruthy();fireEvent.change(screen.getByRole('textbox',{name:'جستجو در پیگیری‌ها…'}),{target:{value:'سالاریه'}});expect(screen.queryByText('ویلای چمران')).toBeNull();
+ expect(screen.getByRole('heading',{name:'مدیریت پیگیری‌ها'})).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'جستجو و فیلترها'}));fireEvent.change(screen.getByRole('textbox',{name:'جستجو در پیگیری‌ها…'}),{target:{value:'سالاریه'}});expect(screen.queryByText('ویلای چمران')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'مشاهده جزئیات'}));expect(screen.getByRole('dialog')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'بستن'}));
  fireEvent.click(await screen.findByRole('button',{name:'ویرایش آپارتمان سالاریه'}));const dialog=screen.getByRole('dialog');fireEvent.change(within(dialog).getByLabelText(/نام ملک/),{target:{value:'آپارتمان ویرایش‌شده'}});fireEvent.click(within(dialog).getByRole('button',{name:'ذخیره'}));expect(save).toHaveBeenCalledWith(expect.objectContaining({id:1,file_name:'آپارتمان ویرایش‌شده'}))
 })

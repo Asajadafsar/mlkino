@@ -9,7 +9,7 @@ import {GATE_CONTRACT_TYPE_OPTIONS,LAND_USE_OPTIONS,PROPERTY_TYPE_OPTIONS,STATUS
 import FileInput from './FileInput'
 import {fileDemoStore} from './fileDemoStore'
 export default function FileFilters({values,onChange,onReset,count,demo=false}:{values:Record<string,string>;onChange:(patch:Record<string,string>)=>void;onReset:()=>void;count:number;demo?:boolean}){
- const [open,setOpen]=useState(true)
+ const [open,setOpen]=useState(false)
  const {options,error}=useGeographyFilters(values,demo)
  const select=(field:string,label:string,options:string[],disabled=false,change=(value:string)=>onChange({[field]:value,...(field==='propertyType'?{landUse:''}:{})}))=><FileInput select key={field} label={label} value={values[field]||''} disabled={disabled} SelectProps={{native:true}} onChange={e=>change(e.target.value)}><option value="">همه</option>{Array.from(new Set([...(values[field]?[values[field]]:[]),...options])).map(o=><option key={o} value={o}>{/^\d+$/.test(o)?Number(o).toLocaleString('fa-IR'):o}</option>)}</FileInput>
  const digits=(s:string)=>s.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)-(c>='۰'?1776:1632))).replace(/[^0-9]/g,'')
