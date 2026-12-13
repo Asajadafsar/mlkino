@@ -168,7 +168,7 @@
 .mediaActions{display:flex;flex-wrap:wrap;gap:10px}
 .mediaActions>a,.mediaActions>button{width:auto;min-height:44px;font-size:12px}
 @media(max-width:699px){.mediaActions{flex-direction:column}.mediaActions>a,.mediaActions>button{width:100%}}
-.advisorAvatar{display:grid;place-items:center;width:54px;height:54px;border:1px solid #dfe8f9;border-radius:17px;background:#edf3ff;color:#4f75b4;flex-shrink:0;font-size:23px;font-weight:800}
+.advisorHeading .advisorAvatar{display:grid;place-items:center;width:54px;height:54px;border:1px solid #dfe8f9;border-radius:17px;background:#edf3ff;color:#4f75b4;flex-shrink:0;font-size:23px;font-weight:800}
 .galleryEmpty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;height:100%;padding:64px 24px;text-align:center;background:linear-gradient(135deg,#f5f8ff,#eef2fa);color:#6881a7}
 .galleryEmpty>svg{font-size:48px;color:#99afd3}.galleryEmpty p{font-size:15px;line-height:2;font-weight:700}.galleryEmpty span{font-size:12px;line-height:2}
 
@@ -177,3 +177,9 @@
 @media(min-width:1100px) and (max-width:1199px){.page{padding-inline:20px}}
 @media(max-width:599px){.page{padding-inline:16px}}
 @media(max-width:359px){.page{padding-inline:12px}}
+
+.advisorOffice{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #e6ecf7;border-radius:12px;background:#f7f9fd}
+.advisorOffice>svg{font-size:21px;color:#6586bc;flex-shrink:0;margin-top:3px}
+.advisorOffice>div{display:grid;gap:3px;min-width:0}
+.advisorOffice span{font-size:11px;color:var(--detail-muted);line-height:1.9}
+.advisorOffice strong{font-size:13px;font-weight:700;line-height:1.9;overflow-wrap:anywhere}

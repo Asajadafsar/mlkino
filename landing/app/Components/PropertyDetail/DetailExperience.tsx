@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Dialog, IconButton, Snackbar, TextField, useMediaQuery } from "@mui/material";
+import { Avatar, Dialog, IconButton, Snackbar, TextField, useMediaQuery } from "@mui/material";
 import LocationOnOutlined from "@mui/icons-material/LocationOnOutlined";
 import WorkspacePremiumOutlined from "@mui/icons-material/WorkspacePremiumOutlined";
 import CalendarMonthOutlined from "@mui/icons-material/CalendarMonthOutlined";
@@ -118,7 +118,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
   const district = Array.isArray(data.district) ? data.district.join("، ") : data.district;
   const title = isRequest ? data.title || `درخواست ${data.contractType} ${data.propertyType}` : propertyTitle(data);
   const chatEnabled = isRequest || data.allowOnlineChat !== false;
-  const name = data.advisorName || data.agencyName || data.assignedTo || "کارشناس ملکینو";
+  const name = data.advisorName || "مسئول پرونده";
   const catalog = usePublicFiles(new URLSearchParams({propertyType: data.propertyType, page_size: "5"}).toString());
   const related = (catalog?.data?.items || []).filter(item => item.id !== data.id).slice(0, 4);
   const photos = data.images.filter((image): image is string => typeof image === "string");
@@ -282,8 +282,9 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
       <aside className={styles.sidebar} aria-label="ارتباط با کارشناس">
         <section id="detail-contact" className={styles.advisor}>
           <p className={styles.eyebrow}>{isRequest ? "برای معرفی ملک مناسب" : "برای اطلاعات بیشتر و هماهنگی"}</p>
-          <div className={styles.advisorHeading}><span className={styles.advisorAvatar} aria-hidden="true">{name.trim().charAt(0)}</span><div><h2>{name}</h2><p>{isRequest ? "مسئول انتشار درخواست" : "کارشناس املاک"}</p></div></div>
-          <div className={styles.advisorMeta}><VerifiedUserOutlined /><span>{data.agencyName || "ملکینو"}</span><span>کد {formatNumber(data.id)}</span></div>
+          <div className={styles.advisorHeading}><Avatar src={data.advisorAvatar || undefined} alt={name} className={styles.advisorAvatar}>{name.trim().charAt(0)}</Avatar><div><h2>{name}</h2><p>{data.advisorRole === "agency" ? "دفتر املاک مسئول" : isRequest ? "مسئول انتشار درخواست" : "کارشناس املاک"}</p></div></div>
+          <div className={styles.advisorOffice}><ApartmentOutlined /><div><span>{data.advisorRole === "agency" ? "نام املاک" : "املاک محل فعالیت"}</span><strong>{data.agencyName || "نام املاک ثبت نشده است"}</strong></div></div>
+          <div className={styles.advisorMeta}><span>کد {isRequest ? "درخواست" : "فایل"}</span><span>{formatNumber(data.id)}</span></div>
           <div className={styles.advisorActions}><ExpertContact propertyId={data.id} label={isRequest ? "تماس با مسئول پرونده" : "تماس با کارشناس"} className={styles.blueButton} /></div>
           {chatEnabled && <a className={styles.softButton} href={PANEL_CHAT_URL}><ChatOutlined />گفتگو در ملکینو</a>}
           {!isRequest && data.advisorId && <a className={styles.profileLink} href={`${process.env.NEXT_PUBLIC_PANEL_URL || "https://mlkino.com/panel"}/expert-profile/${data.advisorId}`}>مشاهده پروفایل کارشناس<ChevronLeftRounded /></a>}
