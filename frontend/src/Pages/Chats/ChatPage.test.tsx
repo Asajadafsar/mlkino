@@ -47,11 +47,17 @@ function showMessageActions(rows:any[]=[ownMessage,peerMessage]){
  (DataProvider.get as jest.Mock).mockImplementation(async path=>({data:path.includes('messages')?{results:rows,has_more:false}:chat}))
  show()
 }
-test('message deletion is inside the options menu and closing it does not delete',async()=>{
+function openOwnMenu(){fireEvent.contextMenu(screen.getByRole('group',{name:'پیام شما',exact:true}),{clientX:120,clientY:180})}
+function touch(element:HTMLElement,type:string,x=120,y=180){
+ const event=new MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y})
+ Object.defineProperties(event,{pointerType:{value:'touch'},pointerId:{value:1},isPrimary:{value:true}})
+ fireEvent(element,event)
+}
+test('message context menu replaces permanent icons and closing it does not delete',async()=>{
  showMessageActions();await screen.findByText(ownMessage.body)
  expect(screen.queryByRole('button',{name:'حذف پیام',exact:true})).toBeNull()
- expect(screen.getAllByRole('button',{name:'گزینه‌های پیام',exact:true})).toHaveLength(1)
- fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ expect(screen.queryByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeNull()
+ openOwnMenu()
  const menu=await screen.findByRole('menu',{name:'گزینه‌های پیام'})
  expect(within(menu).getByRole('menuitem',{name:'حذف پیام',exact:true})).toBeVisible()
  fireEvent.keyDown(menu,{key:'Escape'})
@@ -63,12 +69,12 @@ test('deleting from the menu targets only the own message and prevents duplicate
  let finish!:(value:unknown)=>void
  ;(DataProvider.delete as jest.Mock).mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
  showMessageActions();await screen.findByText(ownMessage.body)
- fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ openOwnMenu()
  const action=await screen.findByRole('menuitem',{name:'حذف پیام',exact:true})
  fireEvent.click(action);fireEvent.click(action)
  expect(DataProvider.delete).toHaveBeenCalledTimes(1)
  expect(DataProvider.delete).toHaveBeenCalledWith('chats/1/messages/9/')
- expect(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeDisabled()
+ expect(screen.getByRole('group',{name:'پیام شما',exact:true})).toHaveAttribute('aria-busy','true')
  await act(async()=>{finish({data:{}})})
  expect(await screen.findByText('این پیام حذف شده است')).toBeVisible()
  expect(screen.getByText(peerMessage.body)).toBeVisible()
@@ -78,12 +84,12 @@ test('deleting from the menu targets only the own message and prevents duplicate
 test('failed deletion keeps the message available and permits retry from the menu',async()=>{
  (DataProvider.delete as jest.Mock).mockRejectedValueOnce(Error('حذف انجام نشد')).mockResolvedValueOnce({data:{}})
  showMessageActions();await screen.findByText(ownMessage.body)
- fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ openOwnMenu()
  fireEvent.click(await screen.findByRole('menuitem',{name:'حذف پیام',exact:true}))
  expect(await screen.findByRole('alert')).toHaveTextContent('حذف انجام نشد')
  expect(screen.getByText(ownMessage.body)).toBeVisible()
- await waitFor(()=>expect(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeEnabled())
- fireEvent.click(screen.getByRole('button',{name:'گزینه‌های پیام',exact:true}))
+ await waitFor(()=>expect(screen.getByRole('group',{name:'پیام شما',exact:true})).not.toHaveAttribute('aria-busy'))
+ openOwnMenu()
  fireEvent.click(await screen.findByRole('menuitem',{name:'حذف پیام',exact:true}))
  expect(await screen.findByText('این پیام حذف شده است')).toBeVisible()
  expect(DataProvider.delete).toHaveBeenCalledTimes(2)
@@ -92,5 +98,63 @@ test('peer messages and deleted own messages do not offer message actions',async
  showMessageActions([{...ownMessage,deleted_at:'2026-11-21T10:03:00Z',body:''},peerMessage])
  await screen.findByText('این پیام حذف شده است')
  expect(screen.queryByRole('button',{name:'گزینه‌های پیام',exact:true})).toBeNull()
+ for(const group of screen.getAllByRole('group',{name:/پیام (شما|مخاطب)/}))fireEvent.contextMenu(group,{clientX:120,clientY:180})
  expect(screen.queryByRole('menuitem',{name:'حذف پیام',exact:true})).toBeNull()
+})
+
+test('keyboard users can open message options without a visible icon',async()=>{
+ showMessageActions();await screen.findByText(ownMessage.body)
+ const bubble=screen.getByRole('group',{name:'پیام شما',exact:true})
+ expect(bubble).toHaveAttribute('tabindex','0')
+ for(const keys of [{key:'Enter'},{key:'ContextMenu'},{key:'F10',shiftKey:true}]){
+  fireEvent.keyDown(bubble,keys)
+  const menu=await screen.findByRole('menu',{name:'گزینه‌های پیام'})
+  expect(within(menu).getByRole('menuitem',{name:'حذف پیام',exact:true})).toBeVisible()
+  fireEvent.keyDown(menu,{key:'Escape'})
+  await waitFor(()=>expect(screen.queryByRole('menu')).toBeNull())
+ }
+ expect(DataProvider.delete).not.toHaveBeenCalled()
+})
+test('holding a touch opens options on release without triggering deletion',async()=>{
+ showMessageActions();await screen.findByText(ownMessage.body)
+ const bubble=screen.getByRole('group',{name:'پیام شما',exact:true})
+ jest.useFakeTimers()
+ try{
+  touch(bubble,'pointerdown')
+  act(()=>{jest.advanceTimersByTime(600)})
+  fireEvent.contextMenu(bubble,{clientX:120,clientY:180})
+  expect(screen.queryByRole('menu')).toBeNull()
+  touch(bubble,'pointerup')
+  expect(screen.getByRole('menu',{name:'گزینه‌های پیام'})).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('menuitem',{name:'حذف پیام',exact:true}),{clientX:120,clientY:180,detail:1})
+  expect(screen.getByRole('menu',{name:'گزینه‌های پیام'})).toBeInTheDocument()
+  expect(DataProvider.delete).not.toHaveBeenCalled()
+ }finally{jest.useRealTimers()}
+})
+test('scroll movement, pointer cancellation and a short tap never open message options',async()=>{
+ showMessageActions();await screen.findByText(ownMessage.body)
+ const bubble=screen.getByRole('group',{name:'پیام شما',exact:true})
+ jest.useFakeTimers()
+ try{
+  touch(bubble,'pointerdown');touch(bubble,'pointermove',120,210)
+  act(()=>{jest.advanceTimersByTime(600)});touch(bubble,'pointerup',120,210)
+  expect(screen.queryByRole('menu')).toBeNull()
+  touch(bubble,'pointerdown');touch(bubble,'pointercancel')
+  act(()=>{jest.advanceTimersByTime(600)});touch(bubble,'pointerup')
+  expect(screen.queryByRole('menu')).toBeNull()
+  touch(bubble,'pointerdown');act(()=>{jest.advanceTimersByTime(100)});touch(bubble,'pointerup')
+  act(()=>{jest.advanceTimersByTime(600)})
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(DataProvider.delete).not.toHaveBeenCalled()
+ }finally{jest.useRealTimers()}
+})
+test('copying from the message menu preserves the message and never deletes it',async()=>{
+ const copy=jest.fn().mockResolvedValue(undefined)
+ Object.defineProperty(navigator,'clipboard',{value:{writeText:copy},configurable:true})
+ showMessageActions();await screen.findByText(ownMessage.body);openOwnMenu()
+ fireEvent.click(await screen.findByRole('menuitem',{name:'کپی متن',exact:true}))
+ expect(copy).toHaveBeenCalledWith(ownMessage.body)
+ expect(await screen.findByText('متن پیام کپی شد')).toBeVisible()
+ expect(screen.getByText(ownMessage.body)).toBeVisible()
+ expect(DataProvider.delete).not.toHaveBeenCalled()
 })

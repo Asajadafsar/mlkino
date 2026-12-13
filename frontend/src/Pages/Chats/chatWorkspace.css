@@ -30,14 +30,6 @@
     color: #9299a6;
     box-shadow: none;
 }
-.chat-message .chat-message-actions.MuiIconButton-root {
-    width: 24px;
-    height: 24px;
-    padding: 3px;
-    margin-inline-end: auto;
-    flex-shrink: 0;
-    border-radius: 7px;
-    opacity: .5;
-}
-.chat-message .chat-message-actions.MuiIconButton-root:hover,
-.chat-message .chat-message-actions.Mui-focusVisible {opacity: 1}
+.chat-message.mine .chat-bubble[tabindex] {cursor: context-menu;-webkit-touch-callout: none}
+.chat-message .chat-bubble:focus-visible {outline: 2px solid var(--mlkino-accent, #246bfd);outline-offset: 3px}
+.chat-message .chat-bubble[aria-busy="true"] {cursor: progress}
