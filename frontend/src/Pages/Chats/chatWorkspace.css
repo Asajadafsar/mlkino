@@ -30,3 +30,6 @@
     color: #9299a6;
     box-shadow: none;
 }
+.chat-inbox .chat-inbox-item:first-child {
+    margin-top: 12px !important;
+}
