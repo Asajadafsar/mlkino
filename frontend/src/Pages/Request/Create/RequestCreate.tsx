@@ -20,11 +20,11 @@ export function RequestCreate({
             title={'درخواست جدید'}
             resource={resource + '/'}
             buildRequestData={values => recordPayload(selfService ? {...values, publicationStatus:'pending'} : values)}
-            redirect={selfService ? 'assignments' : resource}
+            redirect={resource}
             formDetails={data}
-            buttonText={selfService ? 'ارسال برای ارجاع' : 'ذخیره'}
+            buttonText={selfService ? 'ارسال برای بررسی' : 'ذخیره'}
         >
-            {selfService && <Alert severity="info" sx={{mb: 2}}>درخواست ابتدا برای بررسی وارد سیستم ارجاع می‌شود و پس از پذیرش، مسئول پرونده می‌تواند آن را منتشر کند.</Alert>}
+            {selfService && <Alert severity="info" sx={{mb: 2}}>درخواست شما برای بررسی ثبت می‌شود و وضعیت آن در فهرست درخواست‌ها قابل مشاهده است.</Alert>}
             <PropertyRecordForm mode='request' property={data} setProperty={setData} resource={resource} />
         </CreatePage>
     )

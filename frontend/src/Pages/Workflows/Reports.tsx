@@ -53,7 +53,7 @@ export function Reports() {
   const [columnsAnchor, setColumnsAnchor] = useState<HTMLElement|null>(null), [hiddenColumns, setHiddenColumns] = useState<string[]>([])
   const [exporting, setExporting] = useState(false), [exportProgress, setExportProgress] = useState(0)
   const validation = reportValidation(filters)
-  const query = useMemo(() => reportQuery(filters), [filters]), key = JSON.stringify(query)
+  const query = useMemo(() => reportQuery(filters, report), [filters, report]), key = JSON.stringify(query)
   const chartKey = JSON.stringify({...query, ordering: '-created_at'})
   const columns = useMemo(() => data.columns?.length ? data.columns.map(c => ({key:c.key || c.field || '',label:c.label})).filter(c => c.key) : report === 'operations' ? fallbackColumns : [{key:'id',label:'شناسه'},{key:'created_at',label:'تاریخ ثبت'}], [data.columns,report])
   const visibleColumns = columns.filter(c => !hiddenColumns.includes(c.key))

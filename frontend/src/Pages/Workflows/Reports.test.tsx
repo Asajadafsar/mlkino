@@ -30,3 +30,9 @@ test('date presets discard stale custom dates, Persian numbers format and CSV fo
  expect(reportValidation({...initialReportFilters,period:'custom'})).toBeTruthy();expect(reportValidation({...initialReportFilters,priceFrom:'-1'})).toBeTruthy()
  expect(csvCell('=SUM(A1)')).toBe('"\'=SUM(A1)"');expect(reportCell({id:1,status:'active'},'status')).toBe('فعال');expect(reportLink({id:1,record_url:'//outside.test'},'operations')).toBe('')
 })
+
+test('retired referral report links cannot reopen removed panel sections',()=>{
+ for(const path of ['/assignments?referral=7','/routing-settings','/panel/assignments/7','https://mlkino.com/panel/assignments?referral=7'])
+  expect(reportLink({id:7,record_url:path},'operations')).toBe('')
+ expect(reportLink({id:7,record_url:'/visits?visit=7'},'operations')).toBe('/visits?visit=7')
+})

@@ -91,7 +91,6 @@ export const drawerItems: DrawerItemType[] = [
     {title:'امکانات پلن‌ها',groupId:'management',link:'plan-capabilities',role:UserRole.SUPERADMIN,icon:<DiamondIcon sx={iconStyle}/>},
     {title:'فایل‌های ملکی',link:'files',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
     {title:'درخواست فایل',link:'requests',role:'all',groupId:'estate',icon:<AddCircleOutlineIcon sx={iconStyle}/>},
-    {title:'سیستم ارجاع',link:'assignments',role:'all',groupId:'estate',icon:<TrackChangesIcon sx={iconStyle}/>},
     {title:'علاقه‌مندی‌ها',link:'favorites',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
     {title:'مالکین',link:'owners',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HomeWorkOutlinedIcon sx={iconStyle}/>},
     {title:'خریداران',link:'customers',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HandshakeIcon sx={iconStyle}/>},
