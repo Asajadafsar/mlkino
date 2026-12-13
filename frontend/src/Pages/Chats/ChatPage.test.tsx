@@ -29,3 +29,14 @@ test('a chat photo renders inline using its API URL even if a legacy message poi
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', {name:'بستن عکس'}))
 })
+
+test('new calls select a saved private contact and retain call integration',async()=>{
+ (DataProvider.get as jest.Mock).mockImplementation(async path=>({data:path==='chats/contacts/'?[chat.peer]:path.includes('messages')?{results:[],has_more:false}:chat}))
+ ;(DataProvider.post as jest.Mock).mockResolvedValue({data:chat})
+ show();await screen.findByRole('textbox',{name:'متن پیام'})
+ fireEvent.click(screen.getByRole('button',{name:'تماس جدید',exact:true}))
+ fireEvent.click(await screen.findByRole('button',{name:chat.peer.full_name,exact:true}))
+ await waitFor(()=>expect(call).toHaveBeenCalledWith(chat))
+ expect(DataProvider.post).toHaveBeenCalledWith('chats/',{data:{user_id:chat.peer.id}})
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+})

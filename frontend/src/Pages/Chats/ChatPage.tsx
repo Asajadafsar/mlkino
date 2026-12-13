@@ -1,6 +1,7 @@
+import NewConversationDialog from './NewConversationDialog'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useCallback, useContext, useEffect, useRef, useState} from 'react'
-import {Alert, Avatar, Badge, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, InputAdornment, ListItemButton, Paper, Stack, TextField, Tooltip, Typography} from '@mui/material'
+import {Alert, Avatar, Badge, Box, Button, Chip, CircularProgress, Divider, IconButton, InputAdornment, ListItemButton, Paper, Stack, TextField, Tooltip, Typography} from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import FileInput from '../Files/FileInput'
 import './chatWorkspace.css'
@@ -24,7 +25,7 @@ import {DataProvider} from '../../Core/DataProvider'
 import {CurrentUserContext} from '../../Core/CurrentUser'
 import {useRealtime} from '../../Core/RealtimeContext'
 import {ChatAttachment, PendingAttachment} from './ChatAttachment'
-import {ChatMessage, ChatPeer, Conversation, mergeMessages} from './types'
+import {ChatMessage, Conversation, mergeMessages} from './types'
 
 const roleNames: Record<string, string> = {superadmin: 'مدیریت', agency: 'املاکی', expert: 'کارشناس', user: 'کاربر'}
 const time = (date: string) => new Date(date).toLocaleTimeString('fa-IR', {hour: '2-digit', minute: '2-digit'})
@@ -51,9 +52,6 @@ export default function ChatPage() {
     const [showInfo,setShowInfo]=useState(false)
     const [newCall,setNewCall]=useState(false)
     const [newOpen, setNewOpen] = useState(false)
-    const [contacts, setContacts] = useState<ChatPeer[]>([])
-    const [contactSearch, setContactSearch] = useState('')
-    const [contactsLoading, setContactsLoading] = useState(false)
     const [hasMore, setHasMore] = useState(false)
     const [typing, setTyping] = useState(false)
     const bottom = useRef<HTMLDivElement>(null)
@@ -86,15 +84,6 @@ export default function ChatPage() {
         return () => {active = false; clearTimeout(typingTimer.current); setTyping(false)}
     }, [selectedId, markRead, connected])
     useEffect(() => {
-        if (!newOpen) return
-        let active = true
-        setContactsLoading(true)
-        const timer = setTimeout(() => {
-            DataProvider.get<ChatPeer[]>(`chats/contacts/?search=${encodeURIComponent(contactSearch)}`).then(response => {if (active) setContacts(response.data)}).catch(error => {if (active) setError(error.message)}).finally(() => {if (active) setContactsLoading(false)})
-        }, 250)
-        return () => {active = false; clearTimeout(timer)}
-    }, [newOpen, contactSearch])
-    useEffect(() => {
         if (!lastEvent || !selectedId) return
         const {event, data} = lastEvent
         if (Number(data.conversation) !== selectedId) return
@@ -110,10 +99,10 @@ export default function ChatPage() {
         }
     }, [lastEvent, selectedId, user.id, markRead])
     useEffect(() => {bottom.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'})}, [messages.length, typing])
-    const openConversation = async (peer: ChatPeer) => {
-        setError('')
-        try {const response = await DataProvider.post<Conversation>('chats/', {data: {user_id: peer.id}}); await reload(); setNewOpen(false); choose(response.data.id);if(newCall){startCall(response.data);setNewCall(false)}}
-        catch (error: any) {setError(error.message)}
+    const conversationStarted = (conversation: Conversation) => {
+        setError(''); setNewOpen(false); choose(conversation.id)
+        if (newCall) {startCall(conversation); setNewCall(false)}
+        void reload().catch(reason => setError(apiErrorMessage(reason, 'به‌روزرسانی فهرست گفتگوها انجام نشد.')))
     }
     const selectAttachment = (file?: File) => {
         if (!file) return
@@ -227,6 +216,7 @@ export default function ChatPage() {
                 {selected?<><div className="chat-contact-profile"><Avatar src={selected.peer.avatar||undefined}>{selected.peer.full_name?.[0]||'م'}</Avatar><strong>{selected.peer.full_name||'مخاطب'}</strong><span>{roleNames[selected.peer.role]||'کاربر'}</span></div><div className="chat-contact-actions"><Button disabled={!connected} onClick={()=>startCall(selected)}><CallOutlinedIcon/>تماس صوتی</Button><Button disabled={!connected} onClick={()=>startCall(selected,true)}><VideocamOutlinedIcon/>تماس تصویری</Button></div><section><h3>املاک و درخواست‌های مرتبط</h3>{selected.properties?.length?selected.properties.map(property=><Link className="chat-related-property" key={property.id} to={`/${property.kind==='request'?'requests':'files'}?demo=0&detail=${property.id}`}><ChatBubbleOutlineRoundedIcon/><div><strong>{property.title}</strong><small>{property.kind==='request'?'درخواست ملک':'فایل ملکی'} · مشاهده جزئیات</small></div></Link>):<p>ملک یا درخواستی به این گفتگو متصل نیست.</p>}</section><section><h3>پیوست‌های گفتگو</h3><p>{messages.filter(m=>!m.deleted_at&&m.attachment).length.toLocaleString('fa-IR')} پیوست در پیام‌های دریافت‌شده</p></section><section><h3>اقدامات سریع</h3><Button component={Link} to="/follow-ups">ثبت پیگیری</Button>{['superadmin','agency'].includes(user.role)&&<Button component={Link} to="/tasks/create">ایجاد وظیفه</Button>}</section><p className="chat-connection-note">{connected?'اتصال لحظه‌ای برقرار است':'در حال اتصال مجدد…'}</p></>:<div className="chat-contact-empty"><ChatBubbleOutlineRoundedIcon/><p>برای مشاهده اطلاعات مخاطب، یک گفتگو انتخاب کنید.</p></div>}
             </aside>
         </Paper>
-        <Dialog open={newOpen} onClose={() => setNewOpen(false)} fullWidth maxWidth="xs"><DialogTitle>{newCall?'انتخاب مخاطب برای تماس':'گفتگوی جدید'}</DialogTitle><DialogContent><FileInput label="جستجوی مخاطب" fullWidth autoFocus value={contactSearch} onChange={event => setContactSearch(event.target.value)} placeholder="جستجوی نام مخاطب…" sx={{my: 1}} />{contactsLoading ? <CircularProgress size={22} /> : contacts.length ? contacts.map(peer => <ListItemButton key={peer.id} onClick={() => openConversation(peer)} sx={{gap: 2, borderRadius: 2, mt: 1}}><Avatar src={peer.avatar || undefined}>{peer.full_name?.[0] || 'م'}</Avatar><Box><Typography>{peer.full_name || `کاربر #${peer.id}`}</Typography><Typography variant="caption" color="text.secondary">{roleNames[peer.role]}</Typography></Box></ListItemButton>) : <Typography color="text.secondary">مخاطبی پیدا نشد.</Typography>}</DialogContent></Dialog>
+        <NewConversationDialog open={newOpen} call={newCall} onClose={() => setNewOpen(false)} onStarted={conversationStarted}/>
+
     </Stack>
 }
