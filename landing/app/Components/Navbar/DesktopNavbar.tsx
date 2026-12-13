@@ -16,7 +16,7 @@ import AddRounded from "@mui/icons-material/AddRounded";
 import FavoriteBorderRounded from "@mui/icons-material/FavoriteBorderRounded";
 import LocationPickerModal, { type LocationValue } from "../ChooseCity/LocationPickerModal";
 import { CITY_BY_ID, PROVINCE_BY_ID } from "@/app/data/iran/geography";
-import { isNavActive } from "./nav-items";
+import { isNavActive, PANEL_REMINDERS_URL } from "./nav-items";
 import SubmitMenu from "./SubmitMenu";
 import styles from "./navbar.module.css";
 
@@ -57,7 +57,7 @@ export default function DesktopNavbar() {
         <div className={styles.actions}>
           <button type="button" className={styles.submitDesktop} onClick={event => setSubmitAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><AddRounded />{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}</button>
           <Link href="https://mlkino.com/panel/support" className={styles.iconLink} aria-label="چت و تماس"><ChatBubbleOutlineRounded /></Link>
-          <Link href="/reminders" className={styles.iconLink} aria-label="یادآوری‌ها"><NotificationsNoneRounded /><span className={styles.notificationDot} /></Link>
+          <a href={PANEL_REMINDERS_URL} className={styles.iconLink} aria-label="یادآوری‌ها"><NotificationsNoneRounded /><span className={styles.notificationDot} /></a>
           <Link href="https://mlkino.com/panel" className={styles.account} aria-label="ملکینوی من">{user?.avatar?<img src={user.avatar} alt="عکس پروفایل" width={38} height={38} style={{borderRadius:"50%",objectFit:"cover"}}/>:<PersonOutlineRounded />}<span><strong>{labelFor("nav.profile", "ملکینوی من")}</strong><small>{cityLabel}</small></span><KeyboardArrowDownRounded /></Link>
         </div>
       </div>

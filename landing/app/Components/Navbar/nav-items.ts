@@ -16,12 +16,14 @@ export type NavItem = {
   group: 'main' | 'account';
 };
 
+export const PANEL_REMINDERS_URL = 'https://mlkino.com/panel/reminders';
+
 export const NAV_ITEMS: NavItem[] = [
   { key: 'home', label: 'خانه', href: '/', icon: HomeIcon, activeIcon: HomeIcon, group: 'main' },
   { key: 'saved', label: 'علاقه‌مندی‌ها', href: '/saved', icon: FavoriteBorderRoundedIcon, activeIcon: FavoriteRoundedIcon, group: 'account' },
 
   { key: 'submit', label: 'ثبت', href: '/vip', icon: AddIcon, activeIcon: AddIcon, group: 'main' },
-  { key: 'support', label: 'یادآوری‌ها', href: '/reminders', icon: NotificationsNoneRounded, activeIcon: NotificationsNoneRounded, group: 'main' },
+  { key: 'support', label: 'یادآوری‌ها', href: PANEL_REMINDERS_URL, icon: NotificationsNoneRounded, activeIcon: NotificationsNoneRounded, group: 'main' },
   { key: 'profile', label: 'پروفایل', href: 'https://mlkino.com/panel', icon: PersonOutlineOutlinedIcon, activeIcon: PersonIcon, group: 'account' },
 ];
 
