@@ -25,3 +25,8 @@
 @media(min-width:900px){
     .chat-columns{height:calc(100dvh - 298px)!important;min-height:440px!important}
 }
+.chat-compose > .MuiButton-root.Mui-disabled {
+    background: #e5e7eb;
+    color: #9299a6;
+    box-shadow: none;
+}
