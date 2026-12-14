@@ -115,13 +115,13 @@ test('keyboard users can open message options without a visible icon',async()=>{
  }
  expect(DataProvider.delete).not.toHaveBeenCalled()
 })
-test('holding a touch opens options on release without triggering deletion',async()=>{
+test('a short mobile tap opens options without waiting or triggering deletion',async()=>{
  showMessageActions();await screen.findByText(ownMessage.body)
  const bubble=screen.getByRole('group',{name:'پیام شما',exact:true})
  jest.useFakeTimers()
  try{
   touch(bubble,'pointerdown')
-  act(()=>{jest.advanceTimersByTime(600)})
+  act(()=>{jest.advanceTimersByTime(50)})
   fireEvent.contextMenu(bubble,{clientX:120,clientY:180})
   expect(screen.queryByRole('menu')).toBeNull()
   touch(bubble,'pointerup')
@@ -131,7 +131,7 @@ test('holding a touch opens options on release without triggering deletion',asyn
   expect(DataProvider.delete).not.toHaveBeenCalled()
  }finally{jest.useRealTimers()}
 })
-test('scroll movement, pointer cancellation and a short tap never open message options',async()=>{
+test('scroll movement and pointer cancellation never open message options',async()=>{
  showMessageActions();await screen.findByText(ownMessage.body)
  const bubble=screen.getByRole('group',{name:'پیام شما',exact:true})
  jest.useFakeTimers()
@@ -142,12 +142,30 @@ test('scroll movement, pointer cancellation and a short tap never open message o
   touch(bubble,'pointerdown');touch(bubble,'pointercancel')
   act(()=>{jest.advanceTimersByTime(600)});touch(bubble,'pointerup')
   expect(screen.queryByRole('menu')).toBeNull()
-  touch(bubble,'pointerdown');act(()=>{jest.advanceTimersByTime(100)});touch(bubble,'pointerup')
-  act(()=>{jest.advanceTimersByTime(600)})
-  expect(screen.queryByRole('menu')).toBeNull()
   expect(DataProvider.delete).not.toHaveBeenCalled()
  }finally{jest.useRealTimers()}
 })
+
+test('desktop and laptop left clicks do not open options while right click does',async()=>{
+ showMessageActions();await screen.findByText(ownMessage.body)
+ const bubble=screen.getByRole('group',{name:'پیام شما',exact:true})
+ const down=new MouseEvent('pointerdown',{bubbles:true,clientX:120,clientY:180})
+ Object.defineProperties(down,{pointerType:{value:'mouse'},pointerId:{value:1},isPrimary:{value:true}})
+ fireEvent(bubble,down);touch(bubble,'pointerup');fireEvent.click(bubble)
+ expect(screen.queryByRole('menu')).toBeNull()
+ openOwnMenu()
+ expect(await screen.findByRole('menu',{name:'گزینه‌های پیام'})).toBeVisible()
+ expect(DataProvider.delete).not.toHaveBeenCalled()
+})
+test('tapping an attachment opens its preview without opening the message menu',async()=>{
+ showMessageActions([{...ownMessage,attachment:'/api/panel/chats/1/messages/9/attachment/',attachment_type:'image'}])
+ const preview=await screen.findByRole('button',{name:'باز کردن عکس گفتگو'})
+ touch(preview,'pointerdown');touch(preview,'pointerup');fireEvent.click(preview)
+ expect(await screen.findByRole('dialog')).toBeVisible()
+ expect(screen.queryByRole('menu')).toBeNull()
+ expect(DataProvider.delete).not.toHaveBeenCalled()
+})
+
 test('copying from the message menu preserves the message and never deletes it',async()=>{
  const copy=jest.fn().mockResolvedValue(undefined)
  Object.defineProperty(navigator,'clipboard',{value:{writeText:copy},configurable:true})

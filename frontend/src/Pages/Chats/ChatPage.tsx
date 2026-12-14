@@ -50,8 +50,8 @@ export default function ChatPage() {
     const [deletingId, setDeletingId] = useState<number | null>(null)
     const deletePending = useRef(false)
     const [copyNotice, setCopyNotice] = useState(false)
-    const releasedHold = useRef<{x: number; y: number; until: number} | null>(null)
-    const hold = useRef<{timer: ReturnType<typeof setTimeout>; x: number; y: number; pointerId: number; ready: boolean; message: ChatMessage} | null>(null)
+    const releasedTouch = useRef<{x: number; y: number; until: number} | null>(null)
+    const touchPress = useRef<{x: number; y: number; pointerId: number; message: ChatMessage} | null>(null)
     const [showInfo,setShowInfo]=useState(false)
     const [newCall,setNewCall]=useState(false)
     const [newOpen, setNewOpen] = useState(false)
@@ -64,13 +64,12 @@ export default function ChatPage() {
     const lastTyping = useRef(0)
     const selectedRef = useRef(selectedId)
     selectedRef.current = selectedId
-    const cancelHold = useCallback(() => {if (hold.current) clearTimeout(hold.current.timer); hold.current = null}, [])
+    const cancelTouchPress = useCallback(() => {touchPress.current = null}, [])
     const openMessageMenu = (message: ChatMessage, left: number, top: number) => {
-        cancelHold()
+        cancelTouchPress()
         if (deletePending.current || message.sender !== user.id || message.deleted_at || selectedRef.current !== message.conversation) return
         setMessageMenu({message, position: {left: Math.max(8, left), top: Math.max(8, top)}})
     }
-    useEffect(() => cancelHold, [cancelHold])
     const choose = (id: number) => setParams({conversation: String(id)})
     const markRead = useCallback(async (rows: ChatMessage[], id: number) => {
         const unread = rows.filter(message => message.sender !== user.id && !message.read_at)
@@ -78,7 +77,7 @@ export default function ChatPage() {
         try {await DataProvider.post(`chats/${id}/read/`, {data: {last_message_id: Math.max(...rows.map(message => message.id))}}); await reload()}
         catch { /* Messages stay available; the next connection retries read status. */ }
     }, [user.id, reload])
-    useEffect(() => {setSelected(null); setMessages([]); setBody(''); setAttachment(null);setShowInfo(false);setMessageMenu(null);cancelHold()}, [selectedId, cancelHold])
+    useEffect(() => {setSelected(null); setMessages([]); setBody(''); setAttachment(null);setShowInfo(false);setMessageMenu(null);cancelTouchPress()}, [selectedId, cancelTouchPress])
     useEffect(() => {
         let active = true
         if (!selectedId) {setSelected(null); setMessages([]); return}
@@ -101,7 +100,7 @@ export default function ChatPage() {
             setMessages(previous => mergeMessages(previous, [data]))
             if (!document.hidden) markRead([data], selectedId)
         } else if (event === 'chat.message.deleted') {
-            if (hold.current?.message.id === data.message_id) cancelHold()
+            if (touchPress.current?.message.id === data.message_id) cancelTouchPress()
             setMessageMenu(current => current?.message.id === data.message_id ? null : current)
             setMessages(previous => previous.map(message => message.id === data.message_id ? {...message, body: '', attachment: null, deleted_at: new Date().toISOString()} : message))
         } else if (event === 'chat.message.read') {
@@ -109,7 +108,7 @@ export default function ChatPage() {
         } else if (event === 'chat.typing' && data.sender?.id !== user.id) {
             setTyping(Boolean(data.is_typing)); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTyping(false), 2500)
         }
-    }, [lastEvent, selectedId, user.id, markRead, cancelHold])
+    }, [lastEvent, selectedId, user.id, markRead, cancelTouchPress])
     useEffect(() => {bottom.current?.scrollIntoView({behavior: 'smooth', block: 'nearest'})}, [messages.length, typing])
     const conversationStarted = (conversation: Conversation) => {
         setError(''); setNewOpen(false); choose(conversation.id)
@@ -193,23 +192,21 @@ export default function ChatPage() {
                             const mine = message.sender === user.id
                             return <Stack className={mine?"chat-message mine":"chat-message theirs"} key={message.id} direction="row" alignSelf={mine ? 'flex-start' : 'flex-end'} sx={{maxWidth: '85%'}} alignItems="center">
                                 <Box className="chat-bubble" role="group" aria-label={mine ? 'پیام شما' : 'پیام مخاطب'} tabIndex={mine && !message.deleted_at ? 0 : undefined}
-                                    title={mine && !message.deleted_at ? 'گزینه‌های پیام: راست‌کلیک یا نگه‌داشتن؛ با صفحه‌کلید Enter' : undefined}
+                                    title={mine && !message.deleted_at ? 'گزینه‌های پیام: لمس در موبایل، راست‌کلیک در دسکتاپ؛ با صفحه‌کلید Enter' : undefined}
                                     aria-haspopup={mine && !message.deleted_at ? 'menu' : undefined} aria-expanded={messageMenu?.message.id === message.id ? true : undefined}
                                     aria-controls={messageMenu?.message.id === message.id ? 'chat-message-actions-menu' : undefined} aria-busy={deletingId === message.id || undefined}
-                                    onContextMenu={mine && !message.deleted_at ? event => {event.preventDefault(); if (!hold.current) openMessageMenu(message, event.clientX, event.clientY)} : undefined}
+                                    onContextMenu={mine && !message.deleted_at ? event => {event.preventDefault(); if (!touchPress.current) openMessageMenu(message, event.clientX, event.clientY)} : undefined}
                                     onKeyDown={mine && !message.deleted_at ? event => {
                                         if (event.target !== event.currentTarget || !(['Enter', ' ', 'ContextMenu'].includes(event.key) || (event.key === 'F10' && event.shiftKey))) return
                                         event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); openMessageMenu(message, box.left + box.width / 2, box.top + box.height / 2)
                                     } : undefined}
                                     onPointerDown={mine && !message.deleted_at ? event => {
                                         if (!['touch', 'pen'].includes(event.pointerType) || event.isPrimary === false || deletePending.current || (event.target as HTMLElement).closest('button,a,input,audio,video')) return
-                                        cancelHold(); const pointerId = event.pointerId
-                                        hold.current = {pointerId, message, x: event.clientX, y: event.clientY, ready: false,
-                                            timer: setTimeout(() => {if (hold.current?.pointerId === pointerId) hold.current.ready = true}, 500)}
+                                        touchPress.current = {pointerId: event.pointerId, message, x: event.clientX, y: event.clientY}
                                     } : undefined}
-                                    onPointerMove={event => {if (hold.current && Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > 10) cancelHold()}}
-                                    onPointerUp={event => {const pressed = hold.current; cancelHold(); if (pressed?.ready) {event.preventDefault(); releasedHold.current = {x: pressed.x, y: pressed.y, until: Date.now() + 750}; openMessageMenu(pressed.message, pressed.x, pressed.y)}}}
-                                    onPointerCancel={cancelHold} onPointerLeave={cancelHold}
+                                    onPointerMove={event => {if (touchPress.current && Math.hypot(event.clientX - touchPress.current.x, event.clientY - touchPress.current.y) > 10) cancelTouchPress()}}
+                                    onPointerUp={event => {const pressed = touchPress.current; cancelTouchPress(); if (pressed && pressed.pointerId === event.pointerId) {event.preventDefault(); releasedTouch.current = {x: pressed.x, y: pressed.y, until: Date.now() + 750}; openMessageMenu(pressed.message, pressed.x, pressed.y)}}}
+                                    onPointerCancel={cancelTouchPress} onPointerLeave={cancelTouchPress}
                                     sx={{p: 1.5, px: 2, bgcolor: mine ? 'primary.main' : 'background.paper', color: mine ? '#fff' : 'text.primary', borderRadius: mine ? '16px 16px 4px 16px' : '16px 16px 16px 4px', boxShadow: '0 2px 8px #203b6c05', minWidth: 90}}>
                                     <Typography fontSize={13} sx={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{message.deleted_at ? 'این پیام حذف شده است' : message.body}</Typography>
                                     {!message.deleted_at && message.attachment && <ChatAttachment key={message.attachment} message={message} />}
@@ -249,7 +246,7 @@ export default function ChatPage() {
         <Menu id="chat-message-actions-menu" anchorReference="anchorPosition" anchorPosition={messageMenu?.position} open={Boolean(messageMenu)} onClose={() => setMessageMenu(null)}
             onClickCapture={event => {
                 // A touch release can dispatch a click after the menu has mounted under the finger.
-                const released = releasedHold.current; releasedHold.current = null
+                const released = releasedTouch.current; releasedTouch.current = null
                 if (released && event.detail > 0 && Date.now() < released.until && Math.hypot(event.clientX - released.x, event.clientY - released.y) < 12) {event.preventDefault(); event.stopPropagation()}
             }}
             transformOrigin={{vertical: 'top', horizontal: 'left'}}
