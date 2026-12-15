@@ -33,9 +33,41 @@
 .cardFooter strong {font-size: 12px; color: var(--contact-text, #2b4268);}
 .cardFooter small {font-size: 10px; color: var(--contact-muted, #73829c);}
 .viewArrow {width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; background: var(--contact-accent); color: var(--contact-on-accent, white); box-shadow: 0 3px 8px #18366310;}
-.properties {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; align-items: start;}
+.properties {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start;}
 .property {display: flex; flex-direction: column; min-width: 0;}
-.property :global(.property-file-card) {height: auto;}
+.property :global(.property-file-card--listing) {display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: start; height: auto; border-radius: 16px;}
+.property :global(.property-file-card--listing .file-card-image) {width: calc(100% - 24px); height: 112px; min-height: 0; aspect-ratio: auto; margin: 12px; border-radius: 11px;}
+.property :global(.property-file-card--listing .file-card-open > span > svg) {width: 30px; height: 30px;}
+.property :global(.property-file-card--listing .file-card-open > span > small) {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;}
+.property :global(.property-file-card--listing .file-quick-actions),
+.property :global(.property-file-card--listing .file-registrar),
+.property :global(.property-file-card--listing .file-code) {display: none;}
+.property :global(.property-file-card--listing .file-image-labels) {inset-inline: 5px; bottom: 6px; justify-content: center;}
+.property :global(.property-file-card--listing .file-status) {font-size: 9px; padding: 2px 6px; max-width: 100%; white-space: normal; line-height: 1.7; box-sizing: border-box;}
+.property :global(.property-file-card--listing .file-card-body) {padding: 12px; padding-inline-start: 0; gap: 8px; min-width: 0;}
+.property :global(.property-file-card--listing .file-card-category) {font-size: 10px; gap: 6px;}
+.property :global(.property-file-card--listing .file-card-contract) {font-size: 9px; padding: 2px 6px;}
+.property :global(.property-file-card--listing .file-title-button) {font-size: 14px; min-height: 0; line-height: 1.8;}
+.property :global(.property-file-card--listing .file-location) {font-size: 11px; gap: 4px;}
+.property :global(.property-file-card--listing .file-location svg) {font-size: 15px;}
+.property :global(.property-file-card--listing .file-card-facts) {padding: 7px 0; gap: 4px;}
+.property :global(.property-file-card--listing .file-card-fact) {flex-direction: column; gap: 4px; padding-inline: 2px;}
+.property :global(.property-file-card--listing .file-card-fact > span) {align-items: center; gap: 2px; text-align: center;}
+.property :global(.property-file-card--listing .file-card-fact > svg) {font-size: 16px;}
+.property :global(.property-file-card--listing .file-card-fact strong) {font-size: 11px;}
+.property :global(.property-file-card--listing .file-card-fact small) {font-size: 9px;}
+.property :global(.property-file-card--listing .file-card-price) {padding: 6px 8px; gap: 4px; border-radius: 8px;}
+.property :global(.property-file-card--listing .file-card-price > span),
+.property :global(.property-file-card--listing .file-card-price small) {font-size: 9px;}
+.property :global(.property-file-card--listing .file-card-price strong) {font-size: 12px;}
+.property :global(.property-file-card--listing .file-operations) {padding-top: 7px; gap: 6px;}
+.property :global(.property-file-card--listing .file-operations .MuiButton-root) {flex-direction: row; font-size: 10px; padding: 4px; min-height: 28px; gap: 4px;}
+.property :global(.property-file-card--listing .file-operations svg) {font-size: 16px;}
+@media (max-width: 479px) {
+    .property :global(.property-file-card--listing) {grid-template-columns: 96px minmax(0, 1fr);}
+    .property :global(.property-file-card--listing .file-card-image) {width: calc(100% - 16px); height: 96px; margin: 8px;}
+    .property :global(.property-file-card--listing .file-card-body) {padding: 10px; padding-inline-start: 0;}
+}
 @media (min-width: 1600px) {.cards {grid-template-columns: repeat(3, minmax(0, 1fr));}}
 @media (max-width: 700px) {.properties {grid-template-columns: minmax(0, 1fr);} .cardBody {padding-inline: 18px;} .cardFooter {padding-inline: 18px;} .cards {gap: 18px;}}
 
