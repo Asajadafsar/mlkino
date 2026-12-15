@@ -107,7 +107,8 @@ function FeatureRouteGuard({children}:{children:React.ReactNode}){
   ? 'experts' : ({views:'visits','landlord-tenant':'landlordTenant',owners:'crm',customers:'crm'} as Record<string,string>)[key]||key
  if(location.pathname === '/users/expert/collaboration' && settings.features['role-applications'] === false)
   return <Alert severity="info">درخواست همکاری موقتاً غیرفعال است.</Alert>
- if(key!=='settings'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
+ // Divarkoob currently renders only its coming-soon page, even while the service is disabled.
+ if(key!=='settings'&&key!=='advertisements'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
  return <>{children}</>
 }
 
