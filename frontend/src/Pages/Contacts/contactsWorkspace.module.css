@@ -1,0 +1,19 @@
+.workspace {min-width: 0; width: 100%;}
+.cards {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 18px; margin-top: 20px;}
+.card.card {display: flex; flex-direction: column; align-items: stretch; text-align: start; min-width: 0; padding: 22px; border: 1px solid var(--mlkino-divider, #e5ebf5); border-radius: 20px; background: var(--mlkino-surface, #fff); color: var(--mlkino-text, #1e293b); transition: border-color .2s, box-shadow .2s;}
+.card.card:hover {border-color: var(--mlkino-accent, #246bfd); box-shadow: 0 8px 26px #246bfd12;}
+.card.card:focus-visible {outline: 2px solid var(--mlkino-accent, #246bfd); outline-offset: 3px;}
+.cardHeading {display: flex; align-items: center; gap: 12px; min-width: 0;}
+.cardHeading > div:last-child {min-width: 0; overflow-wrap: anywhere;}
+.phone {display: flex; gap: 6px; align-items: center; font-size: 13px; margin-top: 6px; color: var(--mlkino-text-secondary, #64748b);}
+.roles {display: flex; gap: 6px; flex-wrap: wrap; margin-top: 18px;}
+.location {display: flex; align-items: center; gap: 6px; color: var(--mlkino-text-secondary, #64748b); font-size: 12px; margin: 16px 0;}
+.facts {display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 14px 0; border-top: 1px solid var(--mlkino-divider, #e5ebf5); margin-top: auto;}
+.facts > span {display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; color: var(--mlkino-text-secondary, #64748b);}
+.facts strong {color: var(--mlkino-text, #1e293b); font-size: 18px;}
+.cardFooter {display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--mlkino-accent, #246bfd); padding-top: 14px; border-top: 1px solid var(--mlkino-divider, #e5ebf5); font-size: 12px; font-weight: 700;}
+.properties {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; align-items: start;}
+.property {display: flex; flex-direction: column; min-width: 0;}
+.property :global(.property-file-card) {height: auto;}
+@media (min-width: 1600px) {.cards {grid-template-columns: repeat(4, minmax(0, 1fr));}}
+@media (max-width: 700px) {.properties {grid-template-columns: minmax(0, 1fr);} .card.card {padding: 18px;} .cards {gap: 12px;}}
