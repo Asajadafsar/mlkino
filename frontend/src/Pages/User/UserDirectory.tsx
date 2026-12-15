@@ -18,6 +18,7 @@ import {PageHero} from '../../Components/Workspace/PageHero'
 import api from '../../Core/Request'
 import {ReviewApplicant, type Applicant} from '../Profile/ReviewApplicant'
 import {formatDate} from '../../Core/FormatDate'
+import {ExpertDirectoryCards} from '../Expert/List/ExpertDirectoryCards'
 
 export type DirectoryRole = 'user' | 'agency' | 'expert' | 'superadmin'
 const groups = {
@@ -92,7 +93,7 @@ export function UserDirectory({role}: {role: DirectoryRole}) {
         </Stack></FilterPanel>
         <Stack direction="row" justifyContent="space-between"><Typography color="text.secondary" fontSize={12}>{count.toLocaleString('fa-IR')} {group.single}</Typography><Button size="small" onClick={() => setAttempt(value => value + 1)}>به‌روزرسانی فهرست</Button></Stack>
         {error && <Alert severity="error" action={<Button onClick={() => setAttempt(value => value + 1)}>تلاش مجدد</Button>}>{error}</Alert>}
-        {loading ? <Grid container spacing={2}>{[1,2,3].map(id => <Grid key={id} item xs={12} md={cards ? 6 : 12} xl={cards ? 4 : 12}><Skeleton variant="rounded" height={250} /></Grid>)}</Grid> : rows.length ? <Grid container spacing={2}>{rows.map(row => <Grid key={row.id} item xs={12} md={cards ? 6 : 12} xl={cards ? 4 : 12}>
+        {loading ? <Grid container spacing={2}>{[1,2,3].map(id => <Grid key={id} item xs={12} md={cards ? 6 : 12} xl={cards ? 4 : 12}><Skeleton variant="rounded" height={250} /></Grid>)}</Grid> : rows.length ? role === 'expert' ? <ExpertDirectoryCards rows={rows} cards={cards} viewerRole={user.role} onProfile={setProfileId} onDismiss={id=>{void dismissExpert(id)}}/> : <Grid container spacing={2}>{rows.map(row => <Grid key={row.id} item xs={12} md={cards ? 6 : 12} xl={cards ? 4 : 12}>
             <Paper variant="outlined" sx={{p: 2.5, borderRadius: '18px', height: '100%', position: 'relative', overflow: 'hidden', '&:hover': {borderColor: `${group.color}55`, boxShadow: '0 8px 24px #1a448409'}}}>
                 <Box sx={{position: 'absolute', top: 0, right: 0, left: 0, height: 65, background: `linear-gradient(120deg,${group.color}12,transparent)`}} />
                 <Stack direction="row" gap={1.5} alignItems="center" sx={{position: 'relative'}}><IconButton onClick={()=>setProfileId(row.id)}

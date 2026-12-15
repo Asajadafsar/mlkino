@@ -1,0 +1,59 @@
+.grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 20px;}
+.list {grid-template-columns: minmax(0, 1fr);}
+.card.card {min-width: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: var(--expert-surface); color: var(--expert-text); border-color: var(--expert-divider); box-shadow: 0 5px 20px #16356308;}
+.cover {position: relative; min-height: 76px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; overflow: hidden; background: color-mix(in srgb, var(--expert-primary) 8%, var(--expert-surface)); border-bottom: 1px solid var(--expert-divider);}
+.cover > span {display: flex; gap: 5px; align-items: center; font-size: 10px; color: var(--expert-muted); z-index: 1;}
+.cover > span svg {font-size: 16px;}
+.cover .status {font-size: 10px; height: 24px; border-radius: 8px; background: var(--expert-surface); border: 1px solid color-mix(in srgb, var(--expert-status) 25%, var(--expert-surface)); color: var(--expert-status); z-index: 1;}
+.cover .artwork {position: absolute; width: 105px; height: 105px; inset-inline-start: 10px; top: 13px; transform: rotate(-15deg); color: var(--expert-primary); opacity: .09;}
+.body {padding: 0 18px 18px; display: grid; gap: 16px; flex: 1; align-content: start;}
+.identity {display: flex; align-items: flex-start; gap: 12px; margin-top: -22px; position: relative; min-width: 0;}
+.identity > div {min-width: 0; padding-top: 29px; overflow-wrap: anywhere;}
+.identity h2 {line-height: 1.8; margin-bottom: 2px;}
+.identity .avatarButton {padding: 0; flex-shrink: 0; border-radius: 20px;}
+.identity .avatar {width: 72px; height: 72px; border-radius: 20px; border: 4px solid var(--expert-surface); box-shadow: 0 4px 12px #1635630a; background: color-mix(in srgb, var(--expert-primary) 13%, var(--expert-surface)); color: var(--expert-primary); font-size: 25px; font-weight: 900;}
+.specialties {display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 25px;}
+.specialties:empty {display: none;}
+.specialties :global(.MuiChip-root) {font-size: 10px; height: 24px; border-radius: 8px; border-color: var(--expert-divider); color: var(--expert-muted); max-width: 100%;}
+.specialties :global(.MuiButton-root) {min-width: 30px; padding: 0 5px; color: var(--expert-primary);}
+.experience {display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--expert-muted);}
+.experience svg {font-size: 14px;}
+.contact {display: grid; gap: 12px; padding: 13px; border: 1px solid var(--expert-divider); border-radius: 14px; background: var(--expert-background);}
+.phone {display: flex; align-items: center; gap: 9px;}
+.phone > div {min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 5px;}
+.phone small {font-size: 10px; color: var(--expert-muted);}
+.phone a {text-decoration: none; color: var(--expert-text); font-size: 14px; font-weight: 800;}
+.phone > :global(.MuiIconButton-root) {color: var(--expert-primary); border: 1px solid var(--expert-divider); background: var(--expert-surface); border-radius: 10px; flex-shrink: 0;}
+.infoIcon {display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: var(--expert-surface); color: var(--expert-muted); flex-shrink: 0;}
+.infoIcon svg {font-size: 17px;}
+.location {display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--expert-muted); overflow-wrap: anywhere;}
+.location svg {font-size: 17px; flex-shrink: 0;}
+.facts {display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px;}
+.facts > div {display: flex; align-items: flex-start; gap: 7px; min-width: 0;}
+.facts > div + div {border-inline-start: 1px solid var(--expert-divider); padding-inline-start: 12px;}
+.facts svg {font-size: 17px; margin-top: 2px; color: var(--expert-primary); flex-shrink: 0;}
+.facts span {display: grid; gap: 6px; min-width: 0;}
+.facts small {font-size: 10px; color: var(--expert-muted);}
+.facts strong {font-size: 11px; line-height: 1.9; font-weight: 700; overflow-wrap: anywhere;}
+.actions {display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 14px 18px; background: var(--expert-background); border-top: 1px solid var(--expert-divider);}
+.actions > :global(.MuiButton-root) {min-width: 0; font-size: 11px; padding: 7px 9px; border-radius: 10px;}
+.actions > :global(.MuiButton-contained) {flex: 1;}
+.actions :global(.MuiButton-startIcon), .actions :global(.MuiButton-endIcon) {margin-inline: 3px;}
+.actions :global(.MuiButton-startIcon) svg, .actions :global(.MuiButton-endIcon) svg {font-size: 16px;}
+.actions > :global(.MuiIconButton-root) {width: 32px; height: 32px; border: 1px solid var(--expert-divider); border-radius: 10px; background: var(--expert-surface); color: var(--expert-muted);}
+.management {padding: 14px 18px; border-top: 1px solid var(--expert-divider);}
+.management > div {display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px;}
+.management :global(.MuiButton-root) {font-size: 11px;}
+.avatarButton:focus-visible {outline: 2px solid var(--expert-primary); outline-offset: 3px;}
+@media (min-width: 1200px) {
+    .list .cover {min-height: 42px; padding-block: 9px;}
+    .list .artwork {display: none;}
+    .list .body {grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px 20px; padding: 18px; align-items: center;}
+    .list .identity {margin-top: 0; grid-column: 1; grid-row: 1; align-items: center;}
+    .list .identity > div {padding-top: 0;}
+    .list .specialties {grid-column: 1; grid-row: 2;}
+    .list .contact {grid-column: 2; grid-row: 1 / span 2;}
+    .list .facts {grid-column: 3; grid-row: 1 / span 2;}
+    .list .actions > :global(.MuiButton-contained) {flex: 0 1 270px;}
+}
+@media (max-width: 479px) {.grid {gap: 16px;} .body {padding-inline: 15px;} .actions {padding-inline: 15px; gap: 6px;} .identity .avatar {width: 64px; height: 64px;} .identity h2 {font-size: 17px;} .actions > :global(.MuiButton-root) {font-size: 10px; padding-inline: 7px;}}
