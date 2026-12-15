@@ -65,10 +65,12 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
         const title = label(`panel.nav.${item.link}`, item.title)
         const count = reviewCounts[item.link] || 0
         const reviewLabel = labelCount(count)
-        return <Tooltip key={item.link} title={rail ? [title, reviewLabel].filter(Boolean).join('، ') : ''} placement="left">
-            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-description={reviewLabel} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
+        const description = [item.comingSoon ? 'به‌زودی' : '', reviewLabel].filter(Boolean).join('، ')
+        return <Tooltip key={item.link} title={rail ? [title, description].filter(Boolean).join('، ') : ''} placement="left">
+            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-description={description} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
                 <ListItemIcon className="sidebar-menu-icon">{item.icon}</ListItemIcon>
                 {!rail && <Typography component="span" className="sidebar-menu-label">{title}</Typography>}
+                {!rail && item.comingSoon && <Typography component="span" sx={{fontSize: 10, whiteSpace: 'nowrap', color: 'primary.main', bgcolor: 'action.hover', px: 1, py: .25, borderRadius: 2}}>به‌زودی</Typography>}
                 {reviewBadge(count)}
             </ListItemButton>
         </Tooltip>

@@ -48,7 +48,7 @@ export function RecordEdit({mode}:{mode:'file'|'request'}) {
    <Button variant={published?'outlined':'contained'} disabled={publishBusy} onClick={publishRequest}>{published?'انتقال به پیش‌نویس':'انتشار درخواست'}</Button>
   </Stack>
   {publishError&&<Alert severity="error" sx={{mt:1.5}}>{publishError}</Alert>}
- </Paper>}{settings.features.advertisements && <Button component={Link} to={`/advertisements?record=${id}`} variant="outlined" sx={{mb:2}}>آماده‌سازی آگهی در دیوارکوب</Button>}<div id="record-form"><EditPage resource={resource} title={mode==='file'?'جزئیات و ویرایش فایل':'جزئیات و ویرایش درخواست'} formDetails={value} initialData={initial} hasChange={false} buildRequestData={recordPayload}><PropertyRecordForm editMode mode={mode} property={value} setProperty={setValue as any} resource={resource}/></EditPage></div></Box>
+ </Paper>}{settings.features.advertisements && <Button component={Link} to={`/advertisements?record=${id}`} variant="outlined" sx={{mb:2}}>دیوارکوب · به‌زودی</Button>}<div id="record-form"><EditPage resource={resource} title={mode==='file'?'جزئیات و ویرایش فایل':'جزئیات و ویرایش درخواست'} formDetails={value} initialData={initial} hasChange={false} buildRequestData={recordPayload}><PropertyRecordForm editMode mode={mode} property={value} setProperty={setValue as any} resource={resource}/></EditPage></div></Box>
 }
 
 function ChipLabel({active}:{active:boolean}){return <span className={active?'record-detail-status active':'record-detail-status'}>{active?'فعال':'پیش‌نویس'}</span>}
