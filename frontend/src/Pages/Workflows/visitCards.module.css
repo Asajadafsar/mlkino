@@ -1,0 +1,57 @@
+.grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap: 22px; align-items: start; margin-top: 20px;}
+.card.card {min-width: 0; overflow: hidden; border-radius: 22px; border-color: var(--visit-divider); border-top: 3px solid var(--visit-tone); background: var(--visit-surface); color: var(--visit-text); box-shadow: 0 5px 20px #16356308;}
+.topline {display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px 0;}
+.reference {display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--visit-muted);}
+.reference svg {font-size: 17px;}
+.card .status {font-size: 11px; height: 27px; border-radius: 8px; color: var(--visit-tone); background: color-mix(in srgb, var(--visit-tone) 10%, var(--visit-surface)); border: 1px solid color-mix(in srgb, var(--visit-tone) 22%, var(--visit-surface));}
+.body {display: grid; gap: 18px; padding: 18px 20px;}
+.property {display: flex; align-items: flex-start; gap: 12px; min-width: 0;}
+.property > div {min-width: 0; overflow-wrap: anywhere;}
+.property h2 {line-height: 1.8;}
+.propertyIcon {width: 46px; height: 46px; display: grid; place-items: center; flex-shrink: 0; color: var(--visit-primary); background: color-mix(in srgb, var(--visit-primary) 8%, var(--visit-surface)); border-radius: 15px;}
+.propertyIcon svg {font-size: 26px;}
+.card .propertyLink {color: var(--visit-primary); padding: 3px 0 0; justify-content: flex-start; font-size: 10px; min-width: 0; gap: 5px; line-height: 1.8;}
+.card .propertyLink svg {font-size: 14px;}
+.schedule {display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: 17px; background: color-mix(in srgb, var(--visit-primary) 5%, var(--visit-surface)); border: 1px solid color-mix(in srgb, var(--visit-primary) 12%, var(--visit-surface));}
+.calendar {display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 72px; max-width: 95px; padding: 10px 8px; border-radius: 13px; background: var(--visit-surface); border: 1px solid var(--visit-divider); text-align: center;}
+.calendar strong {font-size: 28px; color: var(--visit-primary); line-height: 1.3;}
+.calendar span {font-size: 10px; color: var(--visit-muted);}
+.scheduleText {display: flex; flex-direction: column; gap: 6px; min-width: 0;}
+.scheduleText > span {font-size: 12px; color: var(--visit-muted);}
+.scheduleText > strong {font-size: 18px; line-height: 1.6; overflow-wrap: anywhere;}
+.scheduleText small {display: flex; gap: 4px; align-items: center; font-size: 10px; color: var(--visit-muted); line-height: 1.8;}
+.scheduleText small svg {width: 13px; height: 13px; flex-shrink: 0;}
+.visitor {display: flex; align-items: center; gap: 10px;}
+.visitor > div:nth-child(2) {min-width: 0; flex: 1; overflow-wrap: anywhere;}
+.card .visitorAvatar {width: 44px; height: 44px; border-radius: 14px; background: var(--visit-background); color: var(--visit-primary); font-size: 19px; font-weight: 800;}
+.caption {display: block; font-size: 10px; color: var(--visit-muted); margin-bottom: 4px;}
+.phone {display: inline-block; font-size: 12px; color: var(--visit-muted); text-decoration: none; margin-top: 5px;}
+.phone:hover {color: var(--visit-primary);}
+.card .call {width: 36px; height: 36px; border-radius: 12px; color: var(--visit-primary); background: color-mix(in srgb, var(--visit-primary) 7%, var(--visit-surface)); flex-shrink: 0;}
+.expert {display: flex; align-items: center; gap: 9px; border-top: 1px solid var(--visit-divider); padding-top: 14px;}
+.expert > div:last-child {min-width: 0; overflow-wrap: anywhere;}
+.card .expertAvatar {width: 34px; height: 34px; background: var(--visit-background); color: var(--visit-muted); font-size: 13px;}
+.notes {display: flex; align-items: flex-start; gap: 7px; color: var(--visit-muted);}
+.notes > svg {font-size: 17px; margin-top: 2px; flex-shrink: 0;}
+.notePreview.notePreview {display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.9; overflow-wrap: anywhere;}
+.pendingNote {display: grid; gap: 5px; padding: 11px 13px; border-radius: 11px; color: var(--visit-text); background: color-mix(in srgb, var(--visit-tone) 7%, var(--visit-surface));}
+.result {display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; border: 1px solid var(--visit-divider); border-radius: 12px;}
+.result > span {font-size: 11px; color: var(--visit-muted);}
+.result strong {font-size: 12px;}
+.result small {flex-basis: 100%; font-size: 10px; color: var(--visit-muted); line-height: 1.9;}
+.actions {display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 14px 20px; border-top: 1px solid var(--visit-divider); background: var(--visit-background);}
+.actions > :global(.MuiButton-root) {border-radius: 10px; font-size: 12px; flex: 1; min-height: 36px; white-space: nowrap;}
+.card .detailsButton {border: 1px solid var(--visit-divider); background: var(--visit-surface); color: var(--visit-muted);}
+.actions > :global(.MuiIconButton-root) {width: 34px; height: 34px; flex-shrink: 0; border: 1px solid var(--visit-divider); border-radius: 10px; background: var(--visit-surface); color: var(--visit-muted);}
+.details {padding: 18px 20px; border-top: 1px solid var(--visit-divider);}
+.detailFields {display: grid; gap: 12px; margin: 16px 0 0;}
+.detailFields > div {display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; font-size: 11px; line-height: 1.9;}
+.detailFields dt {color: var(--visit-muted); flex-shrink: 0;}
+.detailFields dd {margin: 0; text-align: end; overflow-wrap: anywhere; min-width: 0;}
+.timeline {list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 14px;}
+.timeline li {display: flex; align-items: flex-start; gap: 9px;}
+.timeline li > span {width: 25px; height: 25px; display: grid; place-items: center; border-radius: 9px; background: var(--visit-background); color: var(--visit-primary); font-size: 11px; flex-shrink: 0;}
+.timeline li > div {display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere;}
+.timeline strong {font-size: 12px;}
+.timeline small {font-size: 10px; color: var(--visit-muted); line-height: 1.8;}
+@media (max-width: 479px) {.grid {gap: 16px;} .body {padding: 16px; gap: 16px;} .topline {padding: 14px 16px 0;} .actions {padding: 13px 16px; gap: 6px;} .actions > :global(.MuiButton-root) {font-size: 11px;} .details {padding: 16px;} .schedule {padding: 11px; gap: 11px;} .calendar {min-width: 62px;} .scheduleText > strong {font-size: 16px;}}
