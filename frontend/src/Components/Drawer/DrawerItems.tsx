@@ -15,7 +15,6 @@ import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive'
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline'
 import HandshakeIcon from '@mui/icons-material/Handshake'
 import LocalOfferIcon from '@mui/icons-material/LocalOffer'
-import VpnKeyIcon from '@mui/icons-material/VpnKey'
 import HomeWorkOutlinedIcon from '@mui/icons-material/HomeWorkOutlined'
 import SupportAgentIcon from '@mui/icons-material/SupportAgent'
 import PaymentIcon from '@mui/icons-material/Payment'
@@ -93,9 +92,8 @@ export const drawerItems: DrawerItemType[] = [
     {title:'فایل‌های ملکی',link:'files',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
     {title:'درخواست فایل',link:'requests',role:'all',groupId:'estate',icon:<AddCircleOutlineIcon sx={iconStyle}/>},
     {title:'علاقه‌مندی‌ها',link:'favorites',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
-    {title:'مالکین',link:'owners',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HomeWorkOutlinedIcon sx={iconStyle}/>},
-    {title:'خریداران',link:'customers',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HandshakeIcon sx={iconStyle}/>},
-    {title:'موجران و مستأجران',link:'landlord-tenant',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<VpnKeyIcon sx={iconStyle}/>},
+    {title:'صاحبان ملک',link:'crm/owners',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HomeWorkOutlinedIcon sx={iconStyle}/>},
+    {title:'متقاضیان ملک',link:'crm/customers',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HandshakeIcon sx={iconStyle}/>},
     {title:'چت و تماس',link:'chats',role:'all',groupId:'crm',icon:<ForumOutlinedIcon sx={iconStyle}/>},
     {title:'بازدیدها',link:'visits',role:'all',groupId:'operations',icon:<VisibilityIcon sx={iconStyle}/>},
     {title:'پیگیری‌ها',link:'follow-ups',role:'all',groupId:'operations',icon:<TrackChangesIcon sx={iconStyle}/>},

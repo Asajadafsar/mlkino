@@ -31,21 +31,15 @@
   },
   {
     "key": "customers",
-    "link": "customers",
-    "label": "خریداران",
+    "link": "crm/customers",
+    "label": "متقاضیان ملک (خریداران و مستأجران)",
     "default": true
   },
   {
     "key": "owners",
-    "link": "owners",
-    "label": "مالکین",
+    "link": "crm/owners",
+    "label": "صاحبان ملک (مالکین و موجران)",
     "default": true
-  },
-  {
-    "key": "landlordTenant",
-    "link": "landlord-tenant",
-    "label": "موجر و مستاجر",
-    "default": false
   },
   {
     "key": "files",

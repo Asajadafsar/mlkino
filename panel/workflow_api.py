@@ -58,16 +58,22 @@ def contact_scope(user):
     granted=UserBusinessRole.objects.filter(user=user,role='finance').values_list('workspace_id',flat=True)
     if user.role=='expert':
         assigned = CRMContact.properties.through.objects.filter(crmcontact_id=OuterRef('pk'), propertyrecord__assigned_expert=user)
+        from .estate_activity_api import visible
+        activity_contacts = EstateActivity.parties.through.objects.filter(crmcontact_id=OuterRef('pk'), estateactivity_id__in=visible(user).values('pk'))
         return qs.filter(workspace_id__in=workspaces(user)).filter(
-            Q(expert=user) | Q(Exists(assigned)) | Q(workspace=user) | Q(workspace_id__in=granted),
+            Q(expert=user) | Q(Exists(assigned)) | Q(Exists(activity_contacts)) | Q(workspace=user) | Q(workspace_id__in=granted),
         )
     return qs.filter(workspace_id__in=granted)
 def contact_json(r, viewer=None):
-    records = r.properties.all()
-    if viewer and viewer.role == 'expert':
-        records = records.filter(pk__in=scope(viewer).values('pk'))
-    properties=[{'id':row.pk,'kind':row.kind,'title':row.data.get('title') or row.data.get('propertyType','ملک'),'contractType':row.data.get('contractType'),'city':row.data.get('city'),'source':row.data.get('source','panel'),'publication_state':row.publication_state,'updated_at':row.updated_at.isoformat()} for row in records[:100]]
-    return {'id':r.pk,'name':r.name,'full_name':r.name,'phone':r.phone,'phone2':r.phone2,'job':r.job,'national_code':r.national_code,'roles':r.roles,'kind':('lessor' if r.roles[0]=='landlord' else r.roles[0]) if r.roles else 'owner','office_id':r.workspace_id,'workspace_id':r.workspace_id,'expert_id':r.expert_id,'user_id':r.user_id,'created_at':r.created_at.isoformat(),'properties':[x['id'] for x in properties],'property_records':properties,'file_count':sum(x['kind']=='file' for x in properties),'request_count':sum(x['kind']=='request' for x in properties),'activities':list(r.estate_activities.values_list('id',flat=True)),**r.data}
+    from .contact_records import prepare_contacts, contact_records, record_summary, CONTACT_GROUPS
+    if viewer and not hasattr(r, 'visible_properties'):
+        prepare_contacts([r], viewer)
+    if not hasattr(r, 'visible_properties'):
+        r.visible_properties = list(r.properties.all())
+        r.visible_activities = list(r.estate_activities.select_related('property'))
+    records = contact_records(r)
+    properties = [record_summary(item) for item in records]
+    return {**r.data, 'id':r.pk,'name':r.name,'full_name':r.name,'phone':r.phone,'phone2':r.phone2,'job':r.job,'national_code':r.national_code,'roles':r.roles,'kind':('lessor' if r.roles[0]=='landlord' else r.roles[0]) if r.roles else 'owner','office_id':r.workspace_id,'workspace_id':r.workspace_id,'expert_id':r.expert_id,'user_id':r.user_id,'created_at':r.created_at.isoformat(),'properties':[x['id'] for x in properties],'property_records':properties[:100],'property_count':len(properties),'file_count':sum(x['kind']=='file' for x in properties),'request_count':sum(x['kind']=='request' for x in properties),'contract_count':sum(len(item['contracts']) for item in records),'groups':[key for key, roles in CONTACT_GROUPS.items() if roles.intersection(r.roles)],'activities':[activity.pk for activity in r.visible_activities]}
 
 class ContactsView(APIView):
     permission_classes=[IsAuthenticated]
@@ -75,16 +81,30 @@ class ContactsView(APIView):
         feature('crm', request.user);qs=contact_scope(request.user)
         if request.user.role=='expert':require_expert_permission(request.user,'can_manage_contacts')
         if pk:return envelope(contact_json(get_object_or_404(qs,pk=pk), request.user))
+        from .contact_records import CONTACT_GROUPS, prepare_contacts
         national=normalize(request.query_params.get('national_code')).replace(' ','')
         if national:
             if not re.fullmatch(r'\d{10}',national):raise ValidationError({'national_code':'کد ملی باید ۱۰ رقم باشد.'})
-            rows=list(qs.filter(national_code=national))
-            return envelope({'results':[contact_json(x, request.user) for x in rows],'total_results':len(rows),'exists':bool(rows)})
-        if request.query_params.get('search'):qs=qs.filter(Q(name__icontains=request.query_params['search'])|Q(phone__icontains=request.query_params['search']))
+            qs=qs.filter(national_code=national)
+        search=normalize(request.query_params.get('search'))
+        if len(search)>200:raise ValidationError('متن جستجو حداکثر ۲۰۰ حرف باشد.')
+        if search:qs=qs.filter(Q(name__icontains=search)|Q(phone__icontains=search)|Q(phone2__icontains=search))
         rows=list(qs)
+        counts={key:sum(bool(roles.intersection(row.roles)) for row in rows) for key,roles in CONTACT_GROUPS.items()}
+        group=request.query_params.get('group')
+        if group:
+            if group not in CONTACT_GROUPS:raise ValidationError({'group':'گروه مخاطب معتبر نیست.'})
+            rows=[row for row in rows if CONTACT_GROUPS[group].intersection(row.roles)]
         kind=request.query_params.get('kind') or request.query_params.get('role')
-        if kind:rows=[x for x in rows if ('landlord' if kind=='lessor' else kind) in x.roles]
-        return envelope(paginate(rows,request,lambda row: contact_json(row, request.user)))
+        if kind:rows=[row for row in rows if ('landlord' if kind=='lessor' else kind) in row.roles]
+        if national:
+            prepare_contacts(rows,request.user)
+            return envelope({'results':[contact_json(row,request.user) for row in rows],'total_results':len(rows),'exists':bool(rows),'group_counts':counts})
+        data=paginate(rows,request)
+        prepare_contacts(data['results'],request.user)
+        data['results']=[contact_json(row,request.user) for row in data['results']]
+        data['group_counts']=counts
+        return envelope(data)
     def post(self,request):return self.save(request)
     def patch(self,request,pk):return self.save(request,pk)
     @transaction.atomic
@@ -146,7 +166,23 @@ class ContactsView(APIView):
             row.user=u
         if staff_user:row.user=staff_user
         row.save();audit(request.user,'crm.saved','contact',row.pk)
-        return envelope(contact_json(row),code=200 if pk else 201)
+        return envelope(contact_json(row, request.user),code=200 if pk else 201)
+
+class ContactPropertiesView(APIView):
+    permission_classes=[IsAuthenticated]
+    def get(self,request,pk):
+        from .contact_records import prepare_contacts, contact_records
+        feature('crm',request.user)
+        if request.user.role=='expert':require_expert_permission(request.user,'can_manage_contacts')
+        contact=get_object_or_404(contact_scope(request.user),pk=pk)
+        prepare_contacts([contact],request.user)
+        data=paginate(contact_records(contact),request,lambda item:{
+            'property':{**property_serialize(item['row'],request.user),'kind':item['row'].kind},
+            'roles':item['roles'],'direct':item['direct'],'contracts':item['contracts'],
+        })
+        data['contact']=contact_json(contact,request.user)
+        return envelope(data)
+
 
 def referral_scope(user):
     qs = PropertyReferral.objects.select_related('property__office', 'property__created_by', 'expert')
