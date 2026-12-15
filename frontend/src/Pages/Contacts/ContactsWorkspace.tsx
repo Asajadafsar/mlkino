@@ -8,6 +8,8 @@ import CloseRounded from '@mui/icons-material/CloseRounded'
 import PhoneOutlined from '@mui/icons-material/PhoneOutlined'
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined'
 import RefreshRounded from '@mui/icons-material/RefreshRounded'
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined'
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined'
 import api from '../../Core/Request'
 import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
@@ -111,6 +113,7 @@ function EmptyState({title, description}: {title: string; description: string}) 
 
 export default function ContactsWorkspace() {
     const {group: pathGroup} = useParams(), navigate = useNavigate(), [params, setParams] = useSearchParams()
+    const theme = useTheme()
     const {settings} = usePanelSettings()
     const group: Group = pathGroup === 'customers' ? 'customers' : 'owners'
     const contactId = Number(params.get('contact')) || null
@@ -128,6 +131,15 @@ export default function ContactsWorkspace() {
         return () => {active = false; controller.abort()}
     }, [group, query, page, attempt])
     const closeContact = () => {const next = new URLSearchParams(params); next.delete('contact'); setParams(next)}
+    const cardStyle = {
+        '--contact-accent': group === 'owners' ? theme.palette.primary.main : theme.palette.secondary.main,
+        '--contact-on-accent': group === 'owners' ? theme.palette.primary.contrastText : theme.palette.secondary.contrastText,
+        '--contact-surface': theme.palette.background.paper,
+        '--contact-background': theme.palette.background.default,
+        '--contact-text': theme.palette.text.primary,
+        '--contact-muted': theme.palette.text.secondary,
+        '--contact-divider': theme.palette.divider,
+    } as React.CSSProperties
     return <Box dir="rtl" className={styles.workspace}>
         <EstateHero title="اشخاص و ملک‌های مرتبط" description="صاحبان ملک و متقاضیان را در یک صفحه ببینید و پرونده‌های هر شخص را دنبال کنید." icon={<PeopleOutlineRounded/>}/>
         <Paper variant="outlined" sx={{borderRadius: 4, overflow: 'hidden'}}>
@@ -139,15 +151,31 @@ export default function ContactsWorkspace() {
                     <TextField fullWidth label="جستجو در نام یا شماره تماس" value={search} onChange={event => setSearch(event.target.value)} inputProps={{maxLength: 200}}/>
                 </FilterPanel>
                 {error && <Alert severity="error" sx={{my: 2}} action={<Button onClick={() => setAttempt(value => value + 1)}>تلاش مجدد</Button>}>{error}</Alert>}
-                {busy ? <div className={styles.cards} aria-label="دریافت مخاطبین">{[1, 2, 3, 4].map(key => <Skeleton key={key} variant="rounded" height={220}/>)}</div> : data && <>
+                {busy ? <div className={styles.cards} aria-label="دریافت مخاطبین">{[1, 2, 3, 4].map(key => <Skeleton key={key} variant="rounded" height={350}/>)}</div> : data && <>
                     <Typography color="text.secondary" fontSize={13} sx={{my: 2}}>{persianNumber(data.total_results)} شخص · {groups[group].description}</Typography>
                     {!data.results.length ? <EmptyState title={query ? 'مخاطبی پیدا نشد' : `هنوز ${groups[group].title} ثبت نشده‌اند`} description={query ? 'نام یا شماره تماس دیگری را جستجو کنید.' : 'مخاطبین با ثبت فایل، درخواست یا ارتباط قراردادی وارد این فهرست می‌شوند.'}/> : <div className={styles.cards}>
-                        {data.results.map(contact => <ButtonBase key={contact.id} className={styles.card} onClick={() => {const next = new URLSearchParams(params); next.set('contact', String(contact.id)); setParams(next)}} aria-label={`ملک‌های مرتبط با ${contact.name}`}>
-                            <div className={styles.cardHeading}><Avatar sx={{width: 48, height: 48, color: 'primary.main', bgcolor: 'action.hover', fontWeight: 800}}>{contact.name[0]}</Avatar><div><Typography component="h2" fontSize={16} fontWeight={900}>{contact.name}</Typography><div className={styles.phone}><PhoneOutlined fontSize="inherit"/><span dir="ltr">{contact.phone}</span></div></div></div>
-                            <div className={styles.roles}>{contact.roles.map(role => <Chip key={role} size="small" variant="outlined" label={label(role)}/>)}</div>
-                            <div className={styles.location}><PlaceOutlined fontSize="small"/><span>{[contact.province, contact.city].filter(Boolean).join('، ') || 'موقعیت ثبت نشده'}</span></div>
-                            <div className={styles.facts}><span><strong>{persianNumber(contact.file_count)}</strong> فایل</span><span><strong>{persianNumber(contact.request_count)}</strong> درخواست</span><span><strong>{persianNumber(contact.contract_count)}</strong> قرارداد</span></div>
-                            <div className={styles.cardFooter}><span>مشاهدهٔ ملک‌های مرتبط</span><ArrowBackRounded fontSize="small"/></div>
+                        {data.results.map(contact => <ButtonBase key={contact.id} className={styles.card} style={cardStyle} onClick={() => {const next = new URLSearchParams(params); next.set('contact', String(contact.id)); setParams(next)}} aria-label={`ملک‌های مرتبط با ${contact.name}`}>
+                            <div className={styles.cardCover}>
+                                <span className={styles.coverLabel}>{group === 'owners' ? <HomeWorkOutlined/> : <PeopleOutlineRounded/>}{groups[group].title}</span>
+                                <span className={styles.coverArtwork} aria-hidden="true">{group === 'owners' ? <HomeWorkOutlined/> : <PeopleOutlineRounded/>}</span>
+                            </div>
+                            <div className={styles.cardBody}>
+                                <div className={styles.cardHeading}>
+                                    <Avatar className={styles.contactAvatar}>{contact.name[0]}</Avatar>
+                                    <div className={styles.identity}><Typography component="h2" fontSize={18} fontWeight={900}>{contact.name}</Typography>{contact.job && <Typography component="span" fontSize={12} color="text.secondary">{contact.job}</Typography>}</div>
+                                </div>
+                                <div className={styles.roles}>{contact.roles.map(role => <Chip key={role} size="small" label={label(role)}/>)}</div>
+                                <div className={styles.contactInfo}>
+                                    <div className={styles.phone}><span className={styles.infoIcon}><PhoneOutlined/></span><span dir="ltr">{contact.phone}</span><span className={styles.infoLabel}>شماره تماس</span></div>
+                                    <div className={styles.location}><span className={styles.infoIcon}><PlaceOutlined/></span><span>{[contact.province, contact.city].filter(Boolean).join('، ') || 'موقعیت ثبت نشده'}</span></div>
+                                </div>
+                                <div className={styles.facts}>
+                                    <span><HomeWorkOutlined/><strong>{persianNumber(contact.file_count)}</strong><small>فایل ملکی</small></span>
+                                    <span><AssignmentOutlined/><strong>{persianNumber(contact.request_count)}</strong><small>درخواست</small></span>
+                                    <span><DescriptionOutlined/><strong>{persianNumber(contact.contract_count)}</strong><small>قرارداد</small></span>
+                                </div>
+                            </div>
+                            <div className={styles.cardFooter}><span><strong>مشاهدهٔ پرونده‌های مرتبط</strong><small>فایل‌ها، درخواست‌ها و قراردادها</small></span><span className={styles.viewArrow}><ArrowBackRounded fontSize="small"/></span></div>
                         </ButtonBase>)}
                     </div>}
                     {data.total_results > data.page_size && <Pagination sx={{mt: 3}} page={page} count={Math.ceil(data.total_results / data.page_size)} onChange={(_, value) => setPage(value)}/>}
