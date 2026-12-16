@@ -1,7 +1,8 @@
+import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {useEffect, useState} from 'react'
 import {
     Alert, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel,
-    LinearProgress, Pagination, ToggleButton, ToggleButtonGroup,
+    LinearProgress, ToggleButton, ToggleButtonGroup,
 } from '@mui/material'
 import OpenInFull from '@mui/icons-material/OpenInFull'
 import Close from '@mui/icons-material/Close'
@@ -161,11 +162,10 @@ export default function DashboardExplorer({
                 </div>
                 {selected && details(selected)}
             </div>
-            <div className="dash-explorer-pagination">
-                <span>{(data.matching_items || 0).toLocaleString('fa-IR')} مورد · {(data.mapped_items || 0).toLocaleString('fa-IR')} مورد دارای موقعیت قابل نمایش</span>
-                <Pagination page={page} count={Math.max(1, Math.ceil(data.matching_items / (data.page_size || 100)))}
-                    onChange={(_, value) => {setPage(value);setSelected(undefined)}}/>
-            </div>
+            <Pagination disabled={busy} sx={{mt:2}} total={data.matching_items || 0} pageSize={data.page_size || 100}
+                summary={<>{(data.matching_items || 0).toLocaleString('fa-IR')} مورد · {(data.mapped_items || 0).toLocaleString('fa-IR')} مورد دارای موقعیت قابل نمایش</>}
+                page={page} count={Math.max(1, Math.ceil(data.matching_items / (data.page_size || 100)))}
+                onChange={(_, value) => {setPage(value);setSelected(undefined)}}/>
         </>}
     </div>
 

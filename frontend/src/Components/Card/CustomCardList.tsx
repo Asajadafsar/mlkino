@@ -1,7 +1,7 @@
 import ReportProblemRoundedIcon from '@mui/icons-material/ReportProblemRounded'
 import {Button, Checkbox, Skeleton, Typography} from '@mui/material'
 import LinearProgress, {linearProgressClasses} from '@mui/material/LinearProgress'
-import TablePagination from '@mui/material/TablePagination'
+import {PanelPagination} from '../Pagination/PanelPagination'
 import {alpha, useTheme} from '@mui/material/styles'
 import {Box, Stack} from '@mui/system'
 import {useState} from 'react'
@@ -264,84 +264,10 @@ export function CustomCardList(props: {
                           ))}
                 </Box>
 
-                {!noPagination && (
-                    <Box
-                        sx={{
-                            direction: 'rtl',
-                            mt: 2,
-                            border: '1px solid',
-                            borderColor: tint.line,
-                            borderRadius: '14px',
-                            bgcolor: tint.barBg,
-                        }}
-                    >
-                        <TablePagination
-                            rowsPerPageOptions={[10, 25, 50, 100]}
-                            component="div"
-                            count={count}
-                            rowsPerPage={rowsPerPage}
-                            page={page}
-                            onPageChange={(event, newPage) => {
-                                setPage(newPage)
-
-                                setParams((prev: typeof params) => ({
-                                    ...prev,
-                                    page: newPage + 1,
-                                }))
-                            }}
-                            onRowsPerPageChange={(event) => {
-                                const newValue = parseInt(
-                                    event.target.value,
-                                    10,
-                                )
-
-                                setRowsPerPage(newValue)
-                                setPage(0)
-
-                                setParams((prev: typeof params) => ({
-                                    ...prev,
-                                    page_size: newValue,
-                                }))
-                            }}
-                            labelRowsPerPage="تعداد کارت در هر صفحه:"
-                            labelDisplayedRows={({from, to, count}) =>
-                                `${from}–${to} از ${
-                                    count !== -1
-                                        ? count
-                                        : `بیشتر از ${to}`
-                                }`
-                            }
-                            sx={{
-                                '& .MuiTablePagination-selectLabel': {
-                                    fontSize: '13px',
-                                    fontWeight: 500,
-                                    color: 'text.secondary',
-                                },
-
-                                '& .MuiTablePagination-displayedRows': {
-                                    fontSize: '13px',
-                                    fontWeight: 600,
-                                    color: 'text.primary',
-                                },
-
-                                '& .MuiTablePagination-select': {
-                                    fontSize: '13px',
-                                },
-
-                                '& .MuiTablePagination-actions button': {
-                                    borderRadius: '8px',
-                                    transition: 'all .15s ease',
-                                },
-
-                                '& .MuiTablePagination-actions button:hover':
-                                    {
-                                        bgcolor: tint.hoverBg,
-                                        color: 'primary.main',
-                                    },
-                            }}
-                        />
-                    </Box>
-                )}
+                {!noPagination && <PanelPagination disabled={loading} sx={{mt: 2}} total={count} pageSize={rowsPerPage}
+                        count={Math.ceil(count / rowsPerPage)} page={page + 1} pageSizeOptions={[10, 25, 50, 100]}
+                        onChange={(_, value) => {setPage(value - 1); setParams((prev: typeof params) => ({...prev, page: value}))}}
+                        onPageSizeChange={value => {setRowsPerPage(value); setPage(0); setParams((prev: typeof params) => ({...prev, page: 1, page_size: value}))}}/>}
             </Box>
 
             <BaseModal

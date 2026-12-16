@@ -1,0 +1,32 @@
+.root.root {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 24px; width: 100%; min-width: 0; box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--paging-line); border-radius: 18px; background: var(--paging-surface); color: var(--paging-text); direction: rtl;}
+.summary {display: grid; gap: 5px; min-width: 0; flex: 1 1 170px;}
+.summary .range {font-size: 12px; line-height: 1.9; color: var(--paging-muted); overflow-wrap: anywhere;}
+.range strong {font-weight: 800; color: var(--paging-text);}
+.summary .position {font-size: 11px; line-height: 1.8; color: var(--paging-muted);}
+.root .navigation {min-width: 0; flex: 0 1 auto;}
+.root .navigation :global(.MuiPagination-ul) {display: flex; list-style: none; padding: 0; margin: 0; gap: 5px; justify-content: center; flex-wrap: nowrap;}
+.root .navigation :global(.MuiPaginationItem-root) {margin: 0; min-width: 38px; height: 38px; border-radius: 11px; font-size: 13px; font-weight: 700; font-family: inherit; color: var(--paging-text); border: 1px solid transparent; background: transparent; transition: background .15s, border-color .15s;}
+.root .navigation :global(.MuiPaginationItem-previousNext), .root .navigation :global(.MuiPaginationItem-firstLast) {border-color: var(--paging-line); background: var(--paging-background);}
+.root .navigation :global(.MuiPaginationItem-root:hover) {background: color-mix(in srgb, var(--paging-primary) 8%, var(--paging-surface)); border-color: color-mix(in srgb, var(--paging-primary) 30%, var(--paging-line));}
+.root .navigation :global(.MuiPaginationItem-root.Mui-selected), .root .navigation :global(.MuiPaginationItem-root.Mui-selected:hover) {background: var(--paging-primary); color: var(--paging-contrast); border-color: var(--paging-primary); box-shadow: 0 3px 9px color-mix(in srgb, var(--paging-primary) 20%, transparent);}
+.root .navigation :global(.MuiPaginationItem-root.Mui-disabled) {color: var(--paging-muted); opacity: .4; box-shadow: none;}
+.root .navigation :global(.MuiPaginationItem-ellipsis) {min-width: 24px; display: grid; place-items: center; border: 0; color: var(--paging-muted);}
+.root .navigation :global(.Mui-focusVisible) {outline: 2px solid var(--paging-primary); outline-offset: 3px;}
+.size {display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1 1 170px;}
+.size > label {font-size: 11px; color: var(--paging-muted); white-space: nowrap;}
+.size :global(.MuiInputBase-root) {min-width: 74px; height: 38px; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--paging-text); background: var(--paging-background);}
+.size :global(.MuiSelect-select) {padding-block: 8px;}
+.size :global(.MuiOutlinedInput-notchedOutline) {border-color: var(--paging-line);}
+.size :global(.MuiSelect-icon) {color: var(--paging-muted);}
+@media (max-width: 599px) {
+    .root.root {gap: 15px 10px; padding: 15px 12px; border-radius: 15px;}
+    .summary {flex: 1 1 120px;}
+    .size {flex: 0 1 auto; flex-direction: column; align-items: flex-end; gap: 4px;}
+    .size > label {font-size: 10px;}
+    .size :global(.MuiInputBase-root) {height: 34px; min-width: 70px;}
+    .root .navigation {order: 3; flex-basis: 100%;}
+    .root .navigation :global(.MuiPagination-ul) {gap: 4px;}
+    .root .navigation :global(.MuiPaginationItem-root) {min-width: 32px; height: 34px; border-radius: 9px; font-size: 12px; padding-inline: 5px;}
+    .root .navigation :global(.MuiPaginationItem-ellipsis) {min-width: 18px; padding: 0;}
+}
+@media (prefers-reduced-motion: reduce) {.root .navigation :global(.MuiPaginationItem-root) {transition: none;}}

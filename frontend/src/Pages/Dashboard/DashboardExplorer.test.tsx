@@ -28,7 +28,7 @@ test('full-screen dialog preserves data and can close while pagination fetches r
  fireEvent.click(screen.getByRole('button',{name:'باز کردن تمام‌عرض با جزئیات'}))
  expect(screen.getByRole('dialog')).toBeTruthy()
  expect(screen.getByRole('button',{name:'نمونه نقشه'})).toBeTruthy()
- fireEvent.click(screen.getByRole('button',{name:'Go to page 2'}))
+ fireEvent.click(screen.getByRole('button',{name:'صفحهٔ ۲'}))
  await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.some(([url])=>url.includes('paginate=1')&&url.includes('page=2'))).toBe(true))
  fireEvent.click(screen.getByRole('button',{name:'بستن'}))
  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())

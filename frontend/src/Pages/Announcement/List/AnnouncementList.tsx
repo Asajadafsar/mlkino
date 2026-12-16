@@ -1,6 +1,7 @@
+import {PanelPagination as Pagination} from '../../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../../Components/Filter/FilterPanel'
 import {useEffect, useState} from 'react'
-import {Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, Pagination, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography} from '@mui/material'
+import {Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography} from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import CampaignRoundedIcon from '@mui/icons-material/CampaignRounded'
@@ -90,7 +91,8 @@ export function AnnouncementList() {
                 </Paper>
             </div>
         </div>
-        <Paper className="audit-pagination" variant="outlined" sx={{p: 2, borderRadius: '16px'}}><Stack direction={{xs: 'column', sm: 'row'}} gap={2} alignItems="center" justifyContent="space-between"><Stack direction="row" gap={1.5} alignItems="center"><Typography variant="caption" color="text.secondary">تعداد در صفحه:</Typography><TextField select size="small" value={size} onChange={event => {setSize(Number(event.target.value)); setPage(1)}}>{[10,20,50].map(value => <MenuItem key={value} value={value}>{value.toLocaleString('fa-IR')}</MenuItem>)}</TextField><Typography variant="caption">{count.toLocaleString('fa-IR')} اطلاعیه</Typography></Stack><Pagination count={Math.max(1,Math.ceil(count / size))} page={page} onChange={(_,value) => setPage(value)} color="primary" shape="rounded" /></Stack></Paper>
+        <Pagination total={count} pageSize={size} itemLabel="اطلاعیه" pageSizeOptions={[10,20,50]} disabled={loading}
+ onPageSizeChange={value=>{setSize(value);setPage(1)}} count={Math.max(1,Math.ceil(count/size))} page={page} onChange={(_,value)=>setPage(value)}/>
         <Dialog open={Boolean(deleting)} onClose={() => {if (!busy) setDeleting(null)}}><DialogTitle>حذف اطلاعیه</DialogTitle><DialogContent><Typography>اطلاعیه «{deleting?.title}» حذف شود؟</Typography>{error&&<Alert severity="error">{error}</Alert>}</DialogContent><DialogActions><Button disabled={busy} onClick={() => setDeleting(null)}>انصراف</Button><Button disabled={busy} color="error" variant="contained" onClick={remove}>{busy ? 'در حال حذف…' : 'حذف اطلاعیه'}</Button></DialogActions></Dialog>
     </Stack>
 }

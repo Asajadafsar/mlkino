@@ -51,3 +51,16 @@ test('URL search stays applied while filters start closed and retain the value a
  fireEvent.click(toggle)
  expect(screen.getByRole('textbox',{name:'جستجو در فایل‌ها'})).toHaveValue('قم')
 })
+
+test('pagination and page-size reset preserve the existing location filters in the URL and API',async()=>{
+ (DataProvider.get as jest.Mock).mockImplementation(resource=>Promise.resolve({data:resource.startsWith('locations/')?{results:[]}:{results:[first],total_results:60}}))
+ show('/files?page=2&page_size=10&city=قم')
+ await screen.findByRole('button',{name:'مشاهده واحد نمونه'})
+ fireEvent.click(screen.getByRole('button',{name:'صفحهٔ ۳'}))
+ await waitFor(()=>expect(DataProvider.get).toHaveBeenCalledWith('files/',expect.objectContaining({page:'3',page_size:'10',city:'قم'})))
+ fireEvent.mouseDown(screen.getByRole('combobox',{name:'تعداد در صفحه'}))
+ fireEvent.click(within(screen.getByRole('listbox')).getByRole('option',{name:'۲۴'}))
+ await waitFor(()=>expect(DataProvider.get).toHaveBeenCalledWith('files/',expect.objectContaining({page:'1',page_size:'24',city:'قم'})))
+ expect(screen.getByTestId('location')).toHaveTextContent('page_size=24')
+ expect(screen.getByTestId('location')).not.toHaveTextContent('page=3')
+})
