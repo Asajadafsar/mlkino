@@ -2,8 +2,7 @@ import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {PanelPagination} from '../../Components/Pagination/PanelPagination'
 import {useContext, useEffect, useState} from 'react'
 import {Link, useSearchParams} from 'react-router-dom'
-import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, List, ListItemButton,
-    MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
+import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, List, ListItemButton, MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined'
 import SearchOutlined from '@mui/icons-material/SearchOutlined'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
@@ -119,7 +118,7 @@ export default function ProfessionalReviewQueue() {
         <Box sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', lg: 'minmax(290px, 1fr) minmax(0, 2fr)'}, gap: 2.5, alignItems: 'start'}}>
             <Paper variant="outlined" sx={{p: 2, borderRadius: 3, minWidth: 0}}>
                 <Stack spacing={1.5}>
-                    <FilterPanel><TextField size="small" label="جست‌وجوی نام یا شماره همراه" value={search}
+                    <FilterPanel onRefresh={()=>setRevision(value=>value+1)} refreshing={listLoading} onReset={()=>{setSearch('');setStatus('pending');setRole('');setPage(1)}}><TextField size="small" label="جست‌وجوی نام یا شماره همراه" value={search}
                         onChange={event => {setSearch(event.target.value); setPage(1)}}
                         InputProps={{endAdornment: <SearchOutlined color="action"/>}}/>
                     <Stack direction="row" gap={1}>

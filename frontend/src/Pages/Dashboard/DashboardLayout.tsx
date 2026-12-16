@@ -11,7 +11,7 @@ import {FileRecord} from '../Files/filePresentation'
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined'
 import HomeOutlined from '@mui/icons-material/HomeOutlined'
 import {useContext,useEffect,useState} from 'react'
-import {Alert, Box, Button, Dialog, DialogContent, DialogTitle, useMediaQuery} from '@mui/material'
+import {Alert, Box, Button, Dialog, DialogContent, DialogActions, DialogTitle, useMediaQuery} from '@mui/material'
 import {Link} from 'react-router-dom'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded'
@@ -37,7 +37,7 @@ export default function DashboardLayout(){
  const display = (value: string) => value.replaceAll('{نام}', user.first_name || 'دوست').replaceAll('{پلتفرم}', settings.general.shortName)
  const manager=user.role==='superadmin'||user.role==='agency',admin=user.role==='superadmin'
  const [offices,setOffices]=useState<ReportOption[]>([])
- const [overview,setOverview]=useState<Overview|null>(null),[,setBusy]=useState(true),[overviewError,setOverviewError]=useState(''),[retry,setRetry]=useState(0)
+ const [overview,setOverview]=useState<Overview|null>(null),[busy,setBusy]=useState(true),[overviewError,setOverviewError]=useState(''),[retry,setRetry]=useState(0)
  const [filters,setFilters]=useState<SearchValues>({})
  const [draft,setDraft]=useState<SearchValues>({})
  const [searchOpen,setSearchOpen]=useState(false)
@@ -98,9 +98,10 @@ export default function DashboardLayout(){
   </DialogTitle>
   <DialogContent dividers>
    {searchError&&<Alert severity="error">{searchError}</Alert>}
-   <FilterPanel embedded><DashboardReferenceSearch localArea={localArea} allowOffice={admin} offices={offices}
+   <FilterPanel onRefresh={()=>setRetry(value=>value+1)} refreshing={busy} embedded onReset={()=>changeSearch({})}><DashboardReferenceSearch hideActions formId="dashboard-property-search-form" localArea={localArea} allowOffice={admin} offices={offices}
     values={searchValues} onChange={changeSearch} onSearch={showResults}/></FilterPanel>
   </DialogContent>
+  <DialogActions><Button variant="contained" type="submit" form="dashboard-property-search-form">جستجوی ملک</Button></DialogActions>
  </Dialog>
  <div className={overview?.featured_files ? "dash-property-map-row" : undefined}>{overview?.featured_files && <DashboardFeatured files={overview.featured_files}/>}
  <DashboardExplorer compact role={user.role} onOffices={setOffices} searchRequest={searchRequest} revision={retry}

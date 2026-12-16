@@ -20,7 +20,7 @@ export function ViewSelector({value, onChange, options = defaults}: ViewSelectio
     const id = useId(), selected = options.find(option => option.value === value)
     if (options.length < 2) return null
     return <>
-        <Button className={styles.viewSelector} variant="outlined" sx={{borderColor: 'divider', color: 'text.primary'}} aria-label="انتخاب نوع نمایش" aria-haspopup="menu"
+        <Button className={styles.viewSelector} variant="outlined" color="primary" aria-label="انتخاب نوع نمایش" aria-haspopup="menu"
             aria-expanded={!!anchor} aria-controls={anchor ? id : undefined} onClick={event => setAnchor(event.currentTarget)}
             startIcon={selected?.icon || icon(value)} endIcon={<ExpandMoreRounded/>}>
             {selected?.label || 'نوع نمایش'}

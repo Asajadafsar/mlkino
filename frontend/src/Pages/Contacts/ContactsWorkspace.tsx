@@ -8,7 +8,6 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
 import PhoneOutlined from '@mui/icons-material/PhoneOutlined'
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined'
-import RefreshRounded from '@mui/icons-material/RefreshRounded'
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined'
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined'
 import api from '../../Core/Request'
@@ -148,7 +147,7 @@ export default function ContactsWorkspace() {
                 {(['owners', 'customers'] as Group[]).map(key => <Tab key={key} value={key} disabled={settings.features[key] === false} label={<Stack alignItems="center" gap={.5}><Typography component="span" fontWeight={800}>{groups[key].title}{data ? ` (${persianNumber(data.group_counts[key])})` : ''}</Typography><Typography component="span" fontSize={11} color="text.secondary">{groups[key].description}</Typography></Stack>}/>)}
             </Tabs>
             <Box sx={{p: {xs: 1.5, sm: 3}}}>
-                <FilterPanel actions={<Button startIcon={<RefreshRounded/>} disabled={busy} onClick={() => setAttempt(value => value + 1)}>بازخوانی</Button>}>
+                <FilterPanel onRefresh={()=>setAttempt(value=>value+1)} refreshing={busy} onReset={()=>{setSearch('');setPage(1)}}>
                     <TextField fullWidth label="جستجو در نام یا شماره تماس" value={search} onChange={event => setSearch(event.target.value)} inputProps={{maxLength: 200}}/>
                 </FilterPanel>
                 {error && <Alert severity="error" sx={{my: 2}} action={<Button onClick={() => setAttempt(value => value + 1)}>تلاش مجدد</Button>}>{error}</Alert>}

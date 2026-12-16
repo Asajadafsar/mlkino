@@ -103,3 +103,36 @@ test('non-expert directory keeps its own existing card and route', async () => {
     expect(screen.getByRole('link', {name: 'مشاهده و ویرایش پرونده'})).toHaveAttribute('href', '/users/user/10')
     expect(screen.queryByRole('button', {name: 'اقدامات بیشتر سارا احمدی'})).not.toBeInTheDocument()
 })
+
+test('shared clear removes expert search and status while retaining the selected layout', async () => {
+    localStorage.setItem('view-mode:users:expert', 'list')
+    show()
+    await screen.findByRole('article', {name: 'سارا احمدی'})
+    fireEvent.click(screen.getByRole('button', {name: 'جستجو و فیلترها'}))
+    fireEvent.change(screen.getByRole('textbox', {name: 'جستجوی کارشناس'}), {target: {value: 'سارا'}})
+    fireEvent.mouseDown(screen.getByRole('combobox', {name: 'وضعیت حساب'}))
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', {name: 'غیرفعال'}))
+    fireEvent.click(screen.getByRole('button', {name: 'پاک‌کردن فیلترها'}))
+    expect(screen.getByRole('textbox', {name: 'جستجوی کارشناس'})).toHaveValue('')
+    expect(screen.getByRole('combobox', {name: 'وضعیت حساب'})).toHaveTextContent('همه وضعیت‌ها')
+    expect(screen.getByRole('button', {name: 'انتخاب نوع نمایش'})).toHaveTextContent('نمای لیستی')
+    expect(localStorage.getItem('view-mode:users:expert')).toBe('list')
+})
+
+test('header refresh reloads the same filtered expert list and retains layout and search', async () => {
+    localStorage.setItem('view-mode:users:expert', 'list')
+    show()
+    await screen.findByRole('article', {name: 'سارا احمدی'})
+    fireEvent.click(screen.getByRole('button', {name: 'جستجو و فیلترها'}))
+    fireEvent.change(screen.getByRole('textbox', {name: 'جستجوی کارشناس'}), {target: {value: 'سارا'}})
+    await waitFor(() => expect(screen.getByRole('button', {name: 'بازخوانی'})).toBeEnabled())
+    const calls = (DataProvider.get as jest.Mock).mock.calls.length
+    const query = (DataProvider.get as jest.Mock).mock.calls[calls - 1][0]
+    expect(decodeURIComponent(query)).toContain('search=سارا')
+    fireEvent.click(screen.getByRole('button', {name: 'بازخوانی'}))
+    await waitFor(() => expect(DataProvider.get).toHaveBeenCalledTimes(calls + 1))
+    expect((DataProvider.get as jest.Mock).mock.calls[calls][0]).toBe(query)
+    expect(screen.getByRole('textbox', {name: 'جستجوی کارشناس'})).toHaveValue('سارا')
+    expect(screen.getByRole('button', {name: 'انتخاب نوع نمایش'})).toHaveTextContent('نمای لیستی')
+    expect(localStorage.getItem('view-mode:users:expert')).toBe('list')
+})

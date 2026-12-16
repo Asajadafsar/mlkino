@@ -30,6 +30,7 @@ export default function DashboardExplorer({
     onOffices?: (values: ReportOption[]) => void; searchRequest?: {layers: string[]}; revision?: number
     filters: ReportFilterValues; onChange: (values: ReportFilterValues) => void
 }) {
+    const [refreshRevision, setRefreshRevision] = useState(0)
     const [layers, setLayers] = useState<string[]>(role && !admin ? [...propertyLayers] : [])
     const [view, setView] = useViewPreference<string>('dashboard:explorer:'+(role || (admin?'admin':manager?'agency':'user')),compact?'list':'map',['map','list','cards'])
     const [presence, setPresence] = useState('all')
@@ -71,14 +72,14 @@ export default function DashboardExplorer({
                 }).finally(() => {if (active) setBusy(false)})
         }, 250)
         return () => {active = false;clearTimeout(timer)}
-    }, [key, revision, validation])
+    }, [key, revision, refreshRevision, validation])
     useEffect(() => {
         if (!admin) return
         let active = true
         DataProvider.get<{experts: ReportOption[]}>('dashboard/estate-overview/?report=1')
             .then(response => {if (active) setExperts(response.data.experts || [])}).catch(() => {})
         return () => {active = false}
-    }, [admin])
+    }, [admin, refreshRevision])
     useEffect(() => {
         if (!searchRequest) return
         setLayers(searchRequest.layers)
@@ -120,7 +121,7 @@ export default function DashboardExplorer({
         label={`کارشناسان آنلاین دفتر · ${data.online_experts.toLocaleString('fa-IR')}`}/>
     const content = () => <div className="dash-explorer-content">
         {online}
-        <FilterPanel title={admin ? 'فیلتر محدوده، ملک، دفتر و کارشناس' : 'فیلتر محدوده و ملک'} view={{value:view,onChange:setView,options:[{value:'map',label:'نمای نقشه'},{value:'list',label:'نمای لیستی'},{value:'cards',label:'نمای کارتی'}]}}>
+        <FilterPanel onRefresh={()=>setRefreshRevision(value=>value+1)} refreshing={busy} view={{value:view,onChange:setView,options:[{value:'map',label:'نمای نقشه'},{value:'list',label:'نمای لیستی'},{value:'cards',label:'نمای کارتی'}]}} onReset={()=>changeFilters({})}>
             <ReportFilters values={filters} onChange={changeFilters} offices={data?.offices} experts={experts} directory={admin}/>
         </FilterPanel>
         <div className="dash-explorer-toolbar">
