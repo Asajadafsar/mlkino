@@ -1,4 +1,4 @@
-.root.root {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 24px; width: 100%; min-width: 0; box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--paging-line); border-radius: 18px; background: var(--paging-surface); color: var(--paging-text); direction: rtl;}
+.root.root {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 24px; width: 100%; min-width: 0; box-sizing: border-box; padding: 12px 20px; border: 1px solid var(--paging-line); border-radius: 18px; background: var(--paging-surface); color: var(--paging-text); direction: rtl;}
 .summary {display: grid; gap: 5px; min-width: 0; flex: 1 1 170px;}
 .summary .range {font-size: 12px; line-height: 1.9; color: var(--paging-muted); overflow-wrap: anywhere;}
 .range strong {font-weight: 800; color: var(--paging-text);}
@@ -19,7 +19,7 @@
 .size :global(.MuiOutlinedInput-notchedOutline) {border-color: var(--paging-line);}
 .size :global(.MuiSelect-icon) {color: var(--paging-muted);}
 @media (max-width: 599px) {
-    .root.root {gap: 15px 10px; padding: 15px 12px; border-radius: 15px;}
+    .root.root {gap: 15px 10px; padding: 10px 12px; border-radius: 15px;}
     .summary {flex: 1 1 120px;}
     .size {flex: 0 1 auto; flex-direction: column; align-items: flex-end; gap: 4px;}
     .size > label {font-size: 10px;}
