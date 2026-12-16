@@ -1,9 +1,7 @@
+import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {useEffect, useState} from 'react'
-import {
-    Alert, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel,
-    LinearProgress, ToggleButton, ToggleButtonGroup,
-} from '@mui/material'
+import {Alert, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel, LinearProgress} from '@mui/material'
 import OpenInFull from '@mui/icons-material/OpenInFull'
 import Close from '@mui/icons-material/Close'
 import MapOutlined from '@mui/icons-material/MapOutlined'
@@ -121,14 +119,10 @@ export default function DashboardExplorer({
         label={`کارشناسان آنلاین دفتر · ${data.online_experts.toLocaleString('fa-IR')}`}/>
     const content = () => <div className="dash-explorer-content">
         {online}
-        <details className="dash-explorer-filters">
-            <summary>{admin ? 'فیلتر محدوده، ملک، دفتر و کارشناس' : 'فیلتر محدوده و ملک'}</summary>
+        <FilterPanel title={admin ? 'فیلتر محدوده، ملک، دفتر و کارشناس' : 'فیلتر محدوده و ملک'} view={{value:view,onChange:setView,options:[{value:'map',label:'نمای نقشه'},{value:'list',label:'نمای لیستی'},{value:'cards',label:'نمای کارتی'}]}}>
             <ReportFilters values={filters} onChange={changeFilters} offices={data?.offices} experts={experts} directory={admin}/>
-        </details>
+        </FilterPanel>
         <div className="dash-explorer-toolbar">
-            <ToggleButtonGroup exclusive value={view} onChange={(_, value) => {if (value) setView(value)}} aria-label="نحوه نمایش اطلاعات">
-                <ToggleButton value="map">نقشه</ToggleButton><ToggleButton value="list">فهرست</ToggleButton><ToggleButton value="cards">فرمی</ToggleButton>
-            </ToggleButtonGroup>
             <select className="dash-explorer-sort" aria-label="مرتب‌سازی نقشه و فهرست" value={filters.sort || 'newest'}
                 onChange={event => onChange({...filters, sort: event.target.value})}>
                 {propertySortOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}

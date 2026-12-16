@@ -1,10 +1,8 @@
 import {FilterPanel} from '../Filter/FilterPanel'
 import {useSectionAppearance} from '../../Core/useSectionAppearance'
-import {Box,Button,InputAdornment,MenuItem,Paper,Stack,TextField,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material'
+import {Box, Button, InputAdornment, MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
-import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
-import FormatListBulletedRoundedIcon from '@mui/icons-material/FormatListBulletedRounded'
 import DescriptionRoundedIcon from '@mui/icons-material/DescriptionRounded'
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
@@ -20,9 +18,9 @@ export function EstateStats({items,reverse=false}:{reverse?:boolean;items:{label
 }
 export type EstateFilter={field:string;label:string;options?:{value:string;label:string}[];type?:string;disabled?:boolean}
 export function EstateToolbar({search,onSearch,view,onView,onCreate,createLabel='جدید',placeholder,filters=[],values={},onFilter,extra}:{search:string;onSearch:(value:string)=>void;view:ViewMode;onView:(view:ViewMode)=>void;onCreate?:()=>void;createLabel?:string;placeholder:string;filters?:EstateFilter[];values?:Record<string,any>;onFilter?:(field:string,value:string)=>void;extra?:React.ReactNode;quickFilterCount?:number}) {
- return <FilterPanel actions={<>
+ return <FilterPanel view={{value:view,onChange:value=>onView(value as ViewMode)}} actions={<>
  {onCreate&&<Button className="estate-create" variant="contained" startIcon={<AddRoundedIcon/>} onClick={onCreate}>{createLabel}</Button>}{extra}
- <ToggleButtonGroup className="estate-view-toggle" value={view} exclusive onChange={(_,next)=>next&&onView(next)} size="small" aria-label="نمایش فهرست"><ToggleButton value="card" aria-label="نمایش کارتی"><GridViewRoundedIcon fontSize="small"/></ToggleButton><ToggleButton value="list" aria-label="نمایش ردیفی"><FormatListBulletedRoundedIcon fontSize="small"/></ToggleButton></ToggleButtonGroup>
+
  </>}>
  <Box className="estate-expanded-filters">
  <TextField className="estate-search" size="small" placeholder={placeholder} value={search} onChange={e=>onSearch(e.target.value)} inputProps={{'aria-label':placeholder}} InputProps={{startAdornment:<InputAdornment position="start"><SearchRoundedIcon/></InputAdornment>}}/>

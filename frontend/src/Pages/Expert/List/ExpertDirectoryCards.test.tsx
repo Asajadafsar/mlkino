@@ -1,3 +1,4 @@
+import {selectView} from '../../../testUtils/selectView'
 import '@testing-library/jest-dom'
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
@@ -88,8 +89,8 @@ test('inactive expert cannot enter a managed session and missing profile values 
 test('switching list view retains the correct expert actions without refetching all users', async () => {
     show('superadmin')
     await screen.findByRole('article', {name: 'سارا احمدی'})
-    fireEvent.click(screen.getByRole('button', {name: 'نمای فهرست'}))
-    expect(screen.getByRole('button', {name: 'نمای فهرست'})).toHaveAttribute('aria-pressed', 'true')
+    selectView('نمای لیستی')
+    expect(screen.getByRole('button', {name: 'انتخاب نوع نمایش'})).toHaveTextContent('نمای لیستی')
     fireEvent.click(screen.getByRole('button', {name: 'اقدامات بیشتر سارا احمدی'}))
     expect(await screen.findByRole('button', {name: 'ورود مدیریتی'})).toBeVisible()
     expect(screen.queryByRole('button', {name: 'پایان همکاری'})).not.toBeInTheDocument()

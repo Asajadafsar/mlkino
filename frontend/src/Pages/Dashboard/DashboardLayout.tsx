@@ -1,3 +1,4 @@
+import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import SearchRounded from '@mui/icons-material/SearchRounded'
 import DashboardExplorer from './DashboardExplorer'
 import type {ReportOption} from './ReportFilters'
@@ -10,7 +11,7 @@ import {FileRecord} from '../Files/filePresentation'
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined'
 import HomeOutlined from '@mui/icons-material/HomeOutlined'
 import {useContext,useEffect,useState} from 'react'
-import {Alert,Box,Button,Dialog,DialogContent,DialogTitle,useMediaQuery} from '@mui/material'
+import {Alert, Box, Button, Dialog, DialogContent, DialogTitle, useMediaQuery} from '@mui/material'
 import {Link} from 'react-router-dom'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded'
@@ -97,8 +98,8 @@ export default function DashboardLayout(){
   </DialogTitle>
   <DialogContent dividers>
    {searchError&&<Alert severity="error">{searchError}</Alert>}
-   <DashboardReferenceSearch localArea={localArea} allowOffice={admin} offices={offices}
-    values={searchValues} onChange={changeSearch} onSearch={showResults}/>
+   <FilterPanel embedded><DashboardReferenceSearch localArea={localArea} allowOffice={admin} offices={offices}
+    values={searchValues} onChange={changeSearch} onSearch={showResults}/></FilterPanel>
   </DialogContent>
  </Dialog>
  <div className={overview?.featured_files ? "dash-property-map-row" : undefined}>{overview?.featured_files && <DashboardFeatured files={overview.featured_files}/>}

@@ -1,3 +1,4 @@
+import {selectView} from '../../testUtils/selectView'
 import {fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
 import DashboardExplorer from './DashboardExplorer'
@@ -13,11 +14,11 @@ test('the same agencies, experts and contracts are available in list and form vi
  show()
  for(const layer of screen.getAllByRole('checkbox')) expect((layer as HTMLInputElement).checked).toBe(false)
  await screen.findByRole('button',{name:'نمونه نقشه'})
- fireEvent.click(screen.getByRole('button',{name:'فهرست'}))
+ selectView('نمای لیستی')
  expect(screen.getByRole('button',{name:'جزئیات دفتر قم'})).toBeTruthy()
  expect(screen.getByRole('button',{name:'جزئیات کارشناس قم'})).toBeTruthy()
  expect(screen.getByRole('button',{name:'جزئیات قرارداد قم'})).toBeTruthy()
- fireEvent.click(screen.getByRole('button',{name:'فرمی'}))
+ selectView('نمای کارتی')
  fireEvent.click(screen.getByRole('button',{name:/دفتر قم.*مشاهده جزئیات/}))
  expect(screen.getByRole('region',{name:'جزئیات مورد انتخاب‌شده'})).toBeTruthy()
  expect(screen.getByText('فاقد مختصات قابل نمایش')).toBeTruthy()

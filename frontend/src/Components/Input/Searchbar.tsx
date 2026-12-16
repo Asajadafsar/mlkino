@@ -5,7 +5,7 @@ import {useEffect, useState} from 'react'
 import {CustomFilter} from '../Filter/CustomFilter'
 
 export function Searchbar(props) {
-    const {filtersData, setParams, noFilters, params} = props
+    const {filtersData, setParams, noFilters, params, view} = props
     const [textFieldData, setTextfieldData] = useState(params.search || '')
     useEffect(()=>setTextfieldData(params.search || ''),[params.search])
     const handleChange = (event) => {
@@ -28,7 +28,7 @@ export function Searchbar(props) {
         })
     }
     return (
-        <FilterPanel title={noFilters ? 'جستجو' : 'جستجو و فیلترها'}><Box width="100%" mt={2}>
+        <FilterPanel title={noFilters ? 'جستجو' : 'جستجو و فیلترها'} view={view}><Box width="100%" mt={2}>
             <Stack direction="row" gap={1} alignItems="center" sx={{mb: 1.5, p: .5, border: '1px solid', borderColor: 'divider', borderRadius: '12px', maxWidth: 420}}>
                 <SearchIcon sx={{mx: 1, color: 'text.secondary'}} />
                 <InputBase placeholder={props.searchText || 'جستجو…'} value={textFieldData} onChange={handleChange} inputProps={{'aria-label': 'جستجو در فهرست'}} sx={{flex: 1, fontSize: 13}} />
