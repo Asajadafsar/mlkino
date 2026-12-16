@@ -32,7 +32,7 @@ test('reference search opens the filtered list while the compact map shows prope
  fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}))
  const explorer=within(await screen.findByRole('dialog',{name:'نقشه و فهرست تمام‌عرض ملکینو'}))
  expect((explorer.getByRole('checkbox',{name:'فایل‌های ملکی'}) as HTMLInputElement).checked).toBe(true)
- expect(explorer.getByRole('button',{name:'فهرست'}).getAttribute('aria-pressed')).toBe('true')
+ expect(explorer.getByRole('button',{name:'انتخاب نوع نمایش'}).textContent).toContain('نمای لیستی')
  await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.some(([url])=>String(url).includes('propertyType=')&&String(url).includes('priceFrom=1234'))).toBe(true))
 })
 test('agency removes extra reports and invalid ranges do not navigate',async()=>{

@@ -132,7 +132,7 @@ export function ListPage({
                     </Typography>
 
                     <Stack direction={'row'} alignItems={'center'} gap={1}>
-                        {viewKey !== undefined && <ViewToggle view={view} onChange={setView} />}
+                        {nofilter && typeof children === 'function' && <ViewToggle view={view} onChange={setView} />}
 
                         {noCreate ? null : (
                             <AddButton
@@ -241,6 +241,7 @@ export function ListPage({
 
                 {!nofilter && (
                     <Searchbar
+                        view={typeof children === 'function' ? {value: view, onChange: value => setView(value as ViewMode)} : undefined}
                         searchField={searchField}
                         setParams={setParams}
                         filtersData={filtersData ?? []}

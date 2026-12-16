@@ -45,3 +45,29 @@ test('query changes keep filters open while entering another page closes them', 
     expect(toggle()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('textbox')).toBeNull()
 })
+
+test('view selection stays available with filters closed and preserves the expanded search', async () => {
+    function Workspace() {
+        const [view, setView] = useState('card')
+        return <FilterPanel view={{value: view, onChange: setView}}><Search/></FilterPanel>
+    }
+    render(<Workspace/>)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', {name: 'انتخاب نوع نمایش'}))
+    expect(screen.getByRole('menuitemradio', {name: 'نمای کارتی'})).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', {name: 'نمای لیستی'}))
+    expect(screen.getByRole('button', {name: 'انتخاب نوع نمایش'})).toHaveTextContent('نمای لیستی')
+    expect(screen.getByRole('button', {name: 'جستجو و فیلترها'})).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', {name: 'جستجو و فیلترها'}))
+    fireEvent.change(screen.getByRole('textbox'), {target: {value: 'تهران'}})
+    fireEvent.click(screen.getByRole('button', {name: 'انتخاب نوع نمایش'}))
+    fireEvent.click(screen.getByRole('menuitemradio', {name: 'نمای کارتی'}))
+    expect(screen.getByRole('textbox')).toHaveValue('تهران')
+    expect(screen.getByRole('button', {name: 'جستجو و فیلترها'})).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('embedded filters use the same content container inside an explicitly opened dialog', () => {
+    render(<FilterPanel embedded><Search/></FilterPanel>)
+    expect(screen.getByRole('textbox')).toHaveValue('قم')
+    expect(screen.queryByRole('button', {name: 'جستجو و فیلترها'})).not.toBeInTheDocument()
+})

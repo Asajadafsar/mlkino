@@ -1,11 +1,9 @@
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useContext, useEffect, useState} from 'react'
-import {Alert, Avatar, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Grid, IconButton, InputAdornment, MenuItem, Paper, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@mui/material'
+import {Alert, Avatar, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Grid, IconButton, InputAdornment, MenuItem, Paper, Skeleton, Stack, TextField, Typography} from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
-import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
-import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
@@ -88,7 +86,7 @@ export function UserDirectory({role}: {role: DirectoryRole}) {
         {role==='expert'?<OfficeHero kind="experts" title={user.role==='agency'?'کارشناسان دفتر شما':'مدیریت کارشناسان دفتر'} action={user.role==='agency'
             ? <Button component={Link} to="/role-applications" variant="contained">درخواست‌های همکاری</Button>
             : <Button component={Link} to="/users/expert/create" variant="contained" startIcon={<AddRoundedIcon/>}>افزودن کارشناس جدید</Button>}/>:<PageHero title={user.role === 'agency' ? 'کارشناسان دفتر شما' : `مدیریت ${group.title}`} description={user.role === 'agency' ? 'فقط کارشناسان مرتبط با دفتر خودتان را مشاهده، اضافه و ویرایش کنید.' : `پرونده ${group.title} را مشاهده کنید و اطلاعات آن‌ها را به‌روز نگه دارید.`} action={<Button component={Link} to={`/users/${group.path}/create`} variant="contained" startIcon={<AddRoundedIcon />}>افزودن {group.single} جدید</Button>} />}
-        <FilterPanel actions={<><ToggleButtonGroup exclusive value={cards} onChange={(_, value) => {if (value !== null) setCards(value)}} size="small"><ToggleButton value={true} aria-label="نمای کارت"><GridViewRoundedIcon fontSize="small" /></ToggleButton><ToggleButton value={false} aria-label="نمای فهرست"><ViewAgendaOutlinedIcon fontSize="small" /></ToggleButton></ToggleButtonGroup></>}><Stack className={role==='expert'?'office-directory-toolbar':undefined} direction={{xs: 'column', sm: 'row'}} gap={1.5} alignItems="center" justifyContent="space-between">
+        <FilterPanel view={{value:cards?'card':'list',onChange:value=>setCards(value==='card')}}><Stack className={role==='expert'?'office-directory-toolbar':undefined} direction={{xs: 'column', sm: 'row'}} gap={1.5} alignItems="center" justifyContent="space-between">
             <TextField placeholder="جستجو بر اساس نام، شماره یا ایمیل…" value={query} onChange={event => {setQuery(event.target.value); setPage(1)}} inputProps={{'aria-label': 'جستجوی کاربران'}} sx={{width: {xs: '100%', sm: 360}, bgcolor: 'background.paper'}} InputProps={{startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>}} />
             <Stack direction="row" gap={1} sx={{width: {xs: '100%', sm: 'auto'}}}><TextField select SelectProps={{displayEmpty: true}} size="small" value={status} onChange={event => {setStatus(event.target.value); setPage(1)}} sx={{minWidth: 175, bgcolor: 'background.paper'}} inputProps={{'aria-label': 'وضعیت کاربران'}}><MenuItem value="">همه وضعیت‌ها</MenuItem><MenuItem value="active">فعال</MenuItem><MenuItem value="inactive">غیرفعال</MenuItem><MenuItem value="suspended">مسدود</MenuItem></TextField></Stack>
         </Stack></FilterPanel>

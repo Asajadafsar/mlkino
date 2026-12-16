@@ -1,6 +1,7 @@
+import {ViewSelector} from '../../Components/Filter/ViewSelector'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useEffect,useState} from 'react'
-import {Alert,Autocomplete,Box,Button,LinearProgress,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,ToggleButton,ToggleButtonGroup,Typography} from '@mui/material'
+import {Alert, Autocomplete, Box, Button, LinearProgress, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography} from '@mui/material'
 import {BarChart} from '@mui/x-charts/BarChart'
 import {LineChart} from '@mui/x-charts/LineChart'
 import {DataProvider} from '../../Core/DataProvider'
@@ -22,7 +23,7 @@ export default function EstateAnalytics({admin,embedded=false}:{admin:boolean;em
  const comparisons=rows.slice(0,12)
  const growth=(current:number,previous:number)=>previous?`${number(Math.round((current-previous)/previous*100))}٪ ${current>=previous?'رشد':'کاهش'}`:current?'بدون مبنای قبلی':'بدون ثبت جدید'
  return <Paper className="dashboard-analytics-panel" variant="outlined" sx={{p:{xs:2,md:3},borderRadius:4,background:'linear-gradient(135deg,#f8faff,#fff 55%)',minWidth:0}}><Stack gap={2.5}>
- <Stack direction={{xs:'column',md:'row'}} gap={2} justifyContent="space-between"><Box><Typography variant="h2" fontSize={22} fontWeight={900}>{admin?'آمار و مقایسه مناطق':'عملکرد دفتر و کارشناسان من'}</Typography><Typography color="text.secondary" fontSize={12} mt={1}>موجودی واقعی و روند ثبت جدید در دوره انتخاب‌شده</Typography></Box><ToggleButtonGroup size="small" exclusive value={view} onChange={(_,x)=>x&&setView(x)} aria-label="نحوه نمایش آمار"><ToggleButton value="cards">آماری و جدولی</ToggleButton><ToggleButton value="chart">نموداری</ToggleButton></ToggleButtonGroup></Stack>
+ <Stack direction={{xs:'column',md:'row'}} gap={2} justifyContent="space-between"><Box><Typography variant="h2" fontSize={22} fontWeight={900}>{admin?'آمار و مقایسه مناطق':'عملکرد دفتر و کارشناسان من'}</Typography><Typography color="text.secondary" fontSize={12} mt={1}>موجودی واقعی و روند ثبت جدید در دوره انتخاب‌شده</Typography></Box><ViewSelector value={view} onChange={setView} options={[{value:'cards',label:'نمای آماری و جدولی'},{value:'chart',label:'نمای نمودار'}]}/></Stack>
 <FilterPanel> <Stack direction="row" flexWrap="wrap" gap={1.5}>
  {admin&&<TextField size="small" select label="دفتر املاک" value={filters.agency||''} onChange={e=>setFilters(p=>({...p,agency:e.target.value}))} sx={{minWidth:160}}><MenuItem value="">همه دفترها</MenuItem>{report?.agencies.map(a=><MenuItem key={a.id} value={String(a.id)}>{a.name}</MenuItem>)}</TextField>}
  <TextField size="small" select label="مقایسه بر اساس" value={group} onChange={e=>setGroup(e.target.value)} sx={{minWidth:160}}>{Object.entries(levels).map(([key,title])=><MenuItem key={key} value={key}>{title}</MenuItem>)}</TextField>
