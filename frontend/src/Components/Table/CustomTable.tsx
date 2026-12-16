@@ -38,6 +38,7 @@ export function CustomTable(props: {
     selectedIds?: string[]
     onSelectionChange?: (ids: string[]) => void
     title:string
+    ariaLabel?: string
 }) {
     const {
         rows,
@@ -56,7 +57,8 @@ export function CustomTable(props: {
         groupEdit,
         selectedIds: externalSelectedIds,
         onSelectionChange,
-        title
+        title,
+        ariaLabel
     } = props
 
     const theme = useTheme()
@@ -154,6 +156,7 @@ export function CustomTable(props: {
                     />
                     <TableContainer sx={{overflowX: 'auto', maxWidth: '100%'}}>
                         <Table
+                            aria-label={ariaLabel}
                             sx={{
                                 '& .MuiTableCell-head': {
                                     bgcolor: tint.headerBg,
