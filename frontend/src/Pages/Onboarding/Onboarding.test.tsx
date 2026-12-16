@@ -31,8 +31,9 @@ beforeEach(() => jest.clearAllMocks())
 
 test('applicant sees payment instructions only in the approved payment stage', async () => {
     show('user', {...base, own: [{...request, status: 'await_pay'}]})
+    expect(await screen.findByRole('button', {name: 'درخواست املاکی'})).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', {name: 'ادامه پرداخت'}))
     expect(await screen.findByText('واریز به حساب نمونه')).toBeVisible()
-    expect(screen.getByRole('button', {name: 'درخواست املاکی'})).toBeDisabled()
     fireEvent.change(screen.getByLabelText('شناسه پیگیری پرداخت'), {target: {value: 'bank-77'}})
     fireEvent.click(screen.getByRole('button', {name: 'ثبت شناسه پرداخت'}))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining('/7/payment/'), {payment_reference: 'bank-77'}))
@@ -62,6 +63,7 @@ test('mobile applicant opens expert and office forms in a dialog', async () => {
 
 test('admin can approve the application without entering a receipt first', async () => {
     show('superadmin', {...base, incoming: [{...request, status: 'pending', completion_percent: 100, review_actions: ['approve', 'reject', 'fix']}]})
+    fireEvent.click(await screen.findByRole('button', {name: 'مشاهده درخواست دفتر نمونه'}))
     const approve = await screen.findByRole('button', {name: 'تأیید درخواست'})
     expect(screen.getByText('۱۰۰٪')).toBeVisible()
     expect(approve).toBeEnabled()
@@ -102,10 +104,11 @@ test('office review list supports searching applicants and opening their detail 
 
 test('office can compare server plans and start renewal', async () => {
     show('agency', {...base, subscription: {office_name: 'دفتر فعال', code: 'MK-1', tier: 'pro', active_tier: 'pro', promoted_files: []}})
+    fireEvent.click(await screen.findByRole('tab', {name: 'اشتراک دفتر'}))
     expect(await screen.findByText('پلن فعلی شما')).toBeVisible()
     expect(screen.getByRole('table', {name: 'مقایسه امکانات پلن‌ها'})).toBeVisible()
     fireEvent.click(screen.getByRole('button', {name: 'پرداخت و تمدید اشتراک'}))
-    expect(screen.getByRole('group', {name: 'پلن دفتر'})).toBeVisible()
+    expect(within(screen.getByRole('dialog')).getByRole('group', {name: 'پلن دفتر'})).toBeVisible()
     expect(screen.getByRole('button', {name: 'ارسال درخواست'})).toBeDisabled()
 })
 
@@ -175,10 +178,11 @@ test('office documents open inside the review panel and decision options remain 
         const url = '/api/accounts/role-applications/7/documents/license/'
         show('superadmin', {...base, incoming: [{...request, status: 'pending', review_actions: ['approve', 'reject', 'fix'],
             documents: {logo: '/api/accounts/role-applications/7/documents/logo/', license: url}}]})
+        fireEvent.click(await screen.findByRole('button', {name: 'مشاهده درخواست دفتر نمونه'}))
         const open = await screen.findByRole('button', {name: 'مشاهدهٔ پروانه کسب'})
         ;(api.get as jest.Mock).mockResolvedValueOnce({data: new Blob(['image'], {type: 'image/webp'})})
         fireEvent.click(open)
-        const dialog = await screen.findByRole('dialog')
+        const dialog = await screen.findByRole('dialog', {name: 'پروانه کسب'})
         expect(within(dialog).getByRole('img', {name: 'پروانه کسب'})).toHaveAttribute('src', 'blob:license')
         fireEvent.click(within(dialog).getByRole('button', {name: 'بستن'}))
         expect(api.get).toHaveBeenCalledWith(url, expect.objectContaining({responseType: 'blob'}))
@@ -209,6 +213,7 @@ test('office conversion requires accepting the current rules and sends their ver
 test('old office can choose a replacement expert and see the completed handover', async () => {
     const row = {id: 12, former_expert: 'کارشناس پیشین', successor: null, created_at: '2026-12-01'}
     show('agency', {...base, handoverState: {handovers: [row], experts: [{id: 34, name: 'مینا مرادی'}]}})
+    fireEvent.click(await screen.findByRole('tab', {name: 'کارشناسان و پرونده‌ها'}))
     expect(await screen.findByText('کارشناس پیشین')).toBeVisible()
     const assign = screen.getByRole('button', {name: 'واگذاری پرونده‌ها'})
     expect(assign).toBeDisabled()
@@ -222,6 +227,7 @@ test('old office can choose a replacement expert and see the completed handover'
 
 test('Zibal is offered for paid applications without the manual receipt field', async () => {
     show('agency', {...base, payment_provider: 'zibal', own: [{...request, status: 'await_pay'}]})
+    fireEvent.click(await screen.findByRole('button', {name: 'ادامه پرداخت'}))
     expect(await screen.findByRole('button', {name: 'پرداخت از طریق زیبال'})).toBeVisible()
     expect(screen.queryByLabelText('شناسه پیگیری پرداخت')).not.toBeInTheDocument()
 })
@@ -250,6 +256,7 @@ test('the applicant can read the stored rejection reason in request history', as
 
 test('office subscription identifies the office role and hides conversion to office', async () => {
     show('agency', base)
+    fireEvent.click(await screen.findByRole('tab', {name: 'درخواست‌های من'}))
     expect(await screen.findByText('حساب املاکی')).toBeVisible()
     expect(screen.queryByRole('button', {name: 'درخواست املاکی'})).not.toBeInTheDocument()
     expect(screen.getByRole('link', {name: 'ویرایش پروفایل دفتر'})).toHaveAttribute('href', '/profile?tab=professional')
@@ -259,4 +266,90 @@ test('an active expert sees office conversion and does not see a move to another
     show('expert', base)
     expect(await screen.findByRole('button', {name: 'درخواست املاکی'})).toBeEnabled()
     expect(screen.queryByRole('button', {name: 'درخواست کارشناسی'})).not.toBeInTheDocument()
+})
+
+
+test('reviews are closed until selected and notification details can be dismissed', async () => {
+    show('superadmin', {...base, incoming: [{...request, status: 'pending', review_actions: ['approve']}]}, '/role-applications?application=7')
+    expect(await screen.findByRole('dialog', {name: 'بررسی درخواست'})).toBeVisible()
+    fireEvent.click(screen.getByRole('button', {name: 'بستن جزئیات درخواست'}))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', {name: 'تأیید درخواست'})).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name: 'مشاهده درخواست دفتر نمونه'}))
+    expect(screen.getByRole('button', {name: 'تأیید درخواست'})).toBeEnabled()
+})
+
+test('office separates reviews, subscription and empty expert management', async () => {
+    show('agency', {...base, subscription: {office_name: 'دفتر فعال', code: 'MK-1', tier: 'pro', active_tier: 'pro', promoted_files: []}})
+    await screen.findByRole('tab', {name: 'اشتراک دفتر'})
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('پلن فعلی شما')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', {name: 'جستجو و فیلترها'})).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', {name: 'بازخوانی'})).toBeEnabled()
+    fireEvent.click(screen.getByRole('tab', {name: 'کارشناسان و پرونده‌ها'}))
+    expect(await screen.findByText(/هنوز کارشناس یا پرونده‌ای/)).toBeVisible()
+    expect(screen.queryByRole('button', {name: 'جستجو و فیلترها'})).not.toBeInTheDocument()
+})
+
+test('expert resume draft is retained when going back to the same office', async () => {
+    show('user', base)
+    fireEvent.click(await screen.findByRole('button', {name: 'درخواست کارشناسی'}))
+    ;(api.get as jest.Mock).mockResolvedValueOnce({data: {name: 'املاک پارسیان', address: 'تهران', active_experts: 8}})
+    fireEvent.change(screen.getByLabelText('کد دفتر املاک'), {target: {value: 'MK-45872'}})
+    fireEvent.click(screen.getByRole('button', {name: 'بررسی کد'}))
+    fireEvent.click(await screen.findByRole('button', {name: 'تأیید دفتر و ادامه'}))
+    const description = screen.getByLabelText('توضیحات', {exact: false})
+    fireEvent.change(description, {target: {value: 'رزومه تکمیل نشده'}})
+    fireEvent.click(screen.getByRole('button', {name: 'بازگشت به انتخاب دفتر'}))
+    expect(description).not.toBeVisible()
+    fireEvent.click(screen.getByRole('button', {name: 'تأیید دفتر و ادامه'}))
+    expect(screen.getByLabelText('توضیحات', {exact: false})).toHaveValue('رزومه تکمیل نشده')
+})
+
+test('review pagination does not duplicate a request present in both server lists', async () => {
+    const rows = Array.from({length: 11}, (_, i) => ({...request, id: i + 1, name: 'متقاضی ' + (i + 1), status: 'pending'}))
+    show('agency', {...base, incoming: rows, reviewed: [rows[0]]})
+    expect(await screen.findAllByRole('button', {name: /^مشاهده درخواست/})).toHaveLength(10)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name: 'صفحهٔ بعد'}))
+    expect(screen.getByRole('button', {name: 'مشاهده درخواست متقاضی 11'})).toBeVisible()
+    expect(screen.queryByRole('button', {name: 'مشاهده درخواست متقاضی 1'})).not.toBeInTheDocument()
+})
+
+
+test('office reopening notification activates the matching administration tab', async () => {
+    show('superadmin', {...base, office_reopenings: [{id: 20, name: 'دفتر بازگشایی', code: 'MK-20', requested_at: '2026-12-12'}]}, '/role-applications#office-reopenings')
+    expect(await screen.findByText('دفتر بازگشایی')).toBeVisible()
+    expect(screen.getByRole('tab', {name: 'بازگشایی دفترها'})).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('button', {name: 'جستجو و فیلترها'})).not.toBeInTheDocument()
+})
+
+test('an agency notification for its own request opens its history instead of the review inbox', async () => {
+    show('agency', {...base, own: [{...request, kind: 'expert', status: 'fix', details: {review_note: 'رزومه خود را تکمیل کنید.'}}]}, '/role-applications?application=7')
+    await waitFor(() => expect(screen.getByRole('tab', {name: 'درخواست‌های من'})).toHaveAttribute('aria-selected', 'true'))
+    expect(screen.getByText('توضیح اصلاح: رزومه خود را تکمیل کنید.')).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+
+test('an initial request failure offers one retry state and recovers the workspace', async () => {
+    show('user', base)
+    ;(api.get as jest.Mock).mockRejectedValueOnce({response: {data: {detail: 'خطای دریافت نمونه'}}})
+    expect(await screen.findByText('خطای دریافت نمونه')).toBeVisible()
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', {name: 'تلاش دوباره'}))
+    expect(await screen.findByRole('button', {name: 'درخواست کارشناسی'})).toBeEnabled()
+    expect(screen.queryByText('خطای دریافت نمونه')).not.toBeInTheDocument()
+})
+
+
+test('subscription reviews show plan information without office document requirements', async () => {
+    show('superadmin', {...base, incoming: [{...request, kind: 'upgrade', status: 'pending', review_actions: ['approve', 'reject']}]})
+    fireEvent.click(await screen.findByRole('button', {name: 'مشاهده درخواست دفتر نمونه'}))
+    const dialog = within(screen.getByRole('dialog', {name: 'بررسی درخواست'}))
+    expect(dialog.getByText('جزئیات درخواست اشتراک')).toBeVisible()
+    expect(dialog.getByText('خلاصهٔ اشتراک')).toBeVisible()
+    expect(dialog.queryByText('لوگوی دفتر')).not.toBeInTheDocument()
+    expect(dialog.queryByText('نشانی دفتر')).not.toBeInTheDocument()
+    expect(dialog.getByRole('button', {name: 'تأیید درخواست'})).toBeEnabled()
 })

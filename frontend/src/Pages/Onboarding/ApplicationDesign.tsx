@@ -1,5 +1,6 @@
+import FileInput from '../Files/FileInput'
 import {useEffect, useRef, useState} from 'react'
-import {Autocomplete, Avatar, Button, Checkbox, Chip, FormControlLabel, IconButton, TextField} from '@mui/material'
+import {Autocomplete, Avatar, Button, Checkbox, Chip, FormControlLabel, IconButton} from '@mui/material'
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined'
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined'
 import DeleteOutline from '@mui/icons-material/DeleteOutline'
@@ -65,7 +66,7 @@ export function ActivityAreas({office}: {office: Office}) {
         return () => controller.abort()
     }, [office.province, office.city])
     const [selected, setSelected] = useState<string[]>([])
-    return <div className="workflow-areas"><input type="hidden" name="focus_areas" value={selected.join('، ')}/><Autocomplete multiple freeSolo size="small" options={options} value={selected} onChange={(_, value) => setSelected(value)} renderInput={params => <TextField {...params} label="مناطق فعالیت" placeholder="انتخاب یا نوشتن منطقه"/>}/></div>
+    return <div className="workflow-areas"><input type="hidden" name="focus_areas" value={selected.join('، ')}/><Autocomplete multiple freeSolo size="small" options={options} value={selected} onChange={(_, value) => setSelected(value)} renderInput={params => <FileInput {...params} label="مناطق فعالیت" placeholder="انتخاب یا نوشتن منطقه"/>}/></div>
 }
 export function ExpertiseFields() {
     const [selected, setSelected] = useState<string[]>([])

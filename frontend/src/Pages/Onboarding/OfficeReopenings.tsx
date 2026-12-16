@@ -1,5 +1,6 @@
+import FileInput from '../Files/FileInput'
 import {useEffect, useState} from 'react'
-import {Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Stack, TextField, Typography} from '@mui/material'
+import {Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Stack, Typography} from '@mui/material'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import {apiErrorMessage} from '../../Core/ApiError'
 import api from '../../Core/Request'
@@ -38,7 +39,7 @@ export default function OfficeReopenings({rows, onReview}: {rows: OfficeReopenin
         }
     }
 
-    return <Paper variant="outlined" id="office-reopenings" sx={{p:{xs:2,sm:2.5}, borderRadius:3}}>
+    return <Paper variant="outlined" id="office-reopenings" className="collaboration-panel">
         <Stack gap={1.5}>
             <Stack direction="row" gap={1.2} alignItems="center">
                 <Typography component="h2" fontWeight={850}>درخواست‌های بازگشایی دفتر</Typography>
@@ -46,7 +47,7 @@ export default function OfficeReopenings({rows, onReview}: {rows: OfficeReopenin
             </Stack>
             {error && !selected && <Alert severity="error">{error}</Alert>}
             {rows.map(row => <Stack key={row.id} direction={{xs:'column',sm:'row'}} gap={1} alignItems={{sm:'center'}} justifyContent="space-between"
-                sx={{borderTop:'1px solid', borderColor:'divider', pt:1.2}}>
+                sx={{borderWidth:1,borderStyle:'solid',borderColor:'divider',borderRadius:3,p:2}}>
                 <Stack><Typography fontWeight={750}>{row.name}</Typography>
                     <Typography color="text.secondary" variant="caption">کد دفتر <bdi>{row.code}</bdi> · {date(row.requested_at)}</Typography>
                 </Stack>
@@ -58,10 +59,10 @@ export default function OfficeReopenings({rows, onReview}: {rows: OfficeReopenin
         </Stack>
         <Dialog open={Boolean(selected)} onClose={() => !busy && setSelected(undefined)} fullWidth maxWidth="xs">
             <DialogTitle>{selected?.decision === 'approve' ? 'تأیید بازگشایی' : 'رد بازگشایی'} {selected?.row.name}</DialogTitle>
-            <DialogContent>
+            <DialogContent sx={{'& .file-field>label':{color:'text.secondary'},'& .file-field .MuiInputBase-root':{bgcolor:'background.paper',color:'text.primary'}}}>
                 <Stack gap={1.5} sx={{mt:1}}>
                     {error && <Alert severity="error">{error}</Alert>}
-                    <TextField autoFocus fullWidth multiline label={selected?.decision === 'approve' ? 'توضیح اختیاری' : 'علت رد درخواست'}
+                    <FileInput autoFocus fullWidth multiline label={selected?.decision === 'approve' ? 'توضیح اختیاری' : 'علت رد درخواست'}
                         value={note} onChange={event => setNote(event.target.value)} inputProps={{maxLength:500}}/>
                 </Stack>
             </DialogContent>

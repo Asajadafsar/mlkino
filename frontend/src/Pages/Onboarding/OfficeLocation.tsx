@@ -1,5 +1,6 @@
+import FileInput from '../Files/FileInput'
 import {useState} from 'react'
-import {Alert, Autocomplete, TextField} from '@mui/material'
+import {Alert, Autocomplete} from '@mui/material'
 import {geographyEnabled, geographyLabels, geographyLevels, geographyPatch, useGeographyFilters} from '../../Components/Location/useGeographyFilters'
 
 export default function OfficeLocation({initial}: {initial?: Record<string, string | boolean | null>}) {
@@ -20,7 +21,7 @@ export default function OfficeLocation({initial}: {initial?: Record<string, stri
                             setValues(previous => ({...previous, ...geographyPatch(key, value)}))
                         }
                     }}
-                    renderInput={params => <TextField {...params} label={geographyLabels[key]} required={key !== 'county'}/>}/>
+                    renderInput={params => <FileInput {...params} label={geographyLabels[key]} required={key !== 'county'}/>}/>
             </div>)}
         </div>
         {error && <Alert severity="error">{error}</Alert>}
