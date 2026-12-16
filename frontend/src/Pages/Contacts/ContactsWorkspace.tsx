@@ -1,6 +1,7 @@
+import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {useEffect, useState} from 'react'
 import {Link, Navigate, useNavigate, useParams, useSearchParams} from 'react-router-dom'
-import {Alert, Avatar, Box, Button, ButtonBase, Chip, Dialog, DialogContent, DialogTitle, IconButton, Pagination, Paper, Skeleton, Stack, Tab, Tabs, TextField, Typography, useMediaQuery, useTheme} from '@mui/material'
+import {Alert, Avatar, Box, Button, ButtonBase, Chip, Dialog, DialogContent, DialogTitle, IconButton, Paper, Skeleton, Stack, Tab, Tabs, TextField, Typography, useMediaQuery, useTheme} from '@mui/material'
 import PeopleOutlineRounded from '@mui/icons-material/PeopleOutlineRounded'
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
@@ -97,7 +98,7 @@ function ContactProperties({id, onClose}: {id: number; onClose: () => void}) {
                         </Stack>}
                     </section>)}
                 </div>}
-                {data.total_results > data.page_size && <Pagination sx={{mt: 3}} page={page} count={Math.ceil(data.total_results / data.page_size)} onChange={(_, value) => setPage(value)}/>}
+                {data.total_results > data.page_size && <Pagination total={data.total_results} pageSize={data.page_size} sx={{mt: 3}} page={page} count={Math.ceil(data.total_results / data.page_size)} onChange={(_, value) => setPage(value)}/>}
             </>}
         </DialogContent>
     </Dialog>
@@ -178,7 +179,7 @@ export default function ContactsWorkspace() {
                             <div className={styles.cardFooter}><span><strong>مشاهدهٔ پرونده‌های مرتبط</strong><small>فایل‌ها، درخواست‌ها و قراردادها</small></span><span className={styles.viewArrow}><ArrowBackRounded fontSize="small"/></span></div>
                         </ButtonBase>)}
                     </div>}
-                    {data.total_results > data.page_size && <Pagination sx={{mt: 3}} page={page} count={Math.ceil(data.total_results / data.page_size)} onChange={(_, value) => setPage(value)}/>}
+                    {data.total_results > data.page_size && <Pagination total={data.total_results} pageSize={data.page_size} sx={{mt: 3}} page={page} count={Math.ceil(data.total_results / data.page_size)} onChange={(_, value) => setPage(value)}/>}
                 </>}
             </Box>
         </Paper>

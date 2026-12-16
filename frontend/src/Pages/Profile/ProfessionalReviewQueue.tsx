@@ -1,4 +1,5 @@
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
+import {PanelPagination} from '../../Components/Pagination/PanelPagination'
 import {useContext, useEffect, useState} from 'react'
 import {Link, useSearchParams} from 'react-router-dom'
 import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, List, ListItemButton,
@@ -145,10 +146,8 @@ export default function ProfessionalReviewQueue() {
                                 <Chip size="small" label={states[row.status] || row.status} variant="outlined"/>
                             </ListItemButton>)}
                         </List> : !listError && <Typography color="text.secondary" sx={{p: 2}}>درخواستی با این مشخصات پیدا نشد.</Typography>}
-                    {(page > 1 || queue?.has_next) && <Stack direction="row" justifyContent="space-between">
-                        <Button disabled={page === 1 || listLoading} onClick={() => setPage(page - 1)}>قبلی</Button>
-                        <Button disabled={!queue?.has_next || listLoading} onClick={() => setPage(page + 1)}>بعدی</Button>
-                    </Stack>}
+                    {(page > 1 || queue?.has_next) && <PanelPagination page={page} hasNext={!!queue?.has_next}
+                        summary="درخواست‌های بررسی پروفایل" disabled={listLoading} onChange={(_, value) => setPage(value)}/>}
                 </Stack>
             </Paper>
             <Paper variant="outlined" sx={{p: {xs: 2, md: 3}, borderRadius: 3, minWidth: 0}}>

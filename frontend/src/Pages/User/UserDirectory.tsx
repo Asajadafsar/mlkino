@@ -1,6 +1,7 @@
+import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useContext, useEffect, useState} from 'react'
-import {Alert, Avatar, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Grid, IconButton, InputAdornment, MenuItem, Pagination, Paper, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@mui/material'
+import {Alert, Avatar, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Grid, IconButton, InputAdornment, MenuItem, Paper, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded'
@@ -103,6 +104,6 @@ export function UserDirectory({role}: {role: DirectoryRole}) {
                 <Stack direction="row" gap={1} alignItems="center" sx={{pt: 1.5, borderTop: '1px solid', borderColor: 'divider'}}><Button fullWidth component={Link} to={`/users/${group.path}/${row.id}`} startIcon={<EditOutlinedIcon fontSize="small" />} sx={{bgcolor: `${group.color}0d`, color: group.color}}>مشاهده و ویرایش پرونده</Button><Button onClick={()=>setProfileId(row.id)}>پروفایل</Button>{(user.role === 'superadmin' || user.role === 'agency') && row.is_active && <ImpersonateButton target={row} />}{user.role === 'agency' && <Button size="small" color="error" onClick={() => dismissExpert(row.id)}>پایان همکاری</Button>}</Stack>
             </Paper>
         </Grid>)}</Grid> : !error && <Paper className={role==='expert'?'office-experts-empty':undefined} variant="outlined" sx={{p: 4, py: 5, textAlign: 'center', borderRadius: '20px', background: 'linear-gradient(#ffffff,#f9fbff)'}}><Box component="img" src="/assets/users-3d.webp" alt="" sx={{width: 220, height: 160, objectFit: 'contain', mb: 1}} /><Typography variant="h5" fontWeight={700}>{query || status ? 'کاربری با این مشخصات پیدا نشد.' : `هنوز ${group.single}ی ثبت نشده است.`}</Typography><Typography color="text.secondary" sx={{mt: 1, mb: 2}}>{role==='expert'?'همکاری کارشناسان را در بخش درخواست‌های همکاری بررسی کنید.':'برای ساخت پرونده جدید از دکمهٔ بالای صفحه استفاده کنید یا فیلتر جستجو را تغییر دهید.'}</Typography>{role==='expert'&&user.role!=='agency'&&<><Button component={Link} to="/users/expert/create" variant="contained" startIcon={<AddRoundedIcon/>}>افزودن اولین کارشناس</Button><div className="office-onboarding"><div><strong>۱. افزودن کارشناس</strong><span>مشخصات اعضای تیم را ثبت کنید.</span></div><div><strong>۲. تعیین دسترسی</strong><span>نقش‌ها و سطح دسترسی را مشخص کنید.</span></div><div><strong>۳. شروع همکاری</strong><span>با تیم خود در مدیریت دفتر همکاری کنید.</span></div></div></>}</Paper>}
-        {count > 12 && <Stack alignItems="center" sx={{py: 2}}><Pagination count={Math.ceil(count / 12)} page={page} onChange={(_, value) => setPage(value)} color="primary" shape="rounded" /></Stack>}
+        {count > 12 && <Stack alignItems="center" sx={{py: 2}}><Pagination total={count} pageSize={12} itemLabel={group.single} disabled={loading} count={Math.ceil(count / 12)} page={page} onChange={(_, value) => setPage(value)} color="primary" shape="rounded" /></Stack>}
     </Stack>
 }
