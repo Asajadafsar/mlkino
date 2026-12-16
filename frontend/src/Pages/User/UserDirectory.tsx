@@ -1,3 +1,4 @@
+import {useViewMode} from '../../Core/useViewMode'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useContext, useEffect, useState} from 'react'
@@ -34,7 +35,8 @@ export function UserDirectory({role}: {role: DirectoryRole}) {
     const [query, setQuery] = useState('')
     const [status, setStatus] = useState('')
     const [page, setPage] = useState(1)
-    const [cards, setCards] = useState(true)
+    const [savedView, saveView] = useViewMode('users:'+role, 'card')
+    const cards = savedView === 'card', setCards = (value: boolean) => saveView(value ? 'card' : 'list')
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)

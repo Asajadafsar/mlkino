@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../Core/useViewPreference'
 import {ViewSelector} from '../../Components/Filter/ViewSelector'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
@@ -44,7 +45,7 @@ export function Reports() {
   const requestedReport = routeQuery.get('report') as ReportType
   const [report, setReport] = useState<ReportType>(allowed.includes(requestedReport) ? requestedReport : allowed[0])
   const [filters, setFilters] = useState<ReportFilters>({...initialReportFilters})
-  const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10), [view, setView] = useState('chart')
+  const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10), [view, setView] = useViewPreference<string>('reports:'+report,'chart',['chart','table'])
   const [data, setData] = useState<ReportData>(emptyData), [loading, setLoading] = useState(true)
   const [error, setError] = useState(''), [savedFilterError, setFilterError] = useState(''), [notice, setNotice] = useState(''), [retry, setRetry] = useState(0)
   const [groups, setGroups] = useState<{province: ReportGroup[]; status: ReportGroup[]}>({province:[],status:[]})

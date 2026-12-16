@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../../Core/useViewPreference'
 import {FilterPanel} from '../../../Components/Filter/FilterPanel'
 import {useContext,useEffect,useState} from 'react'
 import {Link,useSearchParams} from 'react-router-dom'
@@ -18,7 +19,7 @@ const fa=(n:number)=>n.toLocaleString('fa-IR')
 const displayDate=(d:string)=>new Date(d+'T12:00:00').toLocaleDateString('fa-IR')
 export function TasksList(){
  const {user}=useContext(CurrentUserContext),manager=['superadmin','agency'].includes(user.role),[query]=useSearchParams(),demo=query.get('demo')==='1',today=localTaskDay()
- const[rows,setRows]=useState<BoardTask[]>([]),[reminders,setReminders]=useState<any[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reminderError,setReminderError]=useState(''),[attempt,setAttempt]=useState(0),[filters,setFilters]=useState(initial),[view,setView]=useState('board'),[open,setOpen]=useState(false),[detail,setDetail]=useState<BoardTask|null>(null),[busy,setBusy]=useState<number|null>(null),[notice,setNotice]=useState('')
+ const[rows,setRows]=useState<BoardTask[]>([]),[reminders,setReminders]=useState<any[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reminderError,setReminderError]=useState(''),[attempt,setAttempt]=useState(0),[filters,setFilters]=useState(initial),[view,setView]=useViewPreference<string>('tasks','board',['board','cards']),[open,setOpen]=useState(false),[detail,setDetail]=useState<BoardTask|null>(null),[busy,setBusy]=useState<number|null>(null),[notice,setNotice]=useState('')
  useEffect(()=>{let active=true;setLoading(true);setError('');setRows([]);if(demo){setRows(taskSamples(today));setReminders([{id:1,title:'مهلت ارسال مدارک به بانک',remind_at:today+'T10:00:00+03:30'},{id:2,title:'پیگیری استعلام ثبتی ملک',remind_at:today+'T15:00:00+03:30'}]);setLoading(false);return}async function load(){try{let all:BoardTask[]=[],page=1;while(active){const r=await DataProvider.get<any>(`tasks/?period=all&page=${page}&page_size=100`);all.push(...r.data.results);if(!r.data.results.length||all.length>=r.data.total_results)break;page++}if(active)setRows(all)}catch(e:any){if(active)setError(e.message||'دریافت وظایف ناموفق بود.')}finally{if(active)setLoading(false)}}void load();return()=>{active=false}},[attempt,demo,today])
  useEffect(()=>{if(demo)return;let active=true;setReminderError('');DataProvider.get<any>('reminders/?is_done=false&page_size=100').then(r=>{if(active)setReminders(r.data.results||[])}).catch(()=>{if(active)setReminderError('دریافت یادآوری‌ها ناموفق بود.')});return()=>{active=false}},[demo,attempt])
  const change=(field:string,value:string)=>setFilters(f=>({...f,[field]:value}))

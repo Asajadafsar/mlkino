@@ -1,3 +1,4 @@
+import {useViewMode} from '../../../Core/useViewMode'
 import {PanelPagination as Pagination} from '../../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../../Components/Filter/FilterPanel'
 import {useEffect, useState} from 'react'
@@ -32,7 +33,8 @@ export function AnnouncementList() {
     const [loading, setLoading] = useState(true)
     const [selectedId, setSelectedId] = useState<number | null>(null)
     const [selected, setSelected] = useState<AnnouncementType | null>(null)
-    const [cards, setCards] = useState(false)
+    const [savedView, saveView] = useViewMode('announcements', 'list')
+    const cards = savedView === 'card', setCards = (value: boolean) => saveView(value ? 'card' : 'list')
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
     const [deleting, setDeleting] = useState<AnnouncementType | null>(null)

@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../Core/useViewPreference'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {ViewSelector} from '../../Components/Filter/ViewSelector'
 import {useEffect,useId,useState} from 'react'
@@ -18,7 +19,8 @@ const metricLabels={files:'فایل ملکی',requests:'درخواست',contract
 const n=(v:number)=>v.toLocaleString('fa-IR')
 const colors=['#1976ff','#29b98b','#a56aee','#e7ad21','#ed7396','#3b9ebc']
 export function FilteredReportCard({title,kind,initialMetric='files'}:{title:string;kind:'compare'|'trend'|'distribution'|'market'|'period'|'advisors'|'status';initialMetric?:string}){
- const [filters,setFilters]=useState<ReportFilterValues>({}),[group,setGroup]=useState(kind==='advisors'?'expert':'city'),[metric,setMetric]=useState(initialMetric),[days,setDays]=useState(30),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<FilteredReport>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[chart,setChart]=useState(true),[filterOpen,setFilterOpen]=useState(false)
+ const [filters,setFilters]=useState<ReportFilterValues>({}),[group,setGroup]=useState(kind==='advisors'?'expert':'city'),[metric,setMetric]=useState(initialMetric),[days,setDays]=useState(30),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<FilteredReport>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[savedChart,setSavedChart]=useViewPreference<string>('dashboard:report:'+kind,'chart',['chart','list']),[filterOpen,setFilterOpen]=useState(false)
+ const chart=savedChart==='chart',setChart=(value:boolean)=>setSavedChart(value?'chart':'list')
  const key=JSON.stringify({...filters,report:'1',...(kind==='distribution'?{period_only:'1'}:{}),group_by:group,days:String(days)})
  const validation=reportFilterError(filters)
  useEffect(()=>{let active=true;if(validation){setError(validation);setBusy(false);return}setBusy(true);const timer=setTimeout(()=>{DataProvider.get<FilteredReport>('dashboard/estate-overview/?'+new URLSearchParams(JSON.parse(key))).then(response=>{if(active){setReport(response.data);setError('')}}).catch(e=>{if(active){setError(e.response?.data?.message||'دریافت گزارش انجام نشد.');setReport(undefined)}}).finally(()=>{if(active)setBusy(false)})},250);return()=>{active=false;clearTimeout(timer)}},[key,retry,validation])
