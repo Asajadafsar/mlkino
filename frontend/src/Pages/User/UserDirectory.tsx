@@ -19,6 +19,7 @@ import api from '../../Core/Request'
 import {ReviewApplicant, type Applicant} from '../Profile/ReviewApplicant'
 import {formatDate} from '../../Core/FormatDate'
 import {ExpertDirectoryCards} from '../Expert/List/ExpertDirectoryCards'
+import FileInput from '../Files/FileInput'
 
 export type DirectoryRole = 'user' | 'agency' | 'expert' | 'superadmin'
 const groups = {
@@ -88,10 +89,28 @@ export function UserDirectory({role}: {role: DirectoryRole}) {
         {role==='expert'?<OfficeHero kind="experts" title={user.role==='agency'?'کارشناسان دفتر شما':'مدیریت کارشناسان دفتر'} action={user.role==='agency'
             ? <Button component={Link} to="/role-applications" variant="contained">درخواست‌های همکاری</Button>
             : <Button component={Link} to="/users/expert/create" variant="contained" startIcon={<AddRoundedIcon/>}>افزودن کارشناس جدید</Button>}/>:<PageHero title={user.role === 'agency' ? 'کارشناسان دفتر شما' : `مدیریت ${group.title}`} description={user.role === 'agency' ? 'فقط کارشناسان مرتبط با دفتر خودتان را مشاهده، اضافه و ویرایش کنید.' : `پرونده ${group.title} را مشاهده کنید و اطلاعات آن‌ها را به‌روز نگه دارید.`} action={<Button component={Link} to={`/users/${group.path}/create`} variant="contained" startIcon={<AddRoundedIcon />}>افزودن {group.single} جدید</Button>} />}
-        <FilterPanel view={{value:cards?'card':'list',onChange:value=>setCards(value==='card')}}><Stack className={role==='expert'?'office-directory-toolbar':undefined} direction={{xs: 'column', sm: 'row'}} gap={1.5} alignItems="center" justifyContent="space-between">
+        <FilterPanel view={{value:cards?'card':'list',onChange:value=>setCards(value==='card')}}>{role === 'expert' ? <Box component="section" aria-label="فیلتر کارشناسان" sx={{
+            display: 'grid', gridTemplateColumns: {xs: 'minmax(0,1fr)', sm: 'minmax(0,2fr) minmax(180px,1fr)'}, gap: 2,
+            '& .file-field': {display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0},
+            '& .file-field > label': {fontSize: 12, fontWeight: 600, color: 'text.secondary'},
+            '&& .file-field .MuiOutlinedInput-root': {height: 44, borderRadius: '11px', bgcolor: 'background.default', fontSize: 13},
+            '&& .MuiInputBase-input': {boxSizing: 'border-box', height: 44, padding: '10px 12px', minWidth: 0},
+            '&& .MuiOutlinedInput-inputAdornedStart': {paddingInlineStart: 0},
+            '&& .MuiOutlinedInput-notchedOutline': {borderColor: 'divider'},
+            '&& .file-field .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': {borderColor: 'primary.light'},
+            '&& .file-field .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': {borderColor: 'primary.main', borderWidth: 2},
+        }}>
+            <FileInput label="جستجوی کارشناس" placeholder="نام، شماره همراه یا ایمیل" value={query}
+                onChange={event => {setQuery(event.target.value); setPage(1)}}
+                InputProps={{startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" sx={{color: 'text.secondary'}}/></InputAdornment>}}/>
+            <FileInput select label="وضعیت حساب" value={status} onChange={event => {setStatus(event.target.value); setPage(1)}}>
+                <MenuItem value="">همه وضعیت‌ها</MenuItem><MenuItem value="active">فعال</MenuItem>
+                <MenuItem value="inactive">غیرفعال</MenuItem><MenuItem value="suspended">مسدود</MenuItem>
+            </FileInput>
+        </Box> : <Stack direction={{xs: 'column', sm: 'row'}} gap={1.5} alignItems="center" justifyContent="space-between">
             <TextField placeholder="جستجو بر اساس نام، شماره یا ایمیل…" value={query} onChange={event => {setQuery(event.target.value); setPage(1)}} inputProps={{'aria-label': 'جستجوی کاربران'}} sx={{width: {xs: '100%', sm: 360}, bgcolor: 'background.paper'}} InputProps={{startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>}} />
             <Stack direction="row" gap={1} sx={{width: {xs: '100%', sm: 'auto'}}}><TextField select SelectProps={{displayEmpty: true}} size="small" value={status} onChange={event => {setStatus(event.target.value); setPage(1)}} sx={{minWidth: 175, bgcolor: 'background.paper'}} inputProps={{'aria-label': 'وضعیت کاربران'}}><MenuItem value="">همه وضعیت‌ها</MenuItem><MenuItem value="active">فعال</MenuItem><MenuItem value="inactive">غیرفعال</MenuItem><MenuItem value="suspended">مسدود</MenuItem></TextField></Stack>
-        </Stack></FilterPanel>
+        </Stack>}</FilterPanel>
         <Stack direction="row" justifyContent="space-between"><Typography color="text.secondary" fontSize={12}>{count.toLocaleString('fa-IR')} {group.single}</Typography><Button size="small" onClick={() => setAttempt(value => value + 1)}>به‌روزرسانی فهرست</Button></Stack>
         {error && <Alert severity="error" action={<Button onClick={() => setAttempt(value => value + 1)}>تلاش مجدد</Button>}>{error}</Alert>}
         {loading ? <Grid container spacing={2}>{[1,2,3].map(id => <Grid key={id} item xs={12} md={cards ? 6 : 12} xl={cards ? 4 : 12}><Skeleton variant="rounded" height={250} /></Grid>)}</Grid> : rows.length ? role === 'expert' ? <ExpertDirectoryCards rows={rows} cards={cards} viewerRole={user.role} onProfile={setProfileId} onDismiss={id=>{void dismissExpert(id)}}/> : <Grid container spacing={2}>{rows.map(row => <Grid key={row.id} item xs={12} md={cards ? 6 : 12} xl={cards ? 4 : 12}>
