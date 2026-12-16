@@ -1,5 +1,7 @@
-import {Alert, Button, Stack, Typography} from '@mui/material'
-import AttachFileIcon from '@mui/icons-material/AttachFile'
+import {Alert, Box, Button, Stack, Typography} from '@mui/material'
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined'
+import ImageOutlined from '@mui/icons-material/ImageOutlined'
+import styles from './ticketDetail.module.css'
 import DownloadIcon from '@mui/icons-material/Download'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import axios from 'axios'
@@ -54,24 +56,15 @@ export function TicketAttachment({attachment}: {attachment?: string | null}) {
         }
     }
 
-    return (
-        <Stack spacing={2} sx={{p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2}}>
-            <Stack direction="row" gap={1} alignItems="center">
-                <AttachFileIcon color="action" />
-                <Typography variant="subtitle2">فایل پیوست</Typography>
-            </Stack>
-            {attachmentUrl ? <>
-                <Typography variant="body2" sx={{overflowWrap: 'anywhere'}}>{filename}</Typography>
-                <Stack direction="row" gap={1} flexWrap="wrap">
-                    {isImage && <Button component="a" href={attachmentUrl} target="_blank" rel="noopener noreferrer" variant="outlined" startIcon={<OpenInNewIcon />}>مشاهده فایل</Button>}
-                    <Button onClick={download} disabled={loading} variant="contained" startIcon={<DownloadIcon />}>
-                        {loading ? 'در حال دانلود…' : 'دانلود فایل'}
-                    </Button>
-                </Stack>
-                {error && <Alert severity="error">{error}</Alert>}
-            </> : <Typography variant="body2" color="text.secondary">
-                {attachment ? 'آدرس فایل پیوست معتبر نیست.' : 'این تیکت فایل پیوست ندارد.'}
-            </Typography>}
-        </Stack>
-    )
+    return <Stack spacing={1}>
+        <Box className={styles.attachment} sx={{borderColor: 'divider', bgcolor: 'background.paper'}}>
+            <Box className={styles.attachmentIcon} sx={{bgcolor: 'action.hover', color: 'primary.main'}}>{isImage ? <ImageOutlined/> : <DescriptionOutlined/>}</Box>
+            <div className={styles.attachmentName}><Typography fontSize={12} fontWeight={700}>{attachmentUrl ? filename === 'attachment' ? 'پیوست پیام' : filename : 'فایل پیوست'}</Typography><Typography fontSize={10} color="text.secondary">{attachmentUrl ? isImage ? 'فایل تصویری' : 'فایل پیوست' : attachment ? 'آدرس فایل پیوست معتبر نیست.' : 'این تیکت فایل پیوست ندارد.'}</Typography></div>
+            {attachmentUrl && <div className={styles.attachmentActions}>
+                {isImage && <Button component="a" href={attachmentUrl} target="_blank" rel="noopener noreferrer" variant="outlined" startIcon={<OpenInNewIcon/>}>مشاهده فایل</Button>}
+                <Button onClick={download} disabled={loading} startIcon={<DownloadIcon/>}>{loading ? 'در حال دانلود…' : 'دانلود فایل'}</Button>
+            </div>}
+        </Box>
+        {error && <Alert severity="error">{error}</Alert>}
+    </Stack>
 }
