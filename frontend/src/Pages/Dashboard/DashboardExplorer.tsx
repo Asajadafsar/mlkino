@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../Core/useViewPreference'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {useEffect, useState} from 'react'
@@ -30,7 +31,7 @@ export default function DashboardExplorer({
     filters: ReportFilterValues; onChange: (values: ReportFilterValues) => void
 }) {
     const [layers, setLayers] = useState<string[]>(role && !admin ? [...propertyLayers] : [])
-    const [view, setView] = useState('map')
+    const [view, setView] = useViewPreference<string>('dashboard:explorer:'+(role || (admin?'admin':manager?'agency':'user')),compact?'list':'map',['map','list','cards'])
     const [presence, setPresence] = useState('all')
     const [page, setPage] = useState(1)
     const [data, setData] = useState<ExplorerData>()
@@ -81,9 +82,9 @@ export default function DashboardExplorer({
     useEffect(() => {
         if (!searchRequest) return
         setLayers(searchRequest.layers)
-        setView('list')
+        setView('list',false)
         setFull(true)
-    }, [searchRequest])
+    }, [searchRequest, setView])
     useEffect(() => {onOffices?.(data?.offices || [])}, [data, onOffices])
 
     const changeFilters = (values: ReportFilterValues) => {
@@ -166,14 +167,14 @@ export default function DashboardExplorer({
     return <section className={'dashboard-card dash-explorer' + (compact ? ' is-compact' : '')}
         id="dashboard-map" aria-label="نقشه و فهرست ملکینو">
         <h2 className="dashboard-panel-title"><MapOutlined/>{compact ? 'نقشه املاک' : 'نقشه، فهرست و پرونده‌های ملکینو'}
-            {compact && <Button className="dash-title-action" size="small" onClick={() => {setView('list');setFull(true)}}>فهرست و جزئیات</Button>}
+            {compact && <Button className="dash-title-action" size="small" onClick={() => setFull(true)}>فهرست و جزئیات</Button>}
         </h2>
         {!full && (compact ? <>
             {online}
             {busy && <LinearProgress/>}
             {error && <Alert severity="error">{error}</Alert>}
             <DashboardMap points={data?.points || []} onSelect={open} matching={data?.matching_items || 0}
-                mapped={data?.mapped_items || 0} onExpand={() => {setView('map');setFull(true)}}/>
+                mapped={data?.mapped_items || 0} onExpand={() => {setView('map',false);setFull(true)}}/>
         </> : content())}
         <Dialog fullScreen open={full} onClose={() => setFull(false)} aria-labelledby="dashboard-full-map">
             <DialogTitle id="dashboard-full-map-title" className="dash-explorer-dialog-title">

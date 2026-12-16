@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../Core/useViewPreference'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useEffect,useState} from 'react'
@@ -15,7 +16,7 @@ const categories=[{key:'files',title:'فایل‌های ملکی',icon:<HomeOutl
 const initial={category:'',search:'',reason:'',actor:'',status:'',from:'',to:'',order:'newest'}
 export function Archives(){
  const[query]=useSearchParams(),demo=query.get('demo')!=='0'
- const[rows,setRows]=useState<ArchiveRow[]>([]),[filters,setFilters]=useState(initial),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0),[view,setView]=useState('list'),[page,setPage]=useState(1),[size,setSize]=useState(10),[selected,setSelected]=useState<string[]>([]),[detail,setDetail]=useState<ArchiveRow|null>(null),[confirm,setConfirm]=useState<{kind:'restore'|'delete';rows:ArchiveRow[]}|null>(null),[busy,setBusy]=useState(false),[info,setInfo]=useState(''),[creator,setCreator]=useState(false),[recordId,setRecordId]=useState(''),[recordType,setRecordType]=useState('property')
+ const[rows,setRows]=useState<ArchiveRow[]>([]),[filters,setFilters]=useState(initial),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0),[view,setView]=useViewPreference<string>('archives','list',['list','grid']),[page,setPage]=useState(1),[size,setSize]=useState(10),[selected,setSelected]=useState<string[]>([]),[detail,setDetail]=useState<ArchiveRow|null>(null),[confirm,setConfirm]=useState<{kind:'restore'|'delete';rows:ArchiveRow[]}|null>(null),[busy,setBusy]=useState(false),[info,setInfo]=useState(''),[creator,setCreator]=useState(false),[recordId,setRecordId]=useState(''),[recordType,setRecordType]=useState('property')
  useEffect(()=>{let active=true;setRows([]);setSelected([]);setLoading(true);setError('');if(demo){setRows(archiveSamples.map(r=>({...r})));setLoading(false);return}async function load(){try{let all:ArchiveRow[]=[],cursor=1;while(active){const result=unpack<any>(await api.get('workflows/archive/',{params:{page:cursor,page_size:100}}));all.push(...result.results);if(!result.has_more||!result.results.length)break;cursor++}if(active)setRows(all)}catch(e){if(active)setError(workflowError(e))}finally{if(active)setLoading(false)}}void load();return()=>{active=false}},[demo,retry])
  const change=(key:string,value:string)=>{setFilters(f=>({...f,[key]:value}));setPage(1);setSelected([])}
  const invalid=filters.from&&filters.to&&filters.from>filters.to

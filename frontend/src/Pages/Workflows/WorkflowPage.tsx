@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../Core/useViewPreference'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react'
@@ -37,7 +38,7 @@ function EntityLink({id,kind='file',children}:{id:any;kind?:string;children:Reac
 export function WorkflowPage({section,contactRole,title}:Props){
  const {user}=useContext(CurrentUserContext),manager=['superadmin','agency'].includes(user.role),financeAccess=manager||user.permissions?.can_finance===true,professional=['superadmin','agency','expert'].includes(user.role)
  const [params,setParams]=useSearchParams(),location=useLocation(),navigate=useNavigate(),propertyId=params.get('property')||''
- const [financeTab,setFinanceTab]=useState('transactions'),[financeView,setFinanceView]=useState('cards'),[financeKind,setFinanceKind]=useState('')
+ const [financeTab,setFinanceTab]=useState('transactions'),[financeView,setFinanceView]=useViewPreference<string>('finance:documents','cards',['cards','list']),[financeKind,setFinanceKind]=useState('')
  const [share,setShare]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[result,setResult]=useState<ListResult>({results:[],total_results:0}),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false),[draft,setDraft]=useState<Record<string,any>|null>(null),[options,setOptions]=useState<Record<string,WorkflowRow[]>>({}),[optionError,setOptionError]=useState(''),[receipt,setReceipt]=useState<File|null>(null),[calculation,setCalculation]=useState<Record<string,any>|null>(null),[calculating,setCalculating]=useState(false)
  const requestId=useRef(0),config=sections[section],resource=workflowUrl(section)
  const load=useCallback(async()=>{const version=++requestId.current;setBusy(true);setError('');try{const response=await api.get(resource,{params:{search,status,page,role:contactRole||undefined,property_id:propertyId||undefined,kind:section==='finance'?(financeTab==='invoices'?'invoice':financeKind)||undefined:undefined}});if(version===requestId.current){const data=unpack<ListResult|WorkflowRow[]>(response);setResult(Array.isArray(data)?{results:data,total_results:data.length}:data)}}catch(e){if(version===requestId.current)setError(workflowError(e))}finally{if(version===requestId.current)setBusy(false)}},[resource,search,status,page,contactRole,propertyId,section,financeTab,financeKind])

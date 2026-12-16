@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../Core/useViewPreference'
 import {ViewSelector} from '../../Components/Filter/ViewSelector'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useEffect,useState} from 'react'
@@ -15,7 +16,7 @@ const colors=['#4263eb','#7c4dff','#13a884','#eaa037','#ee6688','#3288bd']
 const number=(n:number)=>n.toLocaleString('fa-IR')
 const date=(s:string)=>new Date(s+'T12:00:00').toLocaleDateString('fa-IR',{month:'short',day:'numeric'})
 export default function EstateAnalytics({admin,embedded=false}:{admin:boolean;embedded?:boolean}){
- const [filters,setFilters]=useState<Record<string,string>>({}),[group,setGroup]=useState(admin?'city':'expert'),[days,setDays]=useState(30),[view,setView]=useState('cards'),[metric,setMetric]=useState('files'),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<Report|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0)
+ const [filters,setFilters]=useState<Record<string,string>>({}),[group,setGroup]=useState(admin?'city':'expert'),[days,setDays]=useState(30),[view,setView]=useViewPreference<string>('dashboard:analytics:'+(admin?'admin':'office'),'cards',['cards','chart']),[metric,setMetric]=useState('files'),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<Report|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0)
  const key=JSON.stringify(filters)
  useEffect(()=>{let active=true;setBusy(true);setError('');DataProvider.get<Report>('dashboard/estate-analytics/',{...JSON.parse(key),group_by:group,days}).then(r=>{if(active){setReport(r.data);setSelected([])}}).catch(e=>{if(active){setReport(null);setError(e.response?.data?.message||e.message)}}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[key,group,days,retry])
  const {options,error:geographyError}=useGeographyFilters(filters)

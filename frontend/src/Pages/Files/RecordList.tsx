@@ -26,7 +26,7 @@ export function RecordList({mode,requesterType}:{mode:'file'|'request';requester
   const level=geographyLevels.find(value=>value===filter.field)
   return level?{...filter,disabled:!geographyEnabled(level,params),options:choices(Array.from(new Set([...(params[level]?[params[level]]:[]),...(options[level]||[])])))}:filter
  })
- const [view,setView]=useViewMode(resource,mode==='file'?'card':'list')
+ const [view,setView]=useViewMode(resource+(requesterType?':'+requesterType:''),mode==='file'?'card':'list')
  const [loading,setLoading]=useState(true),[error,setError]=useState('')
  const [result,setResult]=useState<{results:PropertyType[];total_results:number;stats?:{total:number;active:number;customer:number;owner:number}}>({results:[],total_results:0})
  const requestVersion=useRef(0),key=JSON.stringify({...params,...(requesterType?{requesterType}:{})})

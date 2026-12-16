@@ -1,3 +1,4 @@
+import {useViewPreference} from '../../../Core/useViewPreference'
 import {PanelPagination as Pagination} from '../../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../../Components/Filter/FilterPanel'
 import {useEffect,useState} from 'react'
@@ -17,7 +18,7 @@ import {formatDate} from '../../../Core/FormatDate'
 import {ReminderEditor,remindersChanged} from '../ReminderEditor'
 import type {ReminderType} from '../Reminder'
 export function ReminderList(){
- const [rows,setRows]=useState<ReminderType[]>([]),[count,setCount]=useState(0),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[start,setStart]=useState(''),[end,setEnd]=useState(''),[ordering,setOrdering]=useState('remind_at'),[page,setPage]=useState(1),[attempt,setAttempt]=useState(0),[view,setView]=useState('cards')
+ const [rows,setRows]=useState<ReminderType[]>([]),[count,setCount]=useState(0),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[start,setStart]=useState(''),[end,setEnd]=useState(''),[ordering,setOrdering]=useState('remind_at'),[page,setPage]=useState(1),[attempt,setAttempt]=useState(0),[view,setView]=useViewPreference<string>('reminders','cards',['cards','list'])
  const [busy,setBusy]=useState(true),[error,setError]=useState(''),[editor,setEditor]=useState<ReminderType|'new'|null>(null),[deleting,setDeleting]=useState<ReminderType|null>(null),[mutation,setMutation]=useState(false)
  const invalid=!!(start&&end&&start>end)
  const query=new URLSearchParams({search,is_done:status,start_date:start,end_date:end,ordering,page:String(page),page_size:'12'}).toString()
