@@ -1,0 +1,37 @@
+.estate-page.followups-workspace{display:flex;flex-direction:column;gap:20px;margin-top:0;min-width:0}
+.followups-workspace>.estate-hero,.followups-workspace>.estate-stats{margin:0}
+.followups-workspace .estate-stat.MuiPaper-root{padding:18px;gap:12px;min-width:0}
+.followups-workspace .followups-toolbar>.MuiStack-root{margin-bottom:0}
+.followups-workspace .estate-expanded-filters{padding:0;margin:0;border:0;border-radius:0;background:transparent;gap:16px;align-items:start}
+.followups-workspace .estate-grid{gap:20px}
+.followups-workspace .estate-grid.followup-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.followups-workspace .estate-card,.followups-workspace .estate-row{display:flex;min-width:0}
+.followups-workspace .estate-row{padding:0}
+.followups-workspace .followups-record-content{display:flex;flex-direction:column;min-width:0}
+.followups-workspace .estate-followup-body{display:flex;flex:1;flex-direction:column;gap:16px;padding:20px;min-width:0}
+.followups-workspace .estate-followup-body>.MuiStack-root{margin-bottom:0;gap:12px;align-items:center;flex-wrap:wrap}
+.followups-workspace .estate-followup-facts{margin:0;gap:10px}
+.followups-workspace .estate-followup-facts .estate-meta{min-width:0;overflow-wrap:anywhere}
+.followups-workspace .estate-followup-facts .estate-meta>svg{flex-shrink:0}
+.followups-workspace .estate-followup-description{margin:0;min-height:0;overflow-wrap:anywhere;white-space:pre-line}
+.followups-workspace .estate-title{overflow-wrap:anywhere}
+.followups-workspace .estate-actions{margin-top:0;padding:16px 20px;gap:8px;flex-wrap:wrap;border-top:1px solid #e8ecf8}
+.followups-workspace .estate-actions>.estate-detail-button{margin-inline-end:auto}
+.followups-workspace .estate-add-card.MuiButton-root{padding:24px 20px;gap:16px}
+.followups-dialog .MuiDialogTitle-root{padding:20px 24px}
+.followups-dialog .MuiDialogTitle-root+.MuiDialogContent-root{padding:8px 24px 24px}
+.followups-dialog .MuiDialogActions-root{padding:16px 24px;gap:12px;flex-wrap:wrap}
+.followups-dialog .MuiDialogActions-root>:not(style)~:not(style){margin-left:0}
+.followups-dialog .MuiDialogContent-root .MuiTypography-root{overflow-wrap:anywhere}
+.followups-dialog .file-field textarea[aria-hidden=true]{min-height:0}
+@media(max-width:600px){
+ .estate-page.followups-workspace{gap:16px}
+ .followups-workspace .estate-stat.MuiPaper-root{padding:16px 12px;gap:10px}
+ .followups-workspace .estate-grid{gap:16px}
+ .followups-workspace .estate-followup-body{padding:18px;gap:14px}
+ .followups-workspace .estate-actions{padding:14px 18px}
+ .followups-workspace .estate-add-card.MuiButton-root{padding:24px 18px}
+ .followups-dialog .MuiDialogTitle-root{padding:18px 20px}
+ .followups-dialog .MuiDialogTitle-root+.MuiDialogContent-root{padding:8px 20px 20px}
+ .followups-dialog .MuiDialogActions-root{padding:16px 20px}
+}
