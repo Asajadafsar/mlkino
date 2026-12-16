@@ -1,8 +1,7 @@
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {useCallback, useEffect, useState, type FormEvent} from 'react'
 import {useSearchParams} from 'react-router-dom'
-import {Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-    FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
+import {Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
 import CampaignOutlined from '@mui/icons-material/CampaignOutlined'
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined'
 import api from '../../Core/Request'
@@ -39,6 +38,7 @@ export default function Divarkoob() {
     const [state, setState] = useState<Listing>()
     const [draft, setDraft] = useState<Draft>()
     const [search, setSearch] = useState('')
+    const [recordsRevision, setRecordsRevision] = useState(0)
     const [kind, setKind] = useState('files')
     const [records, setRecords] = useState<{id: number; title?: string; propertyType?: string; city?: string}[]>([])
     const [catalog, setCatalog] = useState<{categories: Option[]; cities: Option[]}>()
@@ -113,7 +113,7 @@ export default function Divarkoob() {
             }).catch(reason => {if (!controller.signal.aborted) showError(reason)})
         }, 220)
         return () => {controller.abort(); window.clearTimeout(timer)}
-    }, [kind, search])
+    }, [kind, search, recordsRevision])
     useEffect(() => {
         if (!state?.configured || !editing) return
         const controller = new AbortController()
@@ -226,7 +226,7 @@ export default function Divarkoob() {
                 <Stack spacing={1.4}>
                     <Typography fontWeight={900}>انتخاب پرونده</Typography>
                     {params.get('record') && <Button variant="contained" disabled={busy} onClick={()=>create(Number(params.get('record')))}>آماده‌سازی پروندهٔ انتخاب‌شده</Button>}
-                    <FilterPanel><Stack spacing={1.4}><TextField select size="small" label="نوع پرونده" value={kind} onChange={event=>setKind(event.target.value)}>
+                    <FilterPanel onRefresh={()=>setRecordsRevision(value=>value+1)} refreshing={busy} onReset={()=>{setKind('files');setSearch('')}}><Stack spacing={1.4}><TextField select size="small" label="نوع پرونده" value={kind} onChange={event=>setKind(event.target.value)}>
                         <MenuItem value="files">فایل ملکی</MenuItem><MenuItem value="requests">درخواست ملک</MenuItem>
                     </TextField>
                     <TextField size="small" label="جست‌وجوی عنوان پرونده" value={search} onChange={event=>setSearch(event.target.value)}/></Stack></FilterPanel>

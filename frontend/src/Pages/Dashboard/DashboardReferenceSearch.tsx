@@ -1,14 +1,13 @@
 import {propertySortOptions} from './propertyBrowse'
 import {propertyTechnicalFields} from '../../Components/PropertyRecordForm/steps/FileTechnicalFields'
 import {geographyEnabled,geographyLabels,geographyLevels,geographyPatch,useGeographyFilters} from '../../Components/Location/useGeographyFilters'
-import {Autocomplete,Button,TextField} from '@mui/material'
+import {Autocomplete, Button, TextField} from '@mui/material'
 import SearchRounded from '@mui/icons-material/SearchRounded'
-import RestartAlt from '@mui/icons-material/RestartAlt'
 import {BUILD_YEAR_OPTIONS,AD_AMENITIES_OPTIONS,PROPERTY_TYPE_OPTIONS,STATUS_OPTIONS,LAND_USE_OPTIONS,DOCUMENT_TYPE_OPTIONS,HEATING_OPTIONS,COOLING_OPTIONS,FLOORING_OPTIONS,FACADE_OPTIONS,DIRECTION_OPTIONS} from '../../Components/PropertyRecordForm/constants'
 import type {SearchValues} from './DashboardSearch'
 import type {ReportOption} from './ReportFilters'
-export default function DashboardReferenceSearch({values,onChange,onSearch,offices=[],localArea=false,allowOffice=false}:{
- offices?:ReportOption[];values:SearchValues;onChange:(value:SearchValues)=>void;onSearch:()=>void;localArea?:boolean;allowOffice?:boolean
+export default function DashboardReferenceSearch({values,onChange,onSearch,offices=[],localArea=false,allowOffice=false,formId,hideActions=false}:{
+ offices?:ReportOption[];values:SearchValues;onChange:(value:SearchValues)=>void;onSearch:()=>void;localArea?:boolean;allowOffice?:boolean;formId?:string;hideActions?:boolean
 }){
  const {options,error}=useGeographyFilters(values)
  const set=(key:string,value:string)=>{
@@ -23,7 +22,7 @@ export default function DashboardReferenceSearch({values,onChange,onSearch,offic
  const select=(key:string,label:string,options:string[])=><TextField select size="small" value={values[key]||''} onChange={e=>set(key,e.target.value)} SelectProps={{native:true}} inputProps={{'aria-label':label}}><option value="">همه</option>{options.map(value=><option key={value}>{value}</option>)}</TextField>
  const range=(prefix:string,label:string)=><div className="dash-range">{['From','To'].map((suffix,index)=><TextField key={suffix} placeholder={index?'تا':'از'} size="small" value={values[prefix+suffix]||''} onChange={e=>set(prefix+suffix,digits(e.target.value))} inputProps={{inputMode:'numeric','aria-label':label+' '+(index?'تا':'از')+(prefix==='price'?' (تومان)':'')}}/>)}</div>
  const toggle=(value:string,checked:boolean)=>{const selected=(values.amenities||'').split('|').filter(Boolean);set('amenities',(checked?Array.from(new Set([...selected,value])):selected.filter(item=>item!==value)).join('|'))}
- return <form className="dash-reference-search" onSubmit={event=>{event.preventDefault();onSearch()}}>
+ return <form id={formId} className="dash-reference-search" onSubmit={event=>{event.preventDefault();onSearch()}}>
  <header><fieldset className="dash-contract-tabs"><legend>نوع معامله:</legend>{[['فروش','خرید و فروش'],['رهن و اجاره','رهن و اجاره'],['پیش‌فروش','پیش‌فروش']].map(([value,label])=><button type="button" key={value} aria-pressed={values.contractType===value} onClick={()=>set('contractType',values.contractType===value?'':value)}>{label}</button>)}</fieldset></header>
  <div className="dash-reference-search-grid">
  <label><span>کد ملک</span><TextField size="small" placeholder="کد ملک را وارد کنید" value={values.recordId||''} onChange={e=>set('recordId',digits(e.target.value))} inputProps={{'aria-label':'کد ملک'}} InputProps={{startAdornment:<SearchRounded/>}}/></label>
@@ -65,9 +64,9 @@ export default function DashboardReferenceSearch({values,onChange,onSearch,offic
  <label><span>امکانات</span><Autocomplete multiple options={AD_AMENITIES_OPTIONS.filter(value=>!['آسانسور','انباری','بالکن'].includes(value))} value={(values.amenities||'').split('|').filter(value=>value&&!['آسانسور','انباری','بالکن'].includes(value))} onChange={(_,value)=>set('amenities',[...(values.amenities||'').split('|').filter(item=>['آسانسور','انباری','بالکن'].includes(item)),...value].join('|'))} renderInput={params=><TextField {...params} size="small" placeholder="انتخاب امکانات"/>}/></label>
  <fieldset className="dash-amenities"><legend>امکانات پرکاربرد:</legend>{['آسانسور','انباری','بالکن'].map(value=><label key={value}><input type="checkbox" checked={(values.amenities||'').split('|').includes(value)} onChange={e=>toggle(value,e.target.checked)}/>{value}</label>)}</fieldset>
  </div>
- <footer>
-  <Button variant="outlined" startIcon={<RestartAlt/>} onClick={()=>onChange({})}>پاک‌سازی فیلترها</Button>
+ {!hideActions&&<footer>
+
   <Button variant="contained" type="submit" startIcon={<SearchRounded/>}>جستجوی ملک</Button>
- </footer>
+ </footer>}
  </form>
 }

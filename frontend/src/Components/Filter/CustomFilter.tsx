@@ -58,7 +58,7 @@ export function CustomFilter({filtersData, setParams, params}: CustomFilterProps
                             />
                         ) : item.type === 'date' ? (
                             <Box width={'100%'}>
-                                <DatePickerFilter setParams={setParams} item={item} />
+                                <DatePickerFilter mode="controlled" item={item} value={params[item.field] || null} onChange={value => setParams(previous => ({...previous, [item.field]: value || undefined, page: 1}))}/>
                             </Box>
                         ) : (
                             <CustomTextField

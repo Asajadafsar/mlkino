@@ -240,7 +240,7 @@ export function ListPage({
                 </Stack>
 
                 {!nofilter && (
-                    <Searchbar
+                    <Searchbar onRefresh={getList}
                         view={typeof children === 'function' ? {value: view, onChange: value => setView(value as ViewMode)} : undefined}
                         searchField={searchField}
                         setParams={setParams}

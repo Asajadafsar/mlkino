@@ -29,7 +29,7 @@ test('shows the first page while the next page is still loading', async () => {
 test('request search in the URL remains applied with the filter section initially closed',async()=>{
  show('/requests?demo=1&search=ولنجک')
  expect(await screen.findAllByRole('article')).toHaveLength(1)
- const toggle=screen.getByRole('button',{name:/فیلترهای جستجوی درخواست‌ها/})
+ const toggle=screen.getByRole('button',{name:'جستجو و فیلترها'})
  expect(toggle.getAttribute('aria-expanded')).toBe('false')
  expect(screen.queryByRole('textbox',{name:'جستجوی درخواست'})).toBeNull()
  fireEvent.click(toggle)

@@ -1,6 +1,5 @@
 import {geographyEnabled,geographyLabels,geographyLevels,geographyPatch,useGeographyFilters} from '../../Components/Location/useGeographyFilters'
-import {Autocomplete,Button,TextField} from '@mui/material'
-import RestartAlt from '@mui/icons-material/RestartAlt'
+import {Autocomplete, TextField} from '@mui/material'
 import {PROPERTY_TYPE_OPTIONS} from '../../Components/PropertyRecordForm/constants'
 export type ReportFilterValues=Record<string,string>
 export type ReportOption={id:string;name:string}
@@ -16,5 +15,5 @@ export default function ReportFilters({values,onChange,offices=[],experts=[],dir
  {select('office','دفتر املاک',offices)}{select('expert','کارشناس',experts)}</>}
  {select('contractType','نوع معامله',['فروش','رهن و اجاره','پیش‌فروش'].map(name=>({id:name,name})))}
  {(['price','area'] as const).map(prefix=><fieldset key={prefix}><legend>{prefix==='price'?'قیمت / رهن (تومان)':'متراژ (متر مربع)'}</legend><div className="dash-range">{['From','To'].map((suffix,index)=><TextField key={suffix} size="small" placeholder={index?'تا':'از'} value={values[prefix+suffix]||''} onChange={event=>set(prefix+suffix,digits(event.target.value))} inputProps={{inputMode:'numeric','aria-label':(prefix==='price'?'قیمت':'متراژ')+(index?' تا':' از')}}/>)}</div></fieldset>)}
- {error&&<p role="alert">{error}</p>}<Button startIcon={<RestartAlt/>} onClick={()=>onChange({})}>پاک‌کردن فیلترهای این بخش</Button></div>
+ {error&&<p role="alert">{error}</p>}</div>
 }

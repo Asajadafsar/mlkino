@@ -17,14 +17,11 @@ export function EstateStats({items,reverse=false}:{reverse?:boolean;items:{label
  return <Box className={`estate-stats ${reverse?'estate-stats-reversed':''}`}>{items.map((item,index)=><Paper key={item.label} className={`estate-stat estate-${item.kind||['blue','green','orange','purple'][index]}`} elevation={0}><Box className="estate-stat-icon">{item.icon||[<LayersRoundedIcon/>,<CheckRoundedIcon/>,<AccessTimeRoundedIcon/>,<LayersRoundedIcon/>][index%4]}</Box><Box><Typography className="estate-stat-value">{item.value.toLocaleString('fa-IR')}</Typography><Typography className="estate-stat-label">{item.label}</Typography></Box></Paper>)}</Box>
 }
 export type EstateFilter={field:string;label:string;options?:{value:string;label:string}[];type?:string;disabled?:boolean}
-export function EstateToolbar({search,onSearch,view,onView,onCreate,createLabel='جدید',placeholder,filters=[],values={},onFilter,extra}:{search:string;onSearch:(value:string)=>void;view:ViewMode;onView:(view:ViewMode)=>void;onCreate?:()=>void;createLabel?:string;placeholder:string;filters?:EstateFilter[];values?:Record<string,any>;onFilter?:(field:string,value:string)=>void;extra?:React.ReactNode;quickFilterCount?:number}) {
- return <FilterPanel view={{value:view,onChange:value=>onView(value as ViewMode)}} actions={<>
- {onCreate&&<Button className="estate-create" variant="contained" startIcon={<AddRoundedIcon/>} onClick={onCreate}>{createLabel}</Button>}{extra}
-
- </>}>
+export function EstateToolbar({search,onSearch,view,onView,onCreate,createLabel='جدید',placeholder,filters=[],values={},onFilter,extra,onRefresh,refreshing}:{search:string;onSearch:(value:string)=>void;view:ViewMode;onView:(view:ViewMode)=>void;onCreate?:()=>void;createLabel?:string;placeholder:string;filters?:EstateFilter[];values?:Record<string,any>;onFilter?:(field:string,value:string)=>void;extra?:React.ReactNode;quickFilterCount?:number;onRefresh:()=>void;refreshing?:boolean}) {
+ return <>{(onCreate||extra)&&<Stack direction="row" justifyContent="flex-end" gap={1} mb={1}>{onCreate&&<Button className="estate-create" variant="contained" startIcon={<AddRoundedIcon/>} onClick={onCreate}>{createLabel}</Button>}{extra}</Stack>}<FilterPanel onRefresh={onRefresh} refreshing={refreshing} view={{value:view,onChange:value=>onView(value as ViewMode)}} onReset={()=>{onSearch('');filters.forEach(filter=>onFilter?.(filter.field,''))}}>
  <Box className="estate-expanded-filters">
  <TextField className="estate-search" size="small" placeholder={placeholder} value={search} onChange={e=>onSearch(e.target.value)} inputProps={{'aria-label':placeholder}} InputProps={{startAdornment:<InputAdornment position="start"><SearchRoundedIcon/></InputAdornment>}}/>
  {filters.map(filter=><TextField key={filter.field} disabled={filter.disabled} size="small" label={filter.label} select={!!filter.options} type={filter.type||'text'} value={values[filter.field]||''} onChange={e=>onFilter?.(filter.field,e.target.value)}>{filter.options&&[<MenuItem key="all" value="">همه</MenuItem>,...filter.options.map(option=><MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)]}</TextField>)}
- <Button onClick={()=>filters.forEach(filter=>onFilter?.(filter.field,''))}>پاک‌کردن فیلترها</Button>
- </Box></FilterPanel>
+
+ </Box></FilterPanel></>
 }
