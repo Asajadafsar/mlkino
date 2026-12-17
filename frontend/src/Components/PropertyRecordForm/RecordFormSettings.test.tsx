@@ -1,5 +1,6 @@
+import {MemoryRouter} from 'react-router-dom'
 import '@testing-library/jest-dom'
-import {act, fireEvent, render, screen, within} from '@testing-library/react'
+import {fireEvent, render, screen, within} from '@testing-library/react'
 import {useState} from 'react'
 import {webcrypto} from 'crypto'
 import {usePanelSettings} from '../../Core/PanelSettingsContext'
@@ -29,10 +30,10 @@ const configuration = {
 
 function Form({mode}: {mode: FormKind}) {
     const [property, setProperty] = useState({contractType: 'فروش', propertyType: 'آپارتمان'} as PropertyType)
-    return <>
+    return <MemoryRouter>
         <PropertyRecordForm mode={mode} property={property} setProperty={setProperty} resource={mode === 'file' ? 'files' : 'requests'}/>
         <div data-testid="payload">{JSON.stringify(recordPayload(property))}</div>
-    </>
+    </MemoryRouter>
 }
 
 beforeEach(() => {
@@ -42,26 +43,25 @@ beforeEach(() => {
 })
 
 test('applies separate built-in overrides and renders typed custom values in request steps', async () => {
-    const file = render(<Form mode="file"/>)
-    fireEvent.click(screen.getByRole('tab', {name: 'تصاویر و توضیحات'}))
+    const view = render(<Form mode="file"/>)
+    fireEvent.click(screen.getByRole('button', {name: /^مرحله.*تصاویر و توضیحات/}))
     expect(screen.getByRole('textbox', {name: 'معرفی ملک'}).tagName).toBe('INPUT')
     expect(screen.queryByRole('textbox', {name: 'یادداشت داخلی'})).not.toBeInTheDocument()
-    file.unmount()
+    view.unmount()
 
     render(<Form mode="request"/>)
     expect(screen.getByRole('combobox', {name: 'شهر مقصد'})).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', {name: 'اطلاعات مالی'}))
+    fireEvent.click(screen.getByRole('button', {name: /^مرحله.*متراژ و بودجه/}))
     fireEvent.change(screen.getByRole('textbox', {name: 'هزینهٔ کارشناسی (تومان)'}), {target: {value: '۱۲۳۴۵'}})
     expect(screen.queryByRole('textbox', {name: 'کد ملی متقاضی'})).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', {name: 'اطلاعات متقاضی'}))
+    fireEvent.click(screen.getByRole('button', {name: /^مرحله.*اطلاعات متقاضی/}))
     fireEvent.change(screen.getByRole('textbox', {name: 'کد ملی متقاضی'}), {target: {value: '۰۰۱۳۵۴۷۹۶۸'}})
     expect(JSON.parse(screen.getByTestId('payload').textContent!)).toMatchObject({
         technicalCustomInput: {[currency.id]: '12345', [nationalCode.id]: '0013547968'},
     })
-    fireEvent.click(screen.getByRole('tab', {name: 'توضیحات'}))
+    fireEvent.click(screen.getByRole('button', {name: /^مرحله.*توضیحات/}))
     expect(screen.getByRole('textbox', {name: 'توضیحات'}).tagName).toBe('TEXTAREA')
     expect(screen.getByRole('textbox', {name: 'یادداشت داخلی'})).toBeInTheDocument()
-    await act(async () => {})
 })
 
 function SettingsEditor() {

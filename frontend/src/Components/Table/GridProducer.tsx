@@ -34,7 +34,7 @@ export function GridProducer(props) {
                         inputProps: {...original.inputProps, inputMode: original.wholeNumber || input === 'currency' ? 'numeric' : 'decimal'},
                     } : {}),
                 } : null
-                return <Grid item xs={count ? 12 / count : 12}
+                return <Grid item data-record-field={key} xs={count ? 12 / count : 12}
                     sm={key === 'location' ? 12 : count ? 12 / count : 6}
                     md={key === 'location' ? 12 : count ? 12 / count : 4}
                     xl={key === 'location' ? 12 : count ? 12 / count : 3}
