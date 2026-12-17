@@ -1,3 +1,4 @@
+import {DashboardPanel, useDashboardTheme} from './DashboardCards'
 import {useViewPreference} from '../../Core/useViewPreference'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
@@ -30,6 +31,7 @@ export default function DashboardExplorer({
     onOffices?: (values: ReportOption[]) => void; searchRequest?: {layers: string[]}; revision?: number
     filters: ReportFilterValues; onChange: (values: ReportFilterValues) => void
 }) {
+    const themeStyle=useDashboardTheme()
     const [refreshRevision, setRefreshRevision] = useState(0)
     const [layers, setLayers] = useState<string[]>(role && !admin ? [...propertyLayers] : [])
     const [view, setView] = useViewPreference<string>('dashboard:explorer:'+(role || (admin?'admin':manager?'agency':'user')),compact?'list':'map',['map','list','cards'])
@@ -165,11 +167,10 @@ export default function DashboardExplorer({
         </>}
     </div>
 
-    return <section className={'dashboard-card dash-explorer' + (compact ? ' is-compact' : '')}
-        id="dashboard-map" aria-label="نقشه و فهرست ملکینو">
-        <h2 className="dashboard-panel-title"><MapOutlined/>{compact ? 'نقشه املاک' : 'نقشه، فهرست و پرونده‌های ملکینو'}
-            {compact && <Button className="dash-title-action" size="small" onClick={() => setFull(true)}>فهرست و جزئیات</Button>}
-        </h2>
+    return <DashboardPanel component="section" className={'dash-explorer' + (compact ? ' is-compact' : '')}
+        id="dashboard-map" label="نقشه و فهرست ملکینو" title={compact ? 'نقشه املاک' : 'نقشه، فهرست و پرونده‌های ملکینو'}
+        description="موقعیت‌ها و پرونده‌های در دسترس شما" icon={<MapOutlined/>}
+        action={compact && <Button size="small" onClick={() => setFull(true)}>فهرست و جزئیات</Button>}>
         {!full && (compact ? <>
             {online}
             {busy && <LinearProgress/>}
@@ -177,11 +178,11 @@ export default function DashboardExplorer({
             <DashboardMap points={data?.points || []} onSelect={open} matching={data?.matching_items || 0}
                 mapped={data?.mapped_items || 0} onExpand={() => {setView('map',false);setFull(true)}}/>
         </> : content())}
-        <Dialog fullScreen open={full} onClose={() => setFull(false)} aria-labelledby="dashboard-full-map">
+        <Dialog fullScreen open={full} onClose={() => setFull(false)} aria-labelledby="dashboard-full-map" PaperProps={{className:"dash-dialog",style:themeStyle}}>
             <DialogTitle id="dashboard-full-map-title" className="dash-explorer-dialog-title">
                 <span id="dashboard-full-map">نقشه و فهرست تمام‌عرض ملکینو</span><Button onClick={() => setFull(false)}>بستن</Button>
             </DialogTitle>
             <DialogContent className="dash-explorer-full">{full && content()}</DialogContent>
         </Dialog>
-    </section>
+    </DashboardPanel>
 }

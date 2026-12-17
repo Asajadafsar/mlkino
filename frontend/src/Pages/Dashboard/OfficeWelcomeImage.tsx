@@ -5,7 +5,7 @@ import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import {apiErrorMessage} from '../../Core/ApiError'
 import api from '../../Core/Request'
 
-export default function OfficeWelcomeImage({current, fallback, onChange, onHero = true, asset = 'image'}: {current?: string | null; fallback: string; onChange: (image: string | null) => void; onHero?: boolean; asset?: 'image' | 'logo'}) {
+export default function OfficeWelcomeImage({current, fallback, onChange, onHero = true, compact = false, asset = 'image'}: {current?: string | null; fallback: string; onChange: (image: string | null) => void; onHero?: boolean; compact?: boolean; asset?: 'image' | 'logo'}) {
     const logo = asset === 'logo'
     const url = ACCOUNTS_URL + '/office-dashboard-' + asset + '/'
     const [open, setOpen] = useState(false)
@@ -43,9 +43,9 @@ export default function OfficeWelcomeImage({current, fallback, onChange, onHero 
     }
 
     return <>
-        <Button size="small" startIcon={<ImageOutlined/>} onClick={() => {setError(''); setNotice(''); setFile(undefined); setOpen(true)}}
+        <Button size="small" aria-label={logo ? 'تغییر لوگوی پیشخوان دفتر' : 'تغییر تصویر پیشخوان کارشناسان'} startIcon={<ImageOutlined/>} onClick={() => {setError(''); setNotice(''); setFile(undefined); setOpen(true)}}
             variant="outlined" sx={onHero ? {alignSelf: 'start', color: '#fff', bgcolor: '#13315ec9', '&:hover': {bgcolor: '#1e4478'}, borderColor: '#ffffff73'} : {alignSelf: 'start'}}>
-            {logo ? 'تغییر لوگوی پیشخوان دفتر' : 'تغییر تصویر پیشخوان کارشناسان'}
+            {compact ? (logo ? 'تغییر لوگو' : 'تغییر تصویر') : (logo ? 'تغییر لوگوی پیشخوان دفتر' : 'تغییر تصویر پیشخوان کارشناسان')}
         </Button>
         <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="sm">
             <DialogTitle>{logo ? 'لوگوی خوش‌آمدگویی دفتر' : 'تصویر خوش‌آمدگویی دفتر'}</DialogTitle>

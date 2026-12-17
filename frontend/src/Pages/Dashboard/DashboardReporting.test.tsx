@@ -8,7 +8,7 @@ jest.mock('@mui/x-charts/BarChart',()=>({BarChart:({xAxis}:any)=> <div>{JSON.str
 jest.mock('@mui/x-charts/LineChart',()=>({LineChart:()=> <div>نمودار روند</div>}))
 jest.mock('@mui/x-charts/PieChart',()=>({PieChart:()=> <div>نمودار توزیع</div>}))
 const report={counts:{files:{total:5,recent:2,previous:1}},groups:[],timeline:[],distribution:[],offices:[{id:'4',name:'دفتر نمونه'}],experts:[{id:'8',name:'کارشناس نمونه'}],notes:[],market_index:{scope:'همه محدوده‌های مجاز',sample_size:5,price_per_meter:20000000,mean_listing_age_days:10,change_percent:null}}
-beforeEach(()=>{jest.clearAllMocks();(DataProvider.get as jest.Mock).mockResolvedValue({data:report});(api.get as jest.Mock).mockResolvedValue({data:{data:{results:[{name:'قم'}]}}})})
+beforeEach(()=>{localStorage.clear();jest.clearAllMocks();(DataProvider.get as jest.Mock).mockResolvedValue({data:report});(api.get as jest.Mock).mockResolvedValue({data:{data:{results:[{name:'قم'}]}}})})
 test('independent report filters carry property type, office, expert and ranges to the report API',async()=>{
  render(<FilteredReportCard title="گزارش مستقل" kind="compare"/>)
  await waitFor(()=>expect(DataProvider.get).toHaveBeenCalled())
@@ -42,4 +42,22 @@ test('equally named regions in different cities remain separate chart categories
  ;(DataProvider.get as jest.Mock).mockResolvedValue({data:{...report,groups:[{key:'tehran-1',label:'منطقه ۱',context:'تهران',totals:{files:1},recent:{files:1},previous:{files:0},timeline:{}},{key:'qom-1',label:'منطقه ۱',context:'قم',totals:{files:2},recent:{files:2},previous:{files:0},timeline:{}}]}})
  render(<FilteredReportCard title="مقایسه مناطق هم‌نام" kind="compare"/>)
  expect(await screen.findByText('["منطقه ۱ / تهران","منطقه ۱ / قم"]')).toBeTruthy()
+})
+
+
+test('comparison reports remember table choices independently for each metric',async()=>{
+ const {unmount}=render(<><FilteredReportCard title="درخواست‌ها" kind="compare" initialMetric="requests"/><FilteredReportCard title="قراردادها" kind="compare" initialMetric="contracts"/></>)
+ fireEvent.click(screen.getByRole('button',{name:'فیلتر درخواست‌ها'}))
+ fireEvent.click(screen.getByRole('button',{name:'انتخاب نوع نمایش'}))
+ fireEvent.click(screen.getByRole('menuitemradio',{name:'نمای جدولی'}))
+ fireEvent.click(screen.getByRole('button',{name:'اعمال و بستن'}))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+ unmount()
+ render(<><FilteredReportCard title="درخواست‌ها" kind="compare" initialMetric="requests"/><FilteredReportCard title="قراردادها" kind="compare" initialMetric="contracts"/></>)
+ fireEvent.click(screen.getByRole('button',{name:'فیلتر درخواست‌ها'}))
+ expect(screen.getByRole('button',{name:'انتخاب نوع نمایش'}).textContent).toContain('نمای جدولی')
+ fireEvent.click(screen.getByRole('button',{name:'اعمال و بستن'}))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+ fireEvent.click(screen.getByRole('button',{name:'فیلتر قراردادها'}))
+ expect(screen.getByRole('button',{name:'انتخاب نوع نمایش'}).textContent).toContain('نمای نمودار')
 })
