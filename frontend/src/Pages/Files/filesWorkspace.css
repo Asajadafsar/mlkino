@@ -25,3 +25,5 @@
 .file-field .MuiInputBase-root{color:#253b68}
 @media(max-width:899px){.file-detail-main{display:contents}.file-detail-gallery-panel{order:0;width:100%;min-width:0}.file-detail-sidebar{order:1}.file-detail-tabs.MuiTabs-root{order:2;width:100%;min-width:0;margin:0}.file-detail-panels{order:3;width:100%;min-width:0}}
 @media(max-width:749px){.file-detail-sidebar>.file-contact,.file-detail-sidebar>.file-detail-dates{display:none}}
+
+.files-view-bar .file-sort-control.MuiButton-root{margin-inline-start:auto;flex-shrink:0;font-size:12px;line-height:1.8;min-height:36px;border-radius:8px}
