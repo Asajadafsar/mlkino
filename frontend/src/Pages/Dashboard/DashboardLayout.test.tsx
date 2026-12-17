@@ -27,7 +27,8 @@ test('reference search opens the filtered list while the compact map shows prope
  const section=within(screen.getByLabelText('نقشه و فهرست ملکینو'))
  expect(section.queryByRole('checkbox')).toBeNull()
  fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}))
- fireEvent.change(screen.getAllByRole('combobox',{name:'نوع ملک',exact:true})[0],{target:{value:'آپارتمان'}})
+ fireEvent.change(screen.getByRole('combobox',{name:'نوع ملک',exact:true}),{target:{value:'آپارتمان'}})
+ fireEvent.click(await screen.findByRole('option',{name:'آپارتمان'}))
  fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'۱۲۳۴'}})
  fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}))
  const explorer=within(await screen.findByRole('dialog',{name:'نقشه و فهرست تمام‌عرض ملکینو'}))
@@ -37,8 +38,11 @@ test('reference search opens the filtered list while the compact map shows prope
 })
 test('agency removes extra reports and invalid ranges do not navigate',async()=>{
  show('agency','0001')
+ fireEvent.click(screen.getByRole('button',{name:'کد و وضعیت دفتر'}))
  expect(screen.getByText('0001')).toBeTruthy()
  expect(screen.getByRole('button',{name:'کپی کد دفتر'})).toBeTruthy()
+ fireEvent.click(screen.getByRole('button',{name:'بستن'}))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
  expect(screen.queryByRole('heading',{name:'عملکرد دفتر و کارشناسان من'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}));expect(screen.queryByRole('combobox',{name:'استان'})).toBeNull();expect(screen.getByRole('combobox',{name:'منطقه'})).toBeTruthy();fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'500'}});fireEvent.change(screen.getByLabelText('قیمت تا (تومان)'),{target:{value:'100'}});fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}));expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeTruthy();expect(screen.getByTestId('location').textContent).toBe('/')
 })
 
@@ -72,7 +76,8 @@ test('ordinary accounts keep national geography and can open a published result'
  show('user')
  fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}))
  expect(screen.getByRole('combobox',{name:'استان'})).toBeTruthy()
- fireEvent.change(screen.getByLabelText('مرتب‌سازی نتایج'),{target:{value:'price_desc'}})
+ fireEvent.mouseDown(screen.getByRole('combobox',{name:'مرتب‌سازی نتایج'}))
+ fireEvent.click(await screen.findByRole('option',{name:'بیشترین قیمت'}))
  fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}))
  const link=await screen.findByRole('link',{name:'درخواست عمومی قم'})
  expect(link.getAttribute('href')).toMatch(/\/requests\/98$/)
@@ -98,4 +103,49 @@ test('expert dashboard omits paid promotion, period summary and advisor ranking'
  expect(screen.queryByRole('heading',{name:'خلاصه عملکرد دوره'})).toBeNull()
  expect(screen.queryByRole('heading',{name:'عملکرد مشاوران برتر'})).toBeNull()
  expect(screen.getByRole('heading',{name:'وضعیت درخواست‌ها'})).toBeTruthy()
+})
+
+
+test('all dashboard sections are visible together and report filters survive using advanced search', async()=>{
+ show()
+ expect(screen.queryByRole('tab')).toBeNull()
+ expect(screen.getByRole('heading',{name:'نبض کسب‌وکار'})).toBeTruthy()
+ expect(screen.getByRole('heading',{name:'ملک‌ها و موقعیت‌ها'})).toBeTruthy()
+ expect(screen.getByRole('heading',{name:'برنامه و فعالیت‌ها'})).toBeTruthy()
+ expect(screen.getByRole('heading',{name:'روند ثبت فایل‌های جدید'})).toBeTruthy()
+ expect(screen.getByRole('region',{name:'نقشه و فهرست ملکینو'})).toBeTruthy()
+ fireEvent.click(screen.getByRole('button',{name:'فیلتر روند ثبت فایل‌های جدید'}))
+ fireEvent.change(screen.getByRole('textbox',{name:'متراژ از'}),{target:{value:'80'}})
+ fireEvent.click(screen.getByRole('button',{name:'اعمال و بستن'}))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+ fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}))
+ fireEvent.change(screen.getByRole('textbox',{name:'کد ملک'}),{target:{value:'77'}})
+ fireEvent.click(screen.getByRole('button',{name:'بستن'}))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+ fireEvent.click(screen.getByRole('button',{name:'فیلتر روند ثبت فایل‌های جدید'}))
+ expect((screen.getByRole('textbox',{name:'متراژ از'}) as HTMLInputElement).value).toBe('80')
+})
+
+test('failed overview has a retry and does not invent zero statistics', async()=>{
+ const original=(DataProvider.get as jest.Mock).getMockImplementation()!
+ ;(DataProvider.get as jest.Mock).mockImplementation((resource,params)=>resource==='dashboard/estate-overview/'?Promise.reject(new Error('offline')):original(resource,params))
+ show('user')
+ expect((await screen.findAllByText('دریافت آمار انجام نشد.')).length).toBeGreaterThan(0)
+ const summary=within(screen.getByLabelText('خلاصه آمار'))
+ expect(summary.queryByText('۰')).toBeNull()
+ expect(summary.getAllByText('دریافت نشد')).toHaveLength(4)
+ fireEvent.click(screen.getAllByRole('button',{name:'تلاش مجدد'})[0])
+ await waitFor(()=>expect((DataProvider.get as jest.Mock).mock.calls.filter(([url])=>url==='dashboard/estate-overview/').length).toBe(2))
+})
+
+
+test('a successful empty overview shows genuine zeros instead of loading placeholders',async()=>{
+ const original=(DataProvider.get as jest.Mock).getMockImplementation()!
+ ;(DataProvider.get as jest.Mock).mockImplementation(async(resource,params)=>{
+  const response=await original(resource,params)
+  return resource==='dashboard/estate-overview/'?{data:{...response.data,counts:Object.fromEntries(Object.keys(counts).map(key=>[key,{total:0,recent:0,previous:0}]))}}:response
+ })
+ show('user')
+ await waitFor(()=>expect(within(screen.getByLabelText('خلاصه آمار')).getAllByText('۰').length).toBe(4))
+ expect(within(screen.getByLabelText('خلاصه آمار')).queryByText('در حال دریافت')).toBeNull()
 })

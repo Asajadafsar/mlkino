@@ -1,0 +1,69 @@
+.dash-reference-search{display:flex;flex-direction:column;gap:18px;min-width:0;padding:0;direction:rtl}
+.dash-reference-search .dash-search-group{min-width:0;padding:18px;border:1px solid var(--dash-line);border-radius:14px;background:var(--dash-paper)}
+.dash-reference-search .dash-search-group>header{display:flex;align-items:center;gap:9px;margin-bottom:18px}
+.dash-reference-search .dash-search-group>header>span{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--dash-tint);color:var(--dash-primary)}
+.dash-reference-search .dash-search-group>header svg{font-size:19px}
+.dash-reference-search .dash-search-group h3{margin:0;color:var(--dash-ink);font-size:13px;font-weight:800;line-height:1.9}
+.dash-reference-search .dash-search-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 14px;align-items:start;min-width:0}
+.dash-reference-search .dash-search-fields>*{min-width:0}
+.dash-reference-search .dash-search-input{min-width:0;margin:0}
+.dash-reference-search .dash-search-input .MuiInputLabel-root{position:static;transform:none;max-width:100%;margin:0 0 7px;padding:0;min-height:20px;line-height:20px;font-size:12px;font-weight:600;white-space:normal;overflow:visible;color:var(--dash-muted);pointer-events:auto;text-align:start}
+.dash-reference-search .dash-search-input .MuiInputLabel-root.Mui-focused{color:var(--dash-primary)}
+.dash-reference-search .dash-search-input .MuiInputBase-root.MuiOutlinedInput-root{min-height:46px;height:auto;border-radius:11px;background:var(--dash-soft);color:var(--dash-ink);font-size:13px;transition:box-shadow .16s,background .16s}
+.dash-reference-search .dash-search-input .MuiInputBase-input{box-sizing:border-box;height:46px;line-height:22px;padding:11px 12px;font-size:13px;min-width:0;text-align:start}
+.dash-reference-search .dash-search-input .MuiOutlinedInput-notchedOutline{top:0;border-color:var(--dash-line);transition:border-color .16s}
+.dash-reference-search .dash-search-input .MuiOutlinedInput-notchedOutline legend{display:none}
+.dash-reference-search .dash-search-input .MuiOutlinedInput-root:hover:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline{border-color:var(--dash-primary)}
+.dash-reference-search .dash-search-input .MuiOutlinedInput-root.Mui-focused{background:var(--dash-paper);box-shadow:0 0 0 3px var(--dash-tint)}
+.dash-reference-search .dash-search-input .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline{border-color:var(--dash-primary);border-width:2px}
+.dash-reference-search .dash-search-input .MuiInputBase-root.Mui-disabled{opacity:.6;background:var(--dash-soft)}
+.dash-reference-search .dash-search-input input::placeholder{font-size:12px;opacity:.7;color:var(--dash-muted)}
+.dash-reference-search .dash-search-input .MuiInputAdornment-root{color:var(--dash-primary);margin-inline:0 8px}
+.dash-reference-search .dash-search-input .MuiInputBase-adornedStart>input{padding-inline-start:0}
+.dash-reference-search .dash-search-choice .dash-search-input .MuiAutocomplete-inputRoot{padding:5px 10px;padding-inline-end:54px;align-items:center}
+.dash-reference-search .dash-search-choice .dash-search-input .MuiAutocomplete-inputRoot .MuiAutocomplete-input{box-sizing:border-box;height:34px;padding:5px 4px;line-height:22px;min-width:20px}
+.dash-reference-search .dash-search-choice .MuiAutocomplete-endAdornment{left:7px;right:auto;inset-inline-start:auto;inset-inline-end:7px;top:50%;transform:translateY(-50%);display:flex;align-items:center;height:30px}
+.dash-reference-search .dash-search-choice .MuiAutocomplete-endAdornment .MuiIconButton-root{color:var(--dash-muted);padding:4px;border-radius:7px}
+.dash-reference-search .dash-search-choice .MuiAutocomplete-endAdornment svg{font-size:18px}
+.dash-reference-search .dash-search-choice .MuiChip-root{max-width:100%;height:auto;min-height:28px;margin:2px;background:var(--dash-tint);color:var(--dash-primary);border:1px solid var(--dash-line);border-radius:7px;font-size:11px}
+.dash-reference-search .dash-search-choice .MuiChip-label{white-space:normal;padding:4px 8px;line-height:1.6;overflow-wrap:anywhere}
+.dash-reference-search .dash-search-choice .MuiChip-deleteIcon{color:var(--dash-primary);font-size:17px}
+.dash-reference-search .dash-search-contract{display:flex;flex-direction:row;align-items:center;gap:12px;min-width:0;margin:0;padding:12px 14px;border:1px solid var(--dash-line);border-radius:13px;background:var(--dash-soft)}
+.dash-reference-search .dash-search-contract>legend{float:right;padding:0;font-size:12px;font-weight:700;color:var(--dash-ink);line-height:36px;width:auto}
+.dash-reference-search .dash-search-contract .MuiToggleButtonGroup-root{display:flex;flex:1;gap:8px;min-width:0}
+.dash-reference-search .dash-search-contract .MuiToggleButton-root{flex:1;margin:0;border:1px solid var(--dash-line);border-radius:9px;font-size:12px;font-weight:600;line-height:1.8;min-height:38px;padding:7px 10px;background:var(--dash-paper);color:var(--dash-muted)}
+.dash-reference-search .dash-search-contract .MuiToggleButton-root.Mui-selected{background:var(--dash-tint);border-color:var(--dash-primary);color:var(--dash-primary);box-shadow:inset 0 0 0 1px var(--dash-primary)}
+.dash-reference-search .dash-search-ranges .dash-search-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.dash-reference-search .dash-search-range{min-width:0;border:0;margin:0;padding:0}
+.dash-reference-search .dash-search-range>legend{font-size:12px;font-weight:700;color:var(--dash-ink);padding:0;margin-bottom:12px}
+.dash-reference-search .dash-search-range>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dash-reference-search .dash-search-range .MuiInputLabel-root{font-weight:400;font-size:11px}
+.dash-reference-search .dash-search-accordion{margin:0;border:1px solid var(--dash-line);border-radius:13px;box-shadow:none;background:var(--dash-paper);color:var(--dash-ink)}
+.dash-reference-search .dash-search-accordion::before{display:none}
+.dash-reference-search .dash-search-accordion .MuiAccordionSummary-root{min-height:52px;padding:0 16px;border-radius:13px}
+.dash-reference-search .dash-search-accordion .MuiAccordionSummary-content{display:flex;align-items:center;gap:9px;margin:14px 0}
+.dash-reference-search .dash-search-accordion .MuiAccordionSummary-content>svg{font-size:20px;color:var(--dash-primary)}
+.dash-reference-search .dash-search-accordion .MuiAccordionSummary-content>h3{font-size:12px;font-weight:700;line-height:1.8;margin:0}
+.dash-reference-search .dash-search-accordion .MuiAccordionSummary-expandIconWrapper{color:var(--dash-muted)}
+.dash-reference-search .dash-search-accordion .MuiAccordionDetails-root{padding:8px 18px 20px}
+.dash-reference-search .dash-search-accordion.Mui-expanded>.MuiAccordionSummary-root{border-bottom:1px solid var(--dash-line);border-radius:13px 13px 0 0;background:var(--dash-soft);margin-bottom:12px}
+.dash-reference-search .dash-search-amenities .dash-search-fields{grid-template-columns:1fr}
+.dash-reference-search .dash-search-amenities fieldset{margin:0;padding:0;border:0;min-width:0}
+.dash-reference-search .dash-search-amenities legend{font-size:12px;color:var(--dash-muted);margin-bottom:10px;padding:0}
+.dash-reference-search .dash-search-amenities .MuiFormGroup-root{gap:10px}
+.dash-reference-search .dash-search-amenities .MuiFormControlLabel-root{margin:0;min-height:42px;padding:0 10px 0 4px;gap:5px;border:1px solid var(--dash-line);border-radius:9px;background:var(--dash-soft);color:var(--dash-ink)}
+.dash-reference-search .dash-search-amenities .MuiFormControlLabel-root:has(.Mui-checked){border-color:var(--dash-primary);background:var(--dash-tint)}
+.dash-reference-search .dash-search-amenities .MuiFormControlLabel-label{font-size:12px}
+.dash-reference-search .dash-search-amenities .MuiCheckbox-root{padding:7px;color:var(--dash-muted)}
+.dash-reference-search .dash-search-amenities .MuiCheckbox-root.Mui-checked{color:var(--dash-primary)}
+.dash-reference-search>footer{margin-top:0}
+.dash-search-options.MuiPaper-root{direction:rtl;margin-top:7px;border-radius:12px;border:1px solid var(--dash-line);box-shadow:0 8px 28px var(--dash-shadow);background:var(--dash-paper);color:var(--dash-ink);overflow:hidden}
+.dash-search-options .MuiAutocomplete-listbox{max-height:260px;padding:6px;scrollbar-width:thin}
+.dash-search-options .MuiAutocomplete-listbox .MuiAutocomplete-option{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;padding:9px 10px;border-radius:8px;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.dash-search-options .MuiAutocomplete-listbox .MuiAutocomplete-option[aria-selected=true]{background:var(--dash-tint);color:var(--dash-primary)}
+.dash-search-options .MuiAutocomplete-listbox .MuiAutocomplete-option.Mui-focused{background:var(--dash-soft)}
+.dash-search-options .MuiAutocomplete-option .MuiCheckbox-root{padding:3px;color:var(--dash-primary);flex-shrink:0}
+.dash-search-options .MuiAutocomplete-option>span{flex:1;min-width:0}
+.dash-search-options .MuiAutocomplete-noOptions{font-size:12px;color:var(--dash-muted);padding:18px}
+@media(max-width:699px){.dash-reference-search .dash-search-group{padding:15px 12px}.dash-reference-search .dash-search-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}.dash-reference-search .dash-search-ranges .dash-search-fields{grid-template-columns:1fr;gap:18px}.dash-reference-search .dash-search-contract{flex-direction:column;align-items:stretch;gap:8px;padding:12px}.dash-reference-search .dash-search-contract>legend{float:none;line-height:1.8}.dash-reference-search .dash-search-contract .MuiToggleButton-root{font-size:11px;padding:7px 6px}.dash-reference-search .dash-search-contract .MuiToggleButtonGroup-root{gap:6px}.dash-reference-search .dash-search-input .MuiInputLabel-root{font-size:11px}.dash-reference-search .dash-search-input .MuiInputBase-input{font-size:14px}.dash-reference-search .dash-search-input input::placeholder{font-size:11px}.dash-reference-search .dash-search-accordion .MuiAccordionDetails-root{padding:8px 12px 16px}.dash-reference-search .dash-search-choice .dash-search-input .MuiAutocomplete-inputRoot{padding-inline-start:7px;padding-inline-end:43px}.dash-reference-search .dash-search-amenities .MuiFormGroup-root{gap:8px}.dash-reference-search .dash-search-amenities .MuiFormControlLabel-root{flex:1;padding-inline:5px;gap:1px;justify-content:center}.dash-reference-search .dash-search-amenities .MuiFormControlLabel-label{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.dash-reference-search *{transition:none!important}}
