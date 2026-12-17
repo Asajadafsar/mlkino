@@ -1,7 +1,10 @@
+import {useContext} from 'react'
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
+import {CurrentUserContext} from '../../../Core/CurrentUser'
 import {LAND_USE_OPTIONS} from '../constants'
 import {OfficeMap} from '../../Location/OfficeMap'
 import {PropertyLocationFields} from '../../Location/PropertyLocationFields'
-import {Box,FormControlLabel,InputAdornment,Switch} from '@mui/material'
+import {Accordion,AccordionSummary,AccordionDetails,Box,FormControlLabel,InputAdornment,Switch,Typography} from '@mui/material'
 
 import {
     PROPERTY_TYPE_OPTIONS,
@@ -32,6 +35,7 @@ const mortgageTermsOptions: SelectOption[] = [
 
 export function BaseStep({property, setProperty, resource, mode, editMode}: ModeStepProps) {
     const fields = useRecordFields()
+    const {user}=useContext(CurrentUserContext)
     const isMortgageRent = property.contractType === 'رهن و اجاره'
     const propertyTypeOptions = toSelectOptions(PROPERTY_TYPE_OPTIONS)
     // شارژ ماهانه فقط برای «آپارتمان» معنا دارد
@@ -42,8 +46,52 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
     // فیلد تاریخ تخلیه فقط وقتی وضعیت اشغال «تاریخ تخلیه» انتخاب شده باشد
     const showVacateDate = isMortgageRentFile && property.occupancyStatus === 'تاریخ تخلیه'
 
+    const additionalFields = [
+                          <FormControlLabel key="allowOnlineChat" label="گفتگوی آنلاین برای این فایل" control={<Switch
+                              checked={property.allowOnlineChat !== false}
+                              onChange={(_, checked) => setProperty(previous => ({...previous, allowOnlineChat: checked}))}
+                          />} />,
+                          <CustomTextField key="virtualTourUrl" name="virtualTourUrl" setData={setProperty} resource={resource} label="لینک تور مجازی" defaultValue={property.virtualTourUrl||''} />,
+                          <CustomTextField key="otherLink" name="otherLink" setData={setProperty} resource={resource} label="لینک تکمیلی مجاز" defaultValue={property.otherLink||''} />,
+                          <CustomTextField
+                              key="eitaa"
+                              name="eitaa"
+                              setData={setProperty}
+                              resource={resource}
+                              label="لینک ایتا"
+                              defaultValue={property.virtualTourLink?.eitaa ?? ''}
+                              change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,eitaa:e.target.value}}))}
+                          />,
+                          <CustomTextField
+                              key="telegram"
+                              name="telegram"
+                              setData={setProperty}
+                              resource={resource}
+                              label="لینک تلگرام"
+                              defaultValue={property.virtualTourLink?.telegram ?? ''}
+                              change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,telegram:e.target.value}}))}
+                          />,
+                          <CustomTextField
+                              key="instagram"
+                              name="instagram"
+                              setData={setProperty}
+                              resource={resource}
+                              label="لینک اینستاگرام"
+                              defaultValue={property.virtualTourLink?.instagram ?? ''}
+                              change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,instagram:e.target.value}}))}
+                          />,
+                          user.role!=='user' && <CustomSelectField
+                              key="publicationStatus"
+                              name="publicationStatus"
+                              setData={setProperty}
+                              resource={resource}
+                              label="وضعیت انتشار"
+                              defaultValue={property.publicationStatus}
+                              options={[{label:'منتشرشده',value:'published'},{label:'پیش‌نویس',value:'draft'},{label:'در انتظار بررسی',value:'pending'}]}
+                          />,
+    ]
     return (
-        <GridProducer
+        <><GridProducer
             sx={{marginBottom: '16px'}}
             data={[
                 // «وضعیت» فقط برای ثبت فایل معنا دارد
@@ -54,7 +102,7 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                               name="status"
                               setData={setProperty}
                               resource={resource}
-                              label="وضعیت"
+                              label="وضعیت ملک"
                               defaultValue={property.status}
                               options={toSelectOptions(STATUS_OPTIONS)}
                           />,
@@ -202,51 +250,14 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                       ]),
                 ...(mode === 'file'
                     ? [<Box key="propertyMap" sx={{gridColumn:'1 / -1',width:'100%'}}><OfficeMap placeLabel="ملک" title={fields.field('propertyMap')?.label} value={{...property,office_address:property.address}} onChange={next=>setProperty(previous=>({...previous,latitude:next.latitude,longitude:next.longitude}))}/></Box>,
-                          <FormControlLabel key="allowOnlineChat" label="گفتگوی آنلاین برای این فایل" control={<Switch
-                              checked={property.allowOnlineChat !== false}
-                              onChange={(_, checked) => setProperty(previous => ({...previous, allowOnlineChat: checked}))}
-                          />} />,
-                          <CustomTextField key="virtualTourUrl" name="virtualTourUrl" setData={setProperty} resource={resource} label="لینک تور مجازی" defaultValue={property.virtualTourUrl||''} />,
-                          <CustomTextField key="otherLink" name="otherLink" setData={setProperty} resource={resource} label="لینک تکمیلی مجاز" defaultValue={property.otherLink||''} />,
-                          <CustomTextField
-                              key="eitaa"
-                              name="eitaa"
-                              setData={setProperty}
-                              resource={resource}
-                              label="لینک ایتا"
-                              defaultValue={property.virtualTourLink?.eitaa ?? ''}
-                              change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,eitaa:e.target.value}}))}
-                          />,
-                          <CustomTextField
-                              key="telegram"
-                              name="telegram"
-                              setData={setProperty}
-                              resource={resource}
-                              label="لینک تلگرام"
-                              defaultValue={property.virtualTourLink?.telegram ?? ''}
-                              change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,telegram:e.target.value}}))}
-                          />,
-                          <CustomTextField
-                              key="instagram"
-                              name="instagram"
-                              setData={setProperty}
-                              resource={resource}
-                              label="لینک اینستاگرام"
-                              defaultValue={property.virtualTourLink?.instagram ?? ''}
-                              change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,instagram:e.target.value}}))}
-                          />,
-                          <CustomSelectField
-                              key="publicationStatus"
-                              name="publicationStatus"
-                              setData={setProperty}
-                              resource={resource}
-                              label="وضعیت"
-                              defaultValue={property.publicationStatus}
-                              options={[{label:'منتشرشده',value:'published'},{label:'پیش‌نویس',value:'draft'},{label:'در انتظار بررسی',value:'pending'}]}
-                          />,
                       ]
                     : []),
             ]}
         />
+        {mode==='file'&&additionalFields.some(element=>element&&fields.visible(element.props.name||element.key))&&<Accordion className="record-additional-fields" disableGutters elevation={0}>
+            <AccordionSummary expandIcon={<ExpandMoreRounded/>}><Typography fontWeight={700} fontSize={13}>لینک‌ها و تنظیمات نمایش</Typography></AccordionSummary>
+            <AccordionDetails><GridProducer data={additionalFields}/></AccordionDetails>
+        </Accordion>}
+        </>
     )
 }

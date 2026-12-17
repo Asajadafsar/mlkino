@@ -24,7 +24,7 @@ export function RangeField({
     const toValue = (property as Record<string, unknown>)[`${baseName}To`] as number
 
     return (
-        <Paper
+        <Paper className="record-range-field"
             variant="outlined"
             sx={{
                 p: 1.5,
@@ -50,6 +50,7 @@ export function RangeField({
                         setData={setProperty}
                         resource={resource}
                         label="از"
+                        inputProps={{'aria-label':`حداقل ${label}${unit?` (${unit})`: ''}`}}
                         defaultValue={fromValue}
                         thousandSeparator={formatThousands}
                         wholeNumber
@@ -67,6 +68,7 @@ export function RangeField({
                         setData={setProperty}
                         resource={resource}
                         label="تا"
+                        inputProps={{'aria-label':`حداکثر ${label}${unit?` (${unit})`: ''}`}}
                         defaultValue={toValue}
                         thousandSeparator={formatThousands}
                         wholeNumber

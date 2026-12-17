@@ -1,0 +1,54 @@
+import {useContext, useRef, useState, type Dispatch, type ReactNode, type SetStateAction} from 'react'
+import {useDispatch} from 'react-redux'
+import {useNavigate} from 'react-router-dom'
+import {CurrentUserContext} from '../../Core/CurrentUser'
+import {DataProvider} from '../../Core/DataProvider'
+import {apiErrorMessage} from '../../Core/ApiError'
+import {setUtil} from '../../redux/UtilSlice'
+import {PropertyRecordForm, type RecordSubmission} from './PropertyRecordForm'
+import {recordPayload} from './payload'
+import type {PropertyType} from './types'
+
+export function RecordFormPage({property, setProperty, mode, initialData, notice, tools}: {
+    property: PropertyType; setProperty: Dispatch<SetStateAction<PropertyType>>; mode: 'file' | 'request';
+    initialData?: PropertyType; notice?: ReactNode; tools?: ReactNode;
+}) {
+    const {user} = useContext(CurrentUserContext)
+    const dispatch = useDispatch(), navigate = useNavigate()
+    const resource = mode === 'file' ? 'files' : 'requests'
+    const edit = Boolean(initialData)
+    const pending = useRef(false)
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState('')
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+    const changed = !initialData || Object.keys(property).some(key => property[key as keyof PropertyType] !== initialData[key as keyof PropertyType])
+    const save = async () => {
+        if (pending.current || !changed) return
+        pending.current = true
+        setBusy(true); setError(''); setFieldErrors({})
+        try {
+            const values = !edit && mode === 'request' && user.role === 'user' ? {...property, publicationStatus: 'pending'} : property
+            const result = await (edit ? DataProvider.patch(`${resource}/${property.id}/`, {data: recordPayload(values)})
+                : DataProvider.post(`${resource}/`, {data: recordPayload(values)}))
+            dispatch(setUtil({open: true, message: result.message, severity: 'success'}))
+            navigate('/' + resource)
+        } catch (reason: any) {
+            setError(apiErrorMessage(reason, 'ذخیره اطلاعات انجام نشد. دوباره تلاش کنید.'))
+            const data = reason.response?.data
+            const details = data?.errors || data?.data?.errors || data?.data || data
+            if (details && typeof details === 'object' && !Array.isArray(details)) {
+                setFieldErrors(Object.fromEntries(Object.entries(details).flatMap(([key, value]) => {
+                    if (['message', 'status', 'statusCode', 'detail', 'error_code'].includes(key)) return []
+                    const message = Array.isArray(value) ? value.find(item => typeof item === 'string') : typeof value === 'string' ? value : undefined
+                    return message ? [[key, message]] : []
+                })))
+            }
+        } finally {
+            pending.current = false; setBusy(false)
+        }
+    }
+    const submission: RecordSubmission = {onSubmit: save, busy, error, fieldErrors, disabled: !changed,
+        label: edit ? 'ذخیره تغییرات' : mode === 'request' && user.role === 'user' ? 'ارسال برای بررسی' : mode === 'file' ? 'ثبت فایل' : 'ثبت درخواست'}
+    return <PropertyRecordForm property={property} setProperty={setProperty} mode={mode} resource={resource}
+        editMode={edit} submission={submission} notice={notice} tools={tools}/>
+}

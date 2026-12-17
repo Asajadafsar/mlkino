@@ -2,12 +2,16 @@ import {FieldScope} from './FieldScope'
 import {RecordFormScope} from './RecordFormScope'
 import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import {resolveRecordRules} from '../../Core/RecordFormTypes'
-import type {FormSection} from '../../Core/RecordFormTypes'
 import CustomTechnicalFields from './steps/CustomTechnicalFields'
-import {useEffect, useRef, useState} from 'react'
-import {Box, Button, Stack, Tab, Tabs, Typography} from '@mui/material'
-import type {Dispatch, SetStateAction} from 'react'
-
+import {useCallback, useEffect, useMemo, useRef, useState, useId, type Dispatch, type ReactNode, type SetStateAction} from 'react'
+import {Alert, Box, Button, Chip, CircularProgress, LinearProgress, Stack, Step, StepButton, Stepper, Tab, Tabs, Typography, useMediaQuery, useTheme} from '@mui/material'
+import {alpha, lighten} from '@mui/material/styles'
+import {Link} from 'react-router-dom'
+import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
+import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
+import CheckRounded from '@mui/icons-material/CheckRounded'
+import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined'
+import SaveOutlined from '@mui/icons-material/SaveOutlined'
 import {TypeGate} from './components/TypeGate'
 import {BaseStep} from './steps/BaseStep'
 import {FinancialStep} from './steps/FinancialStep'
@@ -16,27 +20,23 @@ import {OwnerStep} from './steps/OwnerStep'
 import {ImagesStep} from './steps/ImagesStep'
 import {DescriptionStep} from './steps/DescriptionStep'
 import {AdTextStep} from './steps/AdTextStep'
-import {MODE_TITLE, STEPS_BY_MODE, STEP_CONTENT_HEIGHT} from './constants'
+import {STEPS_BY_MODE, STEP_CONTENT_HEIGHT, MODE_TITLE} from './constants'
+import {RecordReview} from './RecordReview'
+import {recordSteps, recordErrorStep, type RecordStepId} from './recordSteps'
 import type {PropertyType, RecordMode} from './types'
+import './recordWorkflow.css'
 
-export function PropertyRecordForm({
-    property,
-    setProperty,
-    resource,
-    mode = 'file',
-    editMode = false
-}: {
-    property: PropertyType
-    setProperty: Dispatch<SetStateAction<PropertyType>>
-    resource: string
-    mode?: RecordMode
-    editMode?:boolean
+export type RecordSubmission = {
+    onSubmit: () => void | Promise<void>; label: string; busy?: boolean; disabled?: boolean; error?: string;
+    fieldErrors?: Record<string, string>; onDraft?: () => void | Promise<void>;
+}
+function StepNumber({active, completed, icon}: {active?: boolean; completed?: boolean; icon?: ReactNode}) {
+    return <span className={'record-step-number'+(active?' is-active':'')+(completed?' is-visited':'')}>{completed ? <CheckRounded/> : typeof icon === 'number' ? icon.toLocaleString('fa-IR') : icon}</span>
+}
+export function PropertyRecordForm({property, setProperty, resource, mode = 'file', editMode = false, submission, notice, tools, title}: {
+    property: PropertyType; setProperty: Dispatch<SetStateAction<PropertyType>>; resource: string; mode?: RecordMode; editMode?: boolean;
+    submission?: RecordSubmission; notice?: ReactNode; tools?: ReactNode; title?: string;
 }) {
-    const [activeTab, setActiveTab] = useState(0)
-    const [choosingType, setChoosingType] = useState(false)
-    const stepContent = useRef<HTMLDivElement>(null)
-
-    const steps = STEPS_BY_MODE[mode]
     const {settings} = usePanelSettings()
     const configured = settings.recordForms?.config || {}
     const legacy = settings.technicalFields?.config || {}
@@ -55,147 +55,96 @@ export function PropertyRecordForm({
             province: value.province || defaultProvince, county: value.county || defaultCounty, city: value.city || defaultCity || '',
         }))
     }, [setProperty, inferredType, inferredContract, defaultProvince, defaultCounty, defaultCity])
-    const section: FormSection = (mode === 'request'
-        ? ['base', 'financial', 'technical', 'applicant', 'description'] as const
-        : ['base', 'financial', 'technical', 'description'] as const)[activeTab] || 'base'
-    const contract = rules?.builtins.contractType
-
-    const goToStep = (step: number) => {
-        setActiveTab(step)
-        if (stepContent.current) stepContent.current.scrollTop = 0
-    }
-
-    const handleChangeType = () => {
-        setChoosingType(true)
-        setActiveTab(0)
-    }
-
+    const theme = useTheme()
+    const wide = useMediaQuery('(min-width:1100px)')
+    const [activeId, setActiveId] = useState<RecordStepId>(() => property?.contractType || inferredContract || contractField?.hidden ? 'base' : 'contract')
+    const [visited, setVisited] = useState<RecordStepId[]>(() => property?.contractType || inferredContract ? ['contract', 'base'] : ['contract'])
+    const [adTab, setAdTab] = useState(0), [adChoosing,setAdChoosing] = useState(false)
+    const headingId = useId()
+    const adContent = useRef<HTMLDivElement>(null)
+    const heading = useRef<HTMLHeadingElement>(null), focusRequested = useRef(false)
+    const steps = useMemo(() => recordSteps(mode === 'request' ? 'request' : 'file', !!contractField?.hidden)
+        .map(step => step.id === 'owner' && property?.contractType === 'رهن و اجاره' ? {...step, title:'اطلاعات موجر'} : step), [mode, contractField?.hidden, property?.contractType])
+    const activeIndex = Math.max(0, steps.findIndex(step => step.id === activeId)), current = steps[activeIndex]
+    const goToStep = useCallback((id: RecordStepId) => {
+        focusRequested.current = true
+        setVisited(previous => previous.includes(id) ? previous : [...previous, id])
+        setActiveId(id)
+    }, [])
+    useEffect(() => {
+        if (!focusRequested.current) return
+        focusRequested.current = false
+        heading.current?.focus({preventScroll: true})
+    }, [activeId])
+    useEffect(() => {
+        const key = Object.keys(submission?.fieldErrors || {})[0]
+        if (key && mode !== 'ad') goToStep(recordErrorStep(key, mode))
+    }, [submission?.fieldErrors, mode, goToStep])
     if (!property) return null
-
-    // پیش از شروع فرم (چه ثبت فایل، چه ثبت درخواست)، نوع باید مشخص شود
-    if (!contract?.hidden && (choosingType || !property.contractType)) {
-        return (
-            <TypeGate
-                value={property.contractType}
-                hint={contract?.hint}
-                title={
-                    contract?.label?.trim() || (mode === 'request'
-                        ? 'نوع درخواست را انتخاب کنید'
-                        : mode === 'ad'
-                        ? 'نوع معامله دیوارکوب را انتخاب کنید'
-                        : 'نوع فایل را انتخاب کنید')
-                }
-                onSelect={(value) => {
-                    setProperty((prev) => ({...prev, contractType: value}))
-                    setChoosingType(false)
-                }}
-            />
-        )
-    }
-
     const stepProps = {property, setProperty, resource}
-
-    const stepRenderers: Record<RecordMode, Array<() => React.ReactNode>> = {
-        file: [
-            () => <BaseStep {...stepProps} mode={mode} editMode={editMode} />,
-            () => <Stack gap={2}>
-                <FinancialStep {...stepProps} mode={mode} />
-                <Typography component="h2" fontWeight={700}>اطلاعات مالک</Typography>
-                <OwnerStep {...stepProps} mode={mode} />
-            </Stack>,
-            () => <TechnicalStep {...stepProps} mode={mode} />,
-            () => <Stack gap={2}>
-                <ImagesStep {...stepProps} />
-                <DescriptionStep {...stepProps} />
-            </Stack>,
-        ],
-        request: [
-            () => <BaseStep {...stepProps} mode={mode} />,
-            () => <FinancialStep {...stepProps} mode={mode} />,
-            () => <TechnicalStep {...stepProps} mode={mode} />,
-            () => <OwnerStep {...stepProps} mode={mode} />,
-            () => <DescriptionStep {...stepProps} />,
-        ],
-        // «آگهی» همان فیلدهای فایل/درخواست را (با حذف/اضافه شدن مواردی طبق طرح آگهی) در یک
-        // گام فشرده نشون می‌ده، به‌علاوه‌ی یک گام مجزا برای تنظیمات متن آگهی
-        ad: [
-            () => (
-                <>
-                    <BaseStep {...stepProps} mode={mode} />
-                    <FinancialStep {...stepProps} mode={mode} />
-                    <TechnicalStep {...stepProps} mode={mode} />
-                </>
-            ),
-            () => <AdTextStep {...stepProps} />,
-        ],
-    }
-
-    const renderStepContent = stepRenderers[mode][activeTab] ?? (() => null)
-
-    return (
-        <Stack spacing={3}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="subtitle2" color="text.secondary">
-                    {MODE_TITLE[mode]} · {property.contractType}
-                </Typography>
-
-                {!contract?.hidden && <Button type="button" size="small" onClick={handleChangeType}>
-                    تغییر نوع
-                </Button>}
-            </Stack>
-
-            <Tabs
-                value={activeTab}
-                onChange={(_, step) => goToStep(step)}
-                variant="scrollable"
-                scrollButtons="auto"
-                allowScrollButtonsMobile
-                sx={{
-                    minHeight: 40,
-                    borderBottom: 1,
-                    borderColor: 'divider',
-                    '& .MuiTab-root': {
-                        minHeight: 40,
-                        fontWeight: 600,
-                    },
-                }}
-            >
-                {steps.map((label) => (
-                    <Tab key={label} label={label} />
-                ))}
-            </Tabs>
-
-            {mode !== 'ad' && <Stack direction="row" spacing={1} flexWrap="wrap">
-                {(activeTab > 0 || !contract?.hidden) && <Button type="button" variant="outlined"
-                    onClick={() => activeTab > 0 ? goToStep(activeTab - 1) : handleChangeType()}>
-                    بازگشت به مرحلهٔ قبل
-                </Button>}
-                {activeTab < steps.length - 1 && <Button type="button" variant="contained"
-                    onClick={() => goToStep(activeTab + 1)}>
-                    مرحلهٔ بعد
-                </Button>}
-            </Stack>}
-
-            <Box
-                ref={stepContent}
-                sx={{
-                    minHeight: STEP_CONTENT_HEIGHT,
-                    maxHeight: STEP_CONTENT_HEIGHT,
-                    overflowY: 'auto',
-                    pr: 0.5,
-                    pt: 1.5,
-                }}
-            >
-                <FieldScope.Provider value={mode==='ad'?mode:`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}>
-                    <RecordFormScope.Provider value={mode !== 'ad' && rules ? {kind: mode, builtins: rules.builtins} : null}>
-                        {renderStepContent()}
-                        {rules && <CustomTechnicalFields
-                            fields={rules.fields.filter(field => field.section === section)} {...stepProps}/>}
-                    </RecordFormScope.Provider>
-                </FieldScope.Provider>
-            </Box>
+    const chooseContract = (value: string) => {setProperty(previous => ({...previous, contractType:value})); goToStep('base')}
+    if (mode === 'ad') {
+        if (adChoosing || !property.contractType) return <TypeGate value={property.contractType} title="نوع معامله دیوارکوب را انتخاب کنید" onSelect={value => {setProperty(previous=>({...previous,contractType:value}));setAdChoosing(false)}}/>
+        return <Stack gap={3}><Stack direction="row" justifyContent="space-between" alignItems="center"><Typography variant="subtitle2" color="text.secondary">{MODE_TITLE.ad} · {property.contractType}</Typography><Button type="button" size="small" onClick={()=>{setAdChoosing(true);setAdTab(0)}}>تغییر نوع</Button></Stack><Tabs variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile value={adTab} sx={{minHeight:40,borderBottom:1,borderColor:'divider','& .MuiTab-root':{minHeight:40,fontWeight:600}}} onChange={(_, value) => {setAdTab(value);if(adContent.current)adContent.current.scrollTop=0}}>{STEPS_BY_MODE.ad.map(label => <Tab key={label} label={label}/>)}</Tabs>
+            <Box ref={adContent} sx={{minHeight:STEP_CONTENT_HEIGHT,maxHeight:STEP_CONTENT_HEIGHT,overflowY:'auto',pr:.5,pt:1.5}}><FieldScope.Provider value="ad"><RecordFormScope.Provider value={null}>{adTab === 0 ? <><BaseStep {...stepProps} mode="ad"/><FinancialStep {...stepProps} mode="ad"/><TechnicalStep {...stepProps} mode="ad"/></> : <AdTextStep {...stepProps}/>}</RecordFormScope.Provider></FieldScope.Provider></Box>
         </Stack>
-    )
+    }
+    const name = mode === 'file' ? 'فایل' : 'درخواست'
+    const pageTitle = title || `${editMode ? 'ویرایش' : mode === 'file' ? 'افزودن' : 'ثبت'} ${name}${editMode ? '' : ' جدید'}`
+    const busy = Boolean(submission?.busy), last = activeIndex === steps.length - 1
+    const content = () => {
+        switch (current.id) {
+            case 'contract': return <TypeGate workflow value={property.contractType} hint={contractField?.hint}
+                title={contractField?.label || (mode === 'request' ? 'نوع درخواست را انتخاب کنید' : 'نوع فایل را انتخاب کنید')} onSelect={chooseContract}/>
+            case 'base': return <BaseStep {...stepProps} mode={mode} editMode={editMode}/>
+            case 'financial': return <FinancialStep {...stepProps} mode={mode}/>
+            case 'owner': case 'applicant': return <OwnerStep {...stepProps} mode={mode}/>
+            case 'technical': return <TechnicalStep {...stepProps} mode={mode}/>
+            case 'description': return <Stack gap={3}>{mode === 'file' && <section className="record-media-area"><ImagesStep {...stepProps}/></section>}<DescriptionStep {...stepProps}/></Stack>
+            case 'review': return <RecordReview property={property} mode={mode} onEdit={goToStep} customFields={rules?.fields || []}/>
+        }
+    }
+    const advance = () => {
+        if (busy || (current.id === 'contract' && !property.contractType)) return
+        if (!last) goToStep(steps[activeIndex + 1].id)
+        else if (!submission?.disabled) void submission?.onSubmit()
+    }
+    const style = {
+        '--record-ink':theme.palette.text.primary, '--record-muted':theme.palette.text.secondary,
+        '--record-paper':theme.palette.background.paper, '--record-line':theme.palette.divider,
+        '--record-primary':theme.palette.mode === 'dark' ? lighten(theme.palette.primary.main,.4) : theme.palette.primary.main,
+        '--record-tint':alpha(theme.palette.primary.main,.08), '--record-soft':alpha(theme.palette.primary.main,.035),
+        '--record-shadow':alpha(theme.palette.primary.dark,.06),
+    } as React.CSSProperties
+    return <Box component="form" noValidate className="record-workflow" style={style} onSubmit={event => {event.preventDefault(); advance()}} aria-label={pageTitle} aria-busy={busy}>
+        <header className="record-workflow-hero"><div className="record-workflow-heading"><span className="record-workflow-symbol"><HomeWorkOutlined/></span><div><span className="record-eyebrow">{editMode ? 'به‌روزرسانی پرونده' : 'پرونده جدید'}</span><h1>{pageTitle}</h1><p>{editMode ? 'اطلاعات ثبت‌شده را در هر مرحله بررسی و اصلاح کنید.' : 'اطلاعات را مرحله‌به‌مرحله وارد کنید و پیش از ثبت، مرور کنید.'}</p></div></div>
+            <div className="record-workflow-meta">{property.contractType && <Chip size="small" label={property.contractType}/>} {property.propertyType && <Chip size="small" label={property.propertyType}/>}<Button type="button" component={Link} disabled={busy} to={'/'+resource} startIcon={<ArrowForwardRounded/>}>بازگشت به فهرست</Button></div>
+        </header>
+        {notice}
+        {tools && <fieldset disabled={busy} className="record-workflow-tools">{tools}</fieldset>}
+        <div className="record-workflow-layout"><aside className="record-workflow-rail">
+            <div className="record-progress-heading"><span>مراحل {editMode ? 'ویرایش' : 'ثبت'} {name}</span><strong>{(activeIndex+1).toLocaleString('fa-IR')}<small> / {steps.length.toLocaleString('fa-IR')}</small></strong></div>
+            <LinearProgress variant="determinate" value={(activeIndex+1)/steps.length*100} aria-label="پیشرفت مراحل"/>
+            <Stepper nonLinear activeStep={activeIndex} orientation={wide?'vertical':'horizontal'} aria-label={'مراحل '+name}>
+                {steps.map((step, index) => <Step key={step.id} completed={visited.includes(step.id) && index !== activeIndex}>
+                    <StepButton type="button" disabled={busy} onClick={() => goToStep(step.id)} aria-label={`مرحله ${index+1}: ${step.title}`} aria-current={index===activeIndex?'step':undefined}
+                        icon={<StepNumber active={index===activeIndex} completed={visited.includes(step.id)&&index!==activeIndex} icon={index+1}/>} optional={wide?<small>{visited.includes(step.id)&&index!==activeIndex?'مرور شد':step.hint}</small>:undefined}>{step.title}</StepButton>
+                </Step>)}
+            </Stepper>
+            <p className="record-workflow-rail-note">جابه‌جایی بین مراحل، اطلاعات واردشده را پاک نمی‌کند. ثبت نهایی در مرحله آخر انجام می‌شود.</p>
+        </aside>
+        <section className="record-workflow-main" aria-labelledby={headingId}><header className="record-current-step"><div><span className="record-eyebrow">مرحله {(activeIndex+1).toLocaleString('fa-IR')} از {steps.length.toLocaleString('fa-IR')}</span><h2 id={headingId} ref={heading} tabIndex={-1}>{current.title}</h2><p>{current.hint}</p></div>{current.id!=='contract'&&!contractField?.hidden&&<Button type="button" disabled={busy} onClick={() => goToStep('contract')}>تغییر نوع معامله</Button>}</header>
+            {submission?.error && <Alert severity="error" className="record-submit-error"><strong>{submission.error}</strong>{Object.entries(submission.fieldErrors || {}).map(([key,message]) => <Button key={key} type="button" color="inherit" onClick={() => goToStep(recordErrorStep(key,mode))}>{message}</Button>)}</Alert>}
+            <fieldset disabled={busy} className="record-step-fields"><FieldScope.Provider value={`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}><RecordFormScope.Provider value={rules ? {kind:mode,builtins:rules.builtins}:null}>
+                {content()}
+                {rules && current.section && <CustomTechnicalFields fields={rules.fields.filter(field => field.section===current.section)} {...stepProps}/>}
+            </RecordFormScope.Provider></FieldScope.Provider></fieldset>
+        </section></div>
+        <footer className="record-workflow-footer"><div className="record-footer-back">{activeIndex>0?<Button type="button" variant="outlined" disabled={busy} startIcon={<ArrowForwardRounded/>} onClick={() => goToStep(steps[activeIndex-1].id)}>بازگشت به مرحلهٔ قبل</Button>:<Button type="button" component={Link} disabled={busy} to={'/'+resource}>انصراف</Button>}<span>{last?'اطلاعات پیش از ثبت قابل ویرایش است.':`مرحله بعد: ${steps[activeIndex+1]?.title}`}</span></div>
+            <div className="record-footer-primary">{submission?.onDraft && <Button type="button" disabled={busy||!property.contractType||!property.propertyType} onClick={() => void submission.onDraft?.()}>ذخیره پیش‌نویس</Button>}
+                {(!last||submission) && <Button type="submit" variant="contained" disabled={busy || (last?submission?.disabled||!property.contractType:current.id==='contract'&&!property.contractType)}
+                    endIcon={busy?<CircularProgress size={17} color="inherit"/>:last?<SaveOutlined/>:<ArrowBackRounded/>}>{busy?'در حال ذخیره…':last?submission?.label:'مرحلهٔ بعد'}</Button>}
+            </div>
+        </footer>
+    </Box>
 }
-
-
