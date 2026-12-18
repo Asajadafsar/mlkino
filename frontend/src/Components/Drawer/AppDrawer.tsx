@@ -37,8 +37,8 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
     const location = useLocation()
     const navigate = useNavigate()
     const featureForLink = Object.fromEntries(featureOptions.map(x=>[x.link,x.key]))
-    const expertPermissionForLink:Record<string,string>={files:'can_manage_files',requests:'can_manage_requests','seller-requests':'can_manage_files',owners:'can_manage_contacts',customers:'can_manage_contacts','landlord-tenant':'can_manage_contacts',visits:'can_manage_visits','follow-ups':'can_manage_followups',finance:'can_manage_finance'}
-    const visible = drawerItems.filter(item => (canAccessDrawerItem(item, role)||(['finance','reports'].includes(item.link)&&user?.permissions?.can_finance===true)) && (item.link!=='users/expert'||settings.features.experts!==false) && (!['owners','customers','landlord-tenant'].includes(item.link)||settings.features.crm!==false) && (item.link==='settings' || settings.features[featureForLink[item.link]]!==false) && (role!=='expert'||!expertPermissionForLink[item.link]||user?.permissions?.[expertPermissionForLink[item.link]]!==false))
+    const expertPermissionForLink:Record<string,string>={files:'can_manage_files',requests:'can_manage_requests',owners:'can_manage_contacts',customers:'can_manage_contacts','landlord-tenant':'can_manage_contacts','crm/owners':'can_manage_contacts','crm/customers':'can_manage_contacts',visits:'can_manage_visits','follow-ups':'can_manage_followups',finance:'can_manage_finance'}
+    const visible = drawerItems.filter(item => (canAccessDrawerItem(item, role)||(['finance','reports'].includes(item.link)&&user?.permissions?.can_finance===true)) && (item.link!=='users/expert'||settings.features.experts!==false) && (!['owners','customers','landlord-tenant','crm/owners','crm/customers'].includes(item.link)||settings.features.crm!==false) && (item.comingSoon || item.link==='settings' || settings.features[featureForLink[item.link]]!==false) && (role!=='expert'||!expertPermissionForLink[item.link]||user?.permissions?.[expertPermissionForLink[item.link]]!==false))
     const selected = visible.filter(item => location.pathname === `/${item.link}` || location.pathname.startsWith(`/${item.link}/`)).sort((a,b) => b.link.length - a.link.length)[0]
     const [openGroups, setOpenGroups] = useState<string[]>(() => {
         try {
@@ -65,10 +65,12 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
         const title = label(`panel.nav.${item.link}`, item.title)
         const count = reviewCounts[item.link] || 0
         const reviewLabel = labelCount(count)
-        return <Tooltip key={item.link} title={rail ? [title, reviewLabel].filter(Boolean).join('، ') : ''} placement="left">
-            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-description={reviewLabel} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
+        const description = [item.comingSoon ? 'به‌زودی' : '', reviewLabel].filter(Boolean).join('، ')
+        return <Tooltip key={item.link} title={rail ? [title, description].filter(Boolean).join('، ') : ''} placement="left">
+            <ListItemButton className={'sidebar-menu-button ' + (child ? 'sidebar-submenu-button' : 'sidebar-dashboard')} aria-label={title} aria-description={description} aria-current={active ? 'page' : undefined} disabled={item.disabled} selected={active} onClick={() => visit(item.link)}>
                 <ListItemIcon className="sidebar-menu-icon">{item.icon}</ListItemIcon>
                 {!rail && <Typography component="span" className="sidebar-menu-label">{title}</Typography>}
+                {!rail && item.comingSoon && <Typography component="span" sx={{fontSize: 10, whiteSpace: 'nowrap', color: 'primary.main', bgcolor: 'action.hover', px: 1, py: .25, borderRadius: 2}}>به‌زودی</Typography>}
                 {reviewBadge(count)}
             </ListItemButton>
         </Tooltip>

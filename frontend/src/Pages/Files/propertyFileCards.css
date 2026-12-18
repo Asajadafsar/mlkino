@@ -1,0 +1,83 @@
+/* Use available content width, including when the sidebar is expanded. */
+.property-files-grid.property-files-grid--listings {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+.property-file-card--listing {
+  border-color: #e0e7f2;
+  border-radius: 22px;
+  box-shadow: 0 4px 18px #1836630a;
+}
+.property-file-card--listing:hover { box-shadow: 0 10px 28px #18366318; }
+.property-file-card--listing .file-card-image {
+  margin: 8px 8px 0;
+  border-radius: 16px;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 16 / 10;
+  flex-shrink: 0;
+}
+.property-file-card--listing .file-card-image::after {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, #15265355);
+  pointer-events: none;
+}
+.property-file-card--listing .file-quick-actions { top: 12px; inset-inline: 12px; z-index: 1; }
+.property-file-card--listing .file-quick-actions .MuiIconButton-root { width: 36px; height: 36px; border-radius: 12px; }
+.property-file-card--listing .file-image-labels { bottom: 12px; inset-inline: 12px; z-index: 1; }
+.property-file-card--listing .file-code { padding: 6px 10px; font-size: 12px; }
+.property-file-card--listing .file-card-body { padding: 20px; gap: 14px; }
+.property-file-card--listing .file-card-category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #74829a;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.property-file-card--listing .file-card-contract { padding: 3px 11px; border-radius: 7px; color: #0755ff; background: #edf3ff; font-weight: 700; }
+.property-file-card--listing .file-title-button {
+  font-size: 18px;
+  line-height: 1.8;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  min-height: 1.8em;
+}
+.property-file-card--listing .file-location { font-size: 13px; white-space: normal; align-items: flex-start; overflow-wrap: anywhere; }
+.property-file-card--listing .file-location svg { margin-top: 3px; }
+.property-file-card--listing .file-card-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 14px 0;
+  border-block: 1px solid #edf1f7;
+}
+.property-file-card--listing .file-card-fact { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; padding-inline: 6px; }
+.property-file-card--listing .file-card-fact + .file-card-fact { border-inline-start: 1px solid #e8edf5; }
+.property-file-card--listing .file-card-fact > svg { font-size: 22px; color: #7d91b5; flex-shrink: 0; }
+.property-file-card--listing .file-card-fact > span { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; white-space: normal; min-width: 0; }
+.property-file-card--listing .file-card-fact strong { font-size: 14px; color: #253b60; overflow-wrap: anywhere; }
+.property-file-card--listing .file-card-fact small { font-size: 11px; color: #7f8ca3; }
+.property-file-card--listing .file-card-price { padding: 14px; gap: 8px; border: 0; border-radius: 12px; background: #f3f7ff; }
+.property-file-card--listing .file-card-price > span { font-size: 12px; color: #667b9e; }
+.property-file-card--listing .file-card-price strong { font-size: 18px; line-height: 1.8; overflow-wrap: anywhere; }
+.property-file-card--listing .file-card-price small { font-size: 12px; line-height: 1.9; color: #59749f; }
+.property-file-card--listing .file-registrar { padding-block: 4px; gap: 10px; }
+.property-file-card--listing .file-registrar .MuiAvatar-root { width: 40px; height: 40px; }
+.property-file-card--listing .file-registrar strong { font-size: 14px; }
+.property-file-card--listing .file-operations { gap: 8px; padding-top: 14px; border-top: 1px solid #edf1f7; }
+.property-file-card--listing .file-operations .MuiButton-root { flex-direction: column; gap: 4px; padding: 8px 5px; font-size: 12px; min-height: 56px; box-shadow: none; }
+@media (max-width: 479px) {
+  .property-files-grid.property-files-grid--listings { gap: 18px; }
+  .property-file-card--listing .file-card-body { padding: 16px; }
+  .property-file-card--listing .file-title-button { font-size: 17px; }
+  .property-file-card--listing .file-card-fact { flex-direction: column; gap: 6px; }
+  .property-file-card--listing .file-card-fact > span { align-items: center; text-align: center; }
+}

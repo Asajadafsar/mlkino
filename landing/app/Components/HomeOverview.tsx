@@ -12,7 +12,6 @@ import CottageOutlined from "@mui/icons-material/CottageOutlined";
 import LandscapeOutlined from "@mui/icons-material/LandscapeOutlined";
 import BusinessOutlined from "@mui/icons-material/BusinessOutlined";
 import StorefrontOutlined from "@mui/icons-material/StorefrontOutlined";
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 
 export function HomeOverview() {
   return <>
@@ -32,7 +31,7 @@ export function HomeOverview() {
 
 export function HomeCategories() {
   return <Box className="home-categories">
-    <Box className="home-section-heading"><Typography component="h2"><ApartmentOutlined color="primary" /> دسته‌بندی‌ها</Typography><Link href="/categories" aria-label="مشاهده همه دسته‌بندی‌ها">مشاهده همه <ArrowBackRounded /></Link></Box>
+    <Box className="home-section-heading"><Typography component="h2"><ApartmentOutlined color="primary" /> دسته‌بندی‌ها</Typography></Box>
     <Box className="home-category-list">{[{Icon: ApartmentOutlined, label: 'آپارتمان'}, {Icon: CottageOutlined, label: 'ویلا'}, {Icon: LandscapeOutlined, label: 'زمین'}, {Icon: BusinessOutlined, label: 'اداری'}, {Icon: StorefrontOutlined, label: 'تجاری'}].map(({Icon,label}) => <Button component={Link} href="/files" key={label}><Icon /><span>{label}</span></Button>)}</Box>
   </Box>;
 }

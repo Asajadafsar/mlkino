@@ -15,7 +15,6 @@ import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive'
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline'
 import HandshakeIcon from '@mui/icons-material/Handshake'
 import LocalOfferIcon from '@mui/icons-material/LocalOffer'
-import VpnKeyIcon from '@mui/icons-material/VpnKey'
 import HomeWorkOutlinedIcon from '@mui/icons-material/HomeWorkOutlined'
 import SupportAgentIcon from '@mui/icons-material/SupportAgent'
 import PaymentIcon from '@mui/icons-material/Payment'
@@ -26,7 +25,6 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn'
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined'
-import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined'
 import BusinessCenterOutlinedIcon from '@mui/icons-material/BusinessCenterOutlined'
 import { UserRole } from '../../redux/RoleSlice'
@@ -40,6 +38,7 @@ export type DrawerItemType = {
     role: DrawerRole | DrawerRole[]
     icon: ReactNode
     disabled?: boolean
+    comingSoon?: boolean
     groupId?: string
 }
 
@@ -92,12 +91,9 @@ export const drawerItems: DrawerItemType[] = [
     {title:'امکانات پلن‌ها',groupId:'management',link:'plan-capabilities',role:UserRole.SUPERADMIN,icon:<DiamondIcon sx={iconStyle}/>},
     {title:'فایل‌های ملکی',link:'files',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
     {title:'درخواست فایل',link:'requests',role:'all',groupId:'estate',icon:<AddCircleOutlineIcon sx={iconStyle}/>},
-    {title:'درخواست فروش',link:'seller-requests',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'estate',icon:<FolderSpecialOutlinedIcon sx={iconStyle}/>},
-    {title:'سیستم ارجاع',link:'assignments',role:'all',groupId:'estate',icon:<TrackChangesIcon sx={iconStyle}/>},
     {title:'علاقه‌مندی‌ها',link:'favorites',role:'all',groupId:'estate',icon:<HomeIcon sx={iconStyle}/>},
-    {title:'مالکین',link:'owners',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HomeWorkOutlinedIcon sx={iconStyle}/>},
-    {title:'خریداران',link:'customers',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HandshakeIcon sx={iconStyle}/>},
-    {title:'موجران و مستأجران',link:'landlord-tenant',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<VpnKeyIcon sx={iconStyle}/>},
+    {title:'صاحبان ملک',link:'crm/owners',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HomeWorkOutlinedIcon sx={iconStyle}/>},
+    {title:'متقاضیان ملک',link:'crm/customers',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<HandshakeIcon sx={iconStyle}/>},
     {title:'چت و تماس',link:'chats',role:'all',groupId:'crm',icon:<ForumOutlinedIcon sx={iconStyle}/>},
     {title:'بازدیدها',link:'visits',role:'all',groupId:'operations',icon:<VisibilityIcon sx={iconStyle}/>},
     {title:'پیگیری‌ها',link:'follow-ups',role:'all',groupId:'operations',icon:<TrackChangesIcon sx={iconStyle}/>},
@@ -114,7 +110,7 @@ export const drawerItems: DrawerItemType[] = [
     {title:'نقش‌های دفاتر',link:'workspace-roles',role:UserRole.SUPERADMIN,groupId:'management',icon:<GroupIcon sx={iconStyle}/>},
     {title:'اطلاعیه‌های من',link:'my-announcements',role:'all',groupId:'account',icon:<CampaignIcon sx={iconStyle}/>},
     {title:'اطلاعیه‌ها',link:'announcements',role:UserRole.SUPERADMIN,groupId:'content',icon:<CampaignIcon sx={iconStyle}/>},
-    {title:'دیوارکوب',link:'advertisements',role:[UserRole.USER,UserRole.AGENCY,UserRole.EXPERT],groupId:'content',icon:<LocalOfferIcon sx={iconStyle}/>},
+    {title:'دیوارکوب',link:'advertisements',comingSoon:true,role:'all',groupId:'content',icon:<LocalOfferIcon sx={iconStyle}/>},
     {title:'تنظیمات',link:'settings',role:UserRole.SUPERADMIN,groupId:'account',icon:<SettingsRoundedIcon sx={iconStyle}/>},
     {title:'مدیریت پیامک',link:'sms-monitoring',role:UserRole.SUPERADMIN,groupId:'account',icon:<SettingsRoundedIcon sx={iconStyle}/>},
     {title:'پروفایل',link:'profile',role:'all',groupId:'account',icon:<AccountCircleRoundedIcon sx={iconStyle}/>},

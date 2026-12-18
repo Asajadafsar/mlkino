@@ -1,0 +1,24 @@
+.panel{min-width:0;width:100%;flex:1 1 auto}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 10px;border-width:1px;border-style:solid;border-radius:13px}
+.heading .toggle:global(.MuiButton-root){display:flex;justify-content:flex-start;gap:8px;min-height:40px;padding:8px 10px;background:transparent;box-shadow:none;border:0;border-radius:9px;font-size:13px;font-weight:700;line-height:1.9;flex:1 1 auto;text-align:start}
+.toggle :global(.MuiButton-startIcon){margin-inline:0 0}
+.toggle :global(.MuiButton-endIcon){margin-inline-start:auto;margin-inline-end:0}
+.toggle svg{font-size:21px}
+.toggle :global(.MuiButton-endIcon) svg{transition:transform 150ms ease}
+.rotated{transform:rotate(180deg)}
+.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.actions .refresh:global(.MuiButton-root){min-height:38px;white-space:nowrap;gap:5px;padding:6px 10px;border-radius:10px;font-size:12px;background:transparent}
+.refresh :global(.MuiButton-startIcon){margin-inline:0}
+.refresh svg{font-size:19px}
+.embeddedTitle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;padding:8px 10px}
+.actions .viewSelector:global(.MuiButton-root),.viewSelector:global(.MuiButton-root){min-height:38px;white-space:nowrap;gap:5px;padding:6px 10px;border-radius:10px;font-size:12px;background:transparent}
+.viewSelector :global(.MuiButton-startIcon),.viewSelector :global(.MuiButton-endIcon){margin-inline:0}
+.viewSelector svg{font-size:19px}
+.body{margin-top:10px;padding:18px;min-width:0;border-width:1px;border-style:solid;border-radius:14px}
+.body.body > :global(.MuiPaper-root){padding:0;border:0;box-shadow:none;background:transparent}
+.body > :global(.file-filter-grid){padding:0}
+.footer{display:flex;justify-content:flex-end;align-items:center;margin-top:16px;padding-top:14px;border-top-width:1px;border-top-style:solid}
+.footer.footer :global(.MuiButton-root){font-size:12px;min-height:40px;border-radius:10px}
+.embeddedBody{min-width:0;padding-top:14px}
+@media(max-width:599px){.heading{padding:5px 8px;gap:6px}.heading .toggle:global(.MuiButton-root){min-height:42px;font-size:12px;padding:8px}.actions{gap:6px;max-width:100%}.body{padding:14px}}
+@media(prefers-reduced-motion:reduce){.toggle svg{transition:none!important}}

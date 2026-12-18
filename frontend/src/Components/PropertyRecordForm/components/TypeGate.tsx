@@ -1,5 +1,5 @@
 import {keyframes} from '@emotion/react'
-import {Box, Paper, Stack, Typography} from '@mui/material'
+import {Box, Button, Paper, Stack, Typography} from '@mui/material'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import SellRoundedIcon from '@mui/icons-material/SellRounded'
 import VpnKeyRoundedIcon from '@mui/icons-material/VpnKeyRounded'
@@ -51,12 +51,15 @@ export function TypeGate({
     title,
     hint,
     onSelect,
+    workflow = false,
 }: {
     value: string
     title: string
     hint?: string
     onSelect: (value: string) => void
+    workflow?: boolean
 }) {
+    if (workflow) return <div className="record-contract-step"><Typography fontWeight={700}>{title}</Typography><Typography color="text.secondary" fontSize={13}>{hint || 'نوع معامله را انتخاب کنید تا اطلاعات متناسب با آن نمایش داده شود.'}</Typography><div className="record-type-choices" role="group" aria-label="انتخاب نوع معامله">{GATE_OPTIONS.map(({value: optionValue,title:optionTitle,Icon})=><Button type="button" key={optionValue} className={'record-contract-option'+(value===optionValue?' is-selected':'')} aria-label={optionTitle} aria-pressed={value===optionValue} onClick={()=>onSelect(optionValue)}><span className="record-contract-icon"><Icon/></span><strong>{optionTitle}</strong><small>{optionValue==='فروش'?'قیمت و مشخصات خرید و فروش':'مبالغ رهن و اجاره و شرایط سکونت'}</small><span className="record-contract-check">{value===optionValue&&<CheckRoundedIcon/>}</span></Button>)}</div></div>
     return (
         <Stack spacing={4} alignItems="center" sx={{py: {xs: 4, sm: 7}}}>
             <Typography

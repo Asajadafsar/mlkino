@@ -1,7 +1,8 @@
+import {FilterPanel} from '../../Components/Filter/FilterPanel'
+import {PanelPagination} from '../../Components/Pagination/PanelPagination'
 import {useContext, useEffect, useState} from 'react'
 import {Link, useSearchParams} from 'react-router-dom'
-import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, List, ListItemButton,
-    MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
+import {Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, List, ListItemButton, MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined'
 import SearchOutlined from '@mui/icons-material/SearchOutlined'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
@@ -117,7 +118,7 @@ export default function ProfessionalReviewQueue() {
         <Box sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', lg: 'minmax(290px, 1fr) minmax(0, 2fr)'}, gap: 2.5, alignItems: 'start'}}>
             <Paper variant="outlined" sx={{p: 2, borderRadius: 3, minWidth: 0}}>
                 <Stack spacing={1.5}>
-                    <TextField size="small" label="جست‌وجوی نام یا شماره همراه" value={search}
+                    <FilterPanel onRefresh={()=>setRevision(value=>value+1)} refreshing={listLoading} onReset={()=>{setSearch('');setStatus('pending');setRole('');setPage(1)}}><TextField size="small" label="جست‌وجوی نام یا شماره همراه" value={search}
                         onChange={event => {setSearch(event.target.value); setPage(1)}}
                         InputProps={{endAdornment: <SearchOutlined color="action"/>}}/>
                     <Stack direction="row" gap={1}>
@@ -129,7 +130,7 @@ export default function ProfessionalReviewQueue() {
                             onChange={event => {setRole(event.target.value); setPage(1)}}>
                             <MenuItem value="">همه</MenuItem>{officeReviewer ? <MenuItem value="expert">کارشناس</MenuItem> : <MenuItem value="agency">املاکی</MenuItem>}
                         </TextField>
-                    </Stack>
+                    </Stack></FilterPanel>
                     <Divider/>
                     {listError && <Alert severity="error">{listError}</Alert>}
                     {listLoading ? <Stack alignItems="center" p={2}><CircularProgress size={24} aria-label="دریافت درخواست‌ها"/></Stack>
@@ -144,10 +145,8 @@ export default function ProfessionalReviewQueue() {
                                 <Chip size="small" label={states[row.status] || row.status} variant="outlined"/>
                             </ListItemButton>)}
                         </List> : !listError && <Typography color="text.secondary" sx={{p: 2}}>درخواستی با این مشخصات پیدا نشد.</Typography>}
-                    {(page > 1 || queue?.has_next) && <Stack direction="row" justifyContent="space-between">
-                        <Button disabled={page === 1 || listLoading} onClick={() => setPage(page - 1)}>قبلی</Button>
-                        <Button disabled={!queue?.has_next || listLoading} onClick={() => setPage(page + 1)}>بعدی</Button>
-                    </Stack>}
+                    {(page > 1 || queue?.has_next) && <PanelPagination page={page} hasNext={!!queue?.has_next}
+                        summary="درخواست‌های بررسی پروفایل" disabled={listLoading} onChange={(_, value) => setPage(value)}/>}
                 </Stack>
             </Paper>
             <Paper variant="outlined" sx={{p: {xs: 2, md: 3}, borderRadius: 3, minWidth: 0}}>

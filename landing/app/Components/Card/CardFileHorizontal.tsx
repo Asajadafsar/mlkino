@@ -29,8 +29,7 @@ import StraightenRoundedIcon from "@mui/icons-material/StraightenRounded";
 import KingBedRoundedIcon from "@mui/icons-material/KingBedRounded";
 import LayersRoundedIcon from "@mui/icons-material/LayersRounded";
 import { useRouter } from "next/navigation";
-import {setFileFavorite} from "@/app/Core/favoriteAction";
-import {useLandingSession} from "@/app/Core/Session";
+import {useFileFavorite} from "@/app/Core/Favorites";
 import {isListingBodyClick} from "@/app/Core/listings";
 import { getPropertyTypeIcon } from "./PropertyTypeIcon";
 import VisitRequestModal from "./VisitRequestModal";
@@ -176,7 +175,6 @@ function InfoRow({
 export default function CardFileHorizontal({
   data,
   badgeLabel,
-  initialBookmarked = false,
   isVerified = false,
   onBookmarkToggle,
   onDetailsClick,
@@ -184,10 +182,7 @@ export default function CardFileHorizontal({
   onIHave,
   mode = "file",
 }: CardFileProps) {
-  const [bookmarked, setBookmarked] = React.useState(initialBookmarked);
-  const [favoriteFeedback, setFavoriteFeedback] = React.useState("");
-  const [favoritePending, setFavoritePending] = React.useState(false);
-  const {user} = useLandingSession();
+  const {saved: bookmarked, disabled: favoriteDisabled, toggle: toggleFavorite} = useFileFavorite(data.id);
   const [visitModalOpen, setVisitModalOpen] = React.useState(false);
   const router = useRouter();
 
@@ -201,20 +196,9 @@ export default function CardFileHorizontal({
 
   const handleBookmarkClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (favoritePending || mode === "request") return;
-    if (!user) {setFavoriteFeedback("برای ذخیرهٔ فایل وارد حساب شوید."); return;}
-    const next = !bookmarked;
-    setFavoritePending(true);
-    setFavoriteFeedback("");
-    try {
-      await setFileFavorite(data.id, next);
-      setBookmarked(next);
-      onBookmarkToggle?.(next);
-    } catch (error) {
-      setFavoriteFeedback(error instanceof Error ? error.message : "عملیات علاقه‌مندی انجام نشد.");
-    } finally {
-      setFavoritePending(false);
-    }
+    if (favoriteDisabled || mode === "request") return;
+    const saved = await toggleFavorite();
+    if (saved !== undefined) onBookmarkToggle?.(saved);
   };
 
   const handleDetails = () => {
@@ -385,7 +369,9 @@ export default function CardFileHorizontal({
 
           <IconButton
             onClick={handleBookmarkClick}
-            aria-label="نشان کردن ملک"
+            disabled={favoriteDisabled || mode === "request"}
+            aria-label={bookmarked ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
+            aria-pressed={bookmarked}
             size="small"
             sx={{
               position: "absolute",
@@ -786,7 +772,6 @@ export default function CardFileHorizontal({
         </Box>
       </Card>
 
-      {favoriteFeedback && <p role="status">{favoriteFeedback}</p>}
       <VisitRequestModal
         key={visitModalOpen ? "open" : "closed"}
         open={visitModalOpen}

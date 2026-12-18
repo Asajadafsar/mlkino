@@ -1,6 +1,7 @@
+import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {geographyEnabled,geographyLabels,geographyLevels,geographyPatch,useGeographyFilters} from '../../Components/Location/useGeographyFilters'
 import {useNavigate} from 'react-router-dom'
-import {Alert,Box,Button,CircularProgress,Pagination,Stack,Tab,Tabs,Typography} from '@mui/material'
+import {Alert,Box,Button,CircularProgress,Stack,Tab,Tabs,Typography} from '@mui/material'
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
@@ -25,7 +26,7 @@ export function RecordList({mode,requesterType}:{mode:'file'|'request';requester
   const level=geographyLevels.find(value=>value===filter.field)
   return level?{...filter,disabled:!geographyEnabled(level,params),options:choices(Array.from(new Set([...(params[level]?[params[level]]:[]),...(options[level]||[])])))}:filter
  })
- const [view,setView]=useViewMode(resource,mode==='file'?'card':'list')
+ const [view,setView]=useViewMode(resource+(requesterType?':'+requesterType:''),mode==='file'?'card':'list')
  const [loading,setLoading]=useState(true),[error,setError]=useState('')
  const [result,setResult]=useState<{results:PropertyType[];total_results:number;stats?:{total:number;active:number;customer:number;owner:number}}>({results:[],total_results:0})
  const requestVersion=useRef(0),key=JSON.stringify({...params,...(requesterType?{requesterType}:{})})
@@ -37,10 +38,10 @@ export function RecordList({mode,requesterType}:{mode:'file'|'request';requester
   setParams(current=>({...current,...Object.fromEntries(Object.entries(patch).map(([key,item])=>[key,item||undefined])),page:1}))
  }
  const stats=result.stats||{total:result.total_results,active:result.results.filter(r=>r.status==='فعال').length,customer:result.total_results,owner:0}
- const toolbar=<EstateToolbar search={params.search||''} onSearch={value=>change('search',value)} view={view} onView={setView} onCreate={user.role==='superadmin'?undefined:()=>navigate(`/${resource}/create`)} createLabel={mode==='request'?'ثبت درخواست':'جدید'} placeholder={mode==='file'?'جستجو در فایل‌ها…':'جستجو در درخواست‌ها…'} quickFilterCount={mode==='request'?0:3} filters={visibleFilters} values={params} onFilter={change}/>
+ const toolbar=<EstateToolbar onRefresh={load} refreshing={loading} search={params.search||''} onSearch={value=>change('search',value)} view={view} onView={setView} onCreate={user.role==='superadmin'?undefined:()=>navigate(`/${resource}/create`)} createLabel={mode==='request'?'ثبت درخواست':'جدید'} placeholder={mode==='file'?'جستجو در فایل‌ها…':'جستجو در درخواست‌ها…'} quickFilterCount={mode==='request'?0:3} filters={visibleFilters} values={params} onFilter={change}/>
  return <Box className="estate-page"><EstateHero title={mode==='file'?'مدیریت فایل‌های ملکی':'درخواست فایل'} description={mode==='file'?'ایجاد، مشاهده و مدیریت فایل‌های ملک':'مدیریت و پیگیری درخواست فایل خریداران و مستأجران'}/>
  {mode==='request'&&<EstateStats reverse items={[{label:'کل درخواست‌ها',value:stats.total},{label:'درخواست فعال',value:stats.active},{label:'درخواست فروشندگان',value:stats.owner},{label:'درخواست مشتریان',value:stats.customer,icon:<PeopleOutlineRoundedIcon/>}]}/>}
  <Box className={mode==='request'?'estate-request-panel':''}><Tabs className="estate-tabs" value={params.contractType||'فروش'} onChange={(_,next)=>change('contractType',next)} variant="fullWidth"><Tab icon={<HomeOutlinedIcon/>} iconPosition="start" label={mode==='file'?'فایل فروش':'درخواست فروش'} value="فروش"/><Tab icon={<LayersOutlinedIcon/>} iconPosition="start" label={mode==='file'?'فایل اجاره':'درخواست اجاره'} value="رهن و اجاره"/></Tabs>{toolbar}
- {error?<Alert severity="error" action={<Button onClick={load}>تلاش مجدد</Button>}>{error}</Alert>:loading?<Stack alignItems="center" p={5}><CircularProgress/></Stack>:!result.results.length?<Typography color="text.secondary" textAlign="center" py={5}>موردی با این جستجو و فیلترها پیدا نشد.</Typography>:<><Box className={view==='card'?'estate-grid':''} sx={view==='list'?{display:'grid',gap:1.5}:undefined}>{result.results.map(item=><EstateProperty key={item.id} item={item} mode={mode} layout={view}/>)}</Box><Pagination sx={{mt:3}} page={Number(params.page)||1} count={Math.ceil(result.total_results/24)} onChange={(_,page)=>setParams(current=>({...current,page}))}/></>}
+ {error?<Alert severity="error" action={<Button onClick={load}>تلاش مجدد</Button>}>{error}</Alert>:loading?<Stack alignItems="center" p={5}><CircularProgress/></Stack>:!result.results.length?<Typography color="text.secondary" textAlign="center" py={5}>موردی با این جستجو و فیلترها پیدا نشد.</Typography>:<><Box className={view==='card'?'estate-grid':''} sx={view==='list'?{display:'grid',gap:1.5}:undefined}>{result.results.map(item=><EstateProperty key={item.id} item={item} mode={mode} layout={view}/>)}</Box><Pagination total={result.total_results} pageSize={24} sx={{mt:3}} page={Number(params.page)||1} count={Math.ceil(result.total_results/24)} onChange={(_,page)=>setParams(current=>({...current,page}))}/></>}
  </Box></Box>
 }

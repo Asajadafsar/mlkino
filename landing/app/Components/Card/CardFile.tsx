@@ -34,8 +34,7 @@ import TourRoundedIcon from "@mui/icons-material/TourRounded";
 import EventAvailableRoundedIcon from "@mui/icons-material/EventAvailableRounded";
 import HandshakeRoundedIcon from "@mui/icons-material/HandshakeRounded";
 import { useRouter } from "next/navigation";
-import {setFileFavorite} from "@/app/Core/favoriteAction";
-import {useLandingSession} from "@/app/Core/Session";
+import {useFileFavorite} from "@/app/Core/Favorites";
 import {isListingBodyClick} from "@/app/Core/listings";
 import { PropertyType } from "@/app/Core/types";
 import { getPropertyTypeIcon } from "./PropertyTypeIcon";
@@ -53,7 +52,6 @@ export interface CardFileProps {
   data: PropertyType;
   appearance?: "default" | "showcase";
   badgeLabel?: string;
-  initialBookmarked?: boolean;
   isVerified?: boolean;
   onBookmarkToggle?: (bookmarked: boolean) => void;
   onDetailsClick?: (data: PropertyType) => void;
@@ -123,7 +121,6 @@ export default function CardFile({
   data,
   appearance = "default",
   badgeLabel,
-  initialBookmarked = false,
   isVerified = false,
   onBookmarkToggle,
   onDetailsClick,
@@ -131,10 +128,7 @@ export default function CardFile({
   onIHave,
   mode = "file",
 }: CardFileProps) {
-  const [bookmarked, setBookmarked] = React.useState(initialBookmarked);
-  const [favoriteFeedback, setFavoriteFeedback] = React.useState("");
-  const [favoritePending, setFavoritePending] = React.useState(false);
-  const {user} = useLandingSession();
+  const {saved: bookmarked, disabled: favoriteDisabled, toggle: toggleFavorite} = useFileFavorite(data.id);
   const [visitModalOpen, setVisitModalOpen] = React.useState(false);
   const [virtualTourModalOpen, setVirtualTourModalOpen] = useState(false);
 
@@ -153,20 +147,9 @@ export default function CardFile({
 
   const handleBookmarkClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (favoritePending || mode === "request") return;
-    if (!user) {setFavoriteFeedback("برای ذخیرهٔ فایل وارد حساب شوید."); return;}
-    const next = !bookmarked;
-    setFavoritePending(true);
-    setFavoriteFeedback("");
-    try {
-      await setFileFavorite(data.id, next);
-      setBookmarked(next);
-      onBookmarkToggle?.(next);
-    } catch (error) {
-      setFavoriteFeedback(error instanceof Error ? error.message : "عملیات علاقه‌مندی انجام نشد.");
-    } finally {
-      setFavoritePending(false);
-    }
+    if (favoriteDisabled || mode === "request") return;
+    const saved = await toggleFavorite();
+    if (saved !== undefined) onBookmarkToggle?.(saved);
   };
 
   const handleDetails = () => {
@@ -196,7 +179,7 @@ export default function CardFile({
           <img {...responsiveImage(coverImage ?? "/images/properties/hero.webp", "(max-width: 600px) 100vw, 360px", data.image_variants)} alt={`${data.propertyType} در ${data.city}`} loading="lazy" decoding="async" />
         </button>
         <span className={`${showcase.badge} ${data.contractType === "پیش‌فروش" ? showcase.presale : data.contractType === "رهن و اجاره" ? showcase.rent : ""}`}>{data.contractType === "رهن و اجاره" ? "اجاره" : data.contractType}</span>
-        <button type="button" className={showcase.favorite} onClick={handleBookmarkClick} aria-label={bookmarked ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={bookmarked}>{bookmarked ? <FavoriteRoundedIcon /> : <FavoriteBorderRoundedIcon />}</button>
+        <button type="button" className={showcase.favorite} disabled={favoriteDisabled || mode === "request"} onClick={handleBookmarkClick} aria-label={bookmarked ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={bookmarked}>{bookmarked ? <FavoriteRoundedIcon /> : <FavoriteBorderRoundedIcon />}</button>
       </div>
       <div className={showcase.body}>
         <button type="button" className={showcase.title} onClick={handleDetails}>{data.propertyType} {data.buildYear ? "نوساز " : ""}در {Array.isArray(data.neighborhood) ? data.neighborhood.join("، ") : data.neighborhood}</button>
@@ -212,7 +195,6 @@ export default function CardFile({
         </div>
       </div>
     </article>
-    {favoriteFeedback && <p role="status">{favoriteFeedback}</p>}
     <VisitRequestModal key={visitModalOpen ? "open" : "closed"} open={visitModalOpen} onClose={() => setVisitModalOpen(false)} property={data} />
     <VirtualTourModal open={virtualTourModalOpen} onClose={() => setVirtualTourModalOpen(false)} links={data.virtualTourUrl} />
   </>;
@@ -331,7 +313,9 @@ export default function CardFile({
 
           <IconButton
             onClick={handleBookmarkClick}
-            aria-label="نشان کردن ملک"
+            disabled={favoriteDisabled || mode === "request"}
+            aria-label={bookmarked ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
+            aria-pressed={bookmarked}
             size="small"
             sx={{
               position: "absolute",
@@ -684,7 +668,6 @@ export default function CardFile({
       </Card>
 
       {/* مودال ثبت بازدید — با key برای ریست خودکار state */}
-      {favoriteFeedback && <p role="status">{favoriteFeedback}</p>}
       <VisitRequestModal
         key={visitModalOpen ? "open" : "closed"}
         open={visitModalOpen}

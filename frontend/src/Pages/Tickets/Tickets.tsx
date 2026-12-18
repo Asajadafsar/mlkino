@@ -83,19 +83,21 @@ export function isTicketCreateValid(data: TicketCreateInput) {
 
 type TicketFormValues = Partial<Omit<TicketsType, 'attachment'>> & Pick<TicketsType, 'subject' | 'category'> & {message?: string; attachment?: File | string | null}
 
-export function Tickets<T extends TicketFormValues>({tickets, setTickets, resource, editMode = false}: {
+export function Tickets<T extends TicketFormValues>({tickets, setTickets, resource, editMode = false, embedded = false, disabled = false}: {
     tickets: T
     setTickets: Dispatch<SetStateAction<T>>
     resource: string
     editMode?: boolean
+    embedded?: boolean
+    disabled?: boolean
 }) {
     if (!tickets) return null
     const subjectLength = (tickets.subject ?? '').trim().length
     const messageLength = (tickets.message ?? '').trim().length
     const status = TICKET_STATUSES.find(({value}) => value === tickets.status)
     return (
-        <Paper variant="outlined" sx={{borderRadius: 3, overflow: 'hidden'}}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2}
+        <Paper variant={embedded ? undefined : "outlined"} elevation={0} sx={{borderRadius: 3, overflow: embedded ? 'visible' : 'hidden'}}>
+            {!embedded && <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2}
                 sx={{px: {xs: 2, sm: 3}, py: 2.5, bgcolor: 'action.hover'}}>
                 <Box>
                     <Typography variant="h6" fontWeight={700}>{editMode ? `تیکت #${tickets.id}` : 'تیکت جدید'}</Typography>
@@ -104,13 +106,13 @@ export function Tickets<T extends TicketFormValues>({tickets, setTickets, resour
                     </Typography>
                 </Box>
                 {editMode && <Chip label={status?.label ?? tickets.status} color={status?.color ?? 'default'} size="small" />}
-            </Stack>
-            <Box sx={{p: {xs: 2, sm: 3}}}>
+            </Stack>}
+            <Box sx={{p: embedded ? 0 : {xs: 2, sm: 3}}}>
                 <Grid container spacing={2.5}>
                     <Grid item xs={12} sm={editMode ? 6 : 12}>
                         <CustomSelectField
                             name="category" label="دسته‌بندی" resource={resource} required
-                            disabled={editMode} value={tickets.category} setData={setTickets} options={[...TICKET_CATEGORIES]}
+                            disabled={editMode || disabled} value={tickets.category} setData={setTickets} options={[...TICKET_CATEGORIES]}
                         />
                     </Grid>
                     {editMode && <Grid item xs={12} sm={6}>
@@ -122,7 +124,7 @@ export function Tickets<T extends TicketFormValues>({tickets, setTickets, resour
                     <Grid item xs={12}>
                         <CustomTextField
                             name="subject" label="موضوع تیکت" data-resource={resource} required
-                            disabled={editMode} value={tickets.subject ?? ''} setData={setTickets}
+                            disabled={editMode || disabled} value={tickets.subject ?? ''} setData={setTickets}
                             inputProps={{minLength: 3, maxLength: 200}}
                             error={subjectLength > 0 && (subjectLength < 3 || subjectLength > 200)}
                             helperText={`${subjectLength.toLocaleString('fa-IR')} از ۲۰۰ کاراکتر؛ حداقل ۳ کاراکتر`}
@@ -132,24 +134,24 @@ export function Tickets<T extends TicketFormValues>({tickets, setTickets, resour
                         <CustomTextField
                             name="message" label="متن درخواست" data-resource={resource} required
                             value={tickets.message ?? ''} setData={setTickets}
-                            multiline minRows={7} inputProps={{minLength: 2, maxLength: 20000}}
+                            disabled={disabled} multiline minRows={5} inputProps={{minLength: 2, maxLength: 20000}}
                             error={messageLength > 0 && (messageLength < 2 || messageLength > 20000)}
                             helperText={`${messageLength.toLocaleString('fa-IR')} از ۲۰٬۰۰۰ کاراکتر؛ حداقل ۲ کاراکتر`}
                         />
                     </Grid>}
                     {!editMode && <Grid item xs={12}>
                         <Stack spacing={1.5} sx={{p: 2, border: '1px dashed', borderColor: 'divider', borderRadius: 2}}>
-                            <Typography variant="subtitle2">فایل پیوست (اختیاری)</Typography>
+                            <Typography component="p" variant="subtitle2">فایل پیوست (اختیاری)</Typography>
                             {tickets.attachment instanceof File && (
                                 <Typography variant="body2" sx={{overflowWrap: 'anywhere'}}>
                                     {tickets.attachment.name}
                                 </Typography>
                             )}
                             <Stack direction="row" gap={1}>
-                                <Button component="label" variant="outlined" startIcon={<AttachFileIcon />}>
+                                <Button component="label" variant="outlined" disabled={disabled} startIcon={<AttachFileIcon />}>
                                     {tickets.attachment ? 'تغییر فایل' : 'انتخاب فایل'}
                                     <input
-                                        hidden type="file" name="attachment" aria-label="فایل پیوست"
+                                        hidden type="file" name="attachment" disabled={disabled} aria-label="فایل پیوست"
                                         onChange={(event) => {
                                             const attachment = event.target.files?.[0]
                                             if (attachment) setTickets((prev) => ({...prev, attachment}))
@@ -157,7 +159,7 @@ export function Tickets<T extends TicketFormValues>({tickets, setTickets, resour
                                         }}
                                     />
                                 </Button>
-                                {tickets.attachment && <Button color="error" onClick={() => setTickets((prev) => ({...prev, attachment: null}))}>حذف فایل</Button>}
+                                {tickets.attachment && <Button color="error" disabled={disabled} onClick={() => setTickets((prev) => ({...prev, attachment: null}))}>حذف فایل</Button>}
                             </Stack>
                         </Stack>
                     </Grid>}

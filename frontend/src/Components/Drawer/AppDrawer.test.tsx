@@ -8,6 +8,8 @@ import roleReducer, {UserRole} from '../../redux/RoleSlice'
 import {AppTheme} from '../../Theme'
 import {AppDrawer} from './AppDrawer'
 import {useRealtime} from '../../Core/RealtimeContext'
+import {SETTINGS_DEFAULTS} from '../../Pages/Settings/defaults'
+import {canAccessUserRoute} from '../../Core/AccessControl'
 
 jest.mock('../../Core/RealtimeContext', () => ({useRealtime: jest.fn()}))
 
@@ -46,6 +48,18 @@ test('support card navigates to existing support tickets', () => {
     fireEvent.click(screen.getByRole('button', {name: 'تماس با پشتیبانی'}))
     expect(screen.getByTestId('current-route')).toHaveTextContent('/tickets')
     expect(screen.getByRole('button', {name: 'حساب و پشتیبانی'})).toHaveAttribute('aria-expanded', 'true')
+})
+
+test.each(Object.values(UserRole))('Divarkoob stays in the sidebar with a coming-soon badge while its feature is disabled for %s', role => {
+    expect(SETTINGS_DEFAULTS.features.advertisements).toBe(false)
+    show('/dashboard', false, role)
+    fireEvent.click(screen.getByRole('button', {name: 'محتوا و اطلاع‌رسانی'}))
+    const destination = screen.getByRole('button', {name: 'دیوارکوب'})
+    expect(within(destination).getByText('به‌زودی')).toBeVisible()
+    expect(destination).toHaveAttribute('aria-description', 'به‌زودی')
+    fireEvent.click(destination)
+    expect(screen.getByTestId('current-route')).toHaveTextContent('/advertisements')
+    expect(canAccessUserRoute(role, '/advertisements')).toBe(true)
 })
 
 test('collapsed rail retains all permitted links and hides expanded support artwork', () => {

@@ -1,18 +1,13 @@
-import FilterAltIcon from '@mui/icons-material/FilterAlt'
-import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined'
+import {FilterPanel} from '../Filter/FilterPanel'
 import SearchIcon from '@mui/icons-material/Search'
-import {Box, Button, Collapse, Divider, IconButton, InputBase, Stack} from '@mui/material'
+import {Box, InputBase, Stack} from '@mui/material'
 import {useEffect, useState} from 'react'
 import {CustomFilter} from '../Filter/CustomFilter'
 
 export function Searchbar(props) {
-    const {filtersData, setParams, searchField, placeholder, noFilters, params} = props
-    const [filterIn, setFilterIn] = useState(params.filter)
+    const {filtersData, setParams, noFilters, params, view, onRefresh, refreshing} = props
     const [textFieldData, setTextfieldData] = useState(params.search || '')
     useEffect(()=>setTextfieldData(params.search || ''),[params.search])
-    const handleFilterIn = () => {
-        setFilterIn(!filterIn)
-    }
     const handleChange = (event) => {
         const value = event.target.value
         setTextfieldData(value)
@@ -33,15 +28,15 @@ export function Searchbar(props) {
         })
     }
     return (
-        <Box width="100%" mt={2}>
+        <FilterPanel onRefresh={onRefresh} refreshing={refreshing} view={view} onReset={()=>setParams(previous=>{const next={...previous,page:1,search:undefined};(filtersData||[]).forEach(item=>delete next[item.field]);return next})}><Box width="100%" mt={2}>
             <Stack direction="row" gap={1} alignItems="center" sx={{mb: 1.5, p: .5, border: '1px solid', borderColor: 'divider', borderRadius: '12px', maxWidth: 420}}>
                 <SearchIcon sx={{mx: 1, color: 'text.secondary'}} />
                 <InputBase placeholder={props.searchText || 'جستجو…'} value={textFieldData} onChange={handleChange} inputProps={{'aria-label': 'جستجو در فهرست'}} sx={{flex: 1, fontSize: 13}} />
             </Stack>
-        
+
             {!noFilters && (
                     <CustomFilter filtersData={filtersData} setParams={setParams} params={params} />
             )}
-        </Box>
+        </Box></FilterPanel>
     )
 }

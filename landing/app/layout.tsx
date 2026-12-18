@@ -9,6 +9,8 @@ import {LandingAppearanceProvider} from "./Core/Appearance";
 import OperationFeedback from "./Core/OperationFeedback";
 import Navbar from "./Components/Navbar/Navbar";
 import {LandingSessionProvider} from "./Core/Session";
+import {LandingFavoritesProvider} from "./Core/Favorites";
+import PwaInstall from "./Components/PwaInstall";
 
 export const metadata: Metadata = {
   title: "ملکینو",
@@ -62,7 +64,9 @@ export default async function RootLayout({
           <LandingAppearanceProvider initial={appearance}>
 
             <LandingSessionProvider>
+            <LandingFavoritesProvider>
             <OperationFeedback/>
+            <PwaInstall/>
             <Box
               sx={{
                 display: "flex",
@@ -77,6 +81,7 @@ export default async function RootLayout({
               </Box>
 
             </Box>
+            </LandingFavoritesProvider>
             </LandingSessionProvider>
           </LandingAppearanceProvider>
         </AppRouterCacheProvider>

@@ -1,8 +1,9 @@
+import {DashboardPanel, useDashboardTheme} from './DashboardCards'
+import {useViewPreference} from '../../Core/useViewPreference'
+import {FilterPanel} from '../../Components/Filter/FilterPanel'
+import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {useEffect, useState} from 'react'
-import {
-    Alert, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel,
-    LinearProgress, Pagination, ToggleButton, ToggleButtonGroup,
-} from '@mui/material'
+import {Alert, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel, LinearProgress} from '@mui/material'
 import OpenInFull from '@mui/icons-material/OpenInFull'
 import Close from '@mui/icons-material/Close'
 import MapOutlined from '@mui/icons-material/MapOutlined'
@@ -30,8 +31,10 @@ export default function DashboardExplorer({
     onOffices?: (values: ReportOption[]) => void; searchRequest?: {layers: string[]}; revision?: number
     filters: ReportFilterValues; onChange: (values: ReportFilterValues) => void
 }) {
+    const themeStyle=useDashboardTheme()
+    const [refreshRevision, setRefreshRevision] = useState(0)
     const [layers, setLayers] = useState<string[]>(role && !admin ? [...propertyLayers] : [])
-    const [view, setView] = useState('map')
+    const [view, setView] = useViewPreference<string>('dashboard:explorer:'+(role || (admin?'admin':manager?'agency':'user')),compact?'list':'map',['map','list','cards'])
     const [presence, setPresence] = useState('all')
     const [page, setPage] = useState(1)
     const [data, setData] = useState<ExplorerData>()
@@ -71,20 +74,20 @@ export default function DashboardExplorer({
                 }).finally(() => {if (active) setBusy(false)})
         }, 250)
         return () => {active = false;clearTimeout(timer)}
-    }, [key, revision, validation])
+    }, [key, revision, refreshRevision, validation])
     useEffect(() => {
         if (!admin) return
         let active = true
         DataProvider.get<{experts: ReportOption[]}>('dashboard/estate-overview/?report=1')
             .then(response => {if (active) setExperts(response.data.experts || [])}).catch(() => {})
         return () => {active = false}
-    }, [admin])
+    }, [admin, refreshRevision])
     useEffect(() => {
         if (!searchRequest) return
         setLayers(searchRequest.layers)
-        setView('list')
+        setView('list',false)
         setFull(true)
-    }, [searchRequest])
+    }, [searchRequest, setView])
     useEffect(() => {onOffices?.(data?.offices || [])}, [data, onOffices])
 
     const changeFilters = (values: ReportFilterValues) => {
@@ -120,14 +123,10 @@ export default function DashboardExplorer({
         label={`کارشناسان آنلاین دفتر · ${data.online_experts.toLocaleString('fa-IR')}`}/>
     const content = () => <div className="dash-explorer-content">
         {online}
-        <details className="dash-explorer-filters">
-            <summary>{admin ? 'فیلتر محدوده، ملک، دفتر و کارشناس' : 'فیلتر محدوده و ملک'}</summary>
+        <FilterPanel onRefresh={()=>setRefreshRevision(value=>value+1)} refreshing={busy} view={{value:view,onChange:setView,options:[{value:'map',label:'نمای نقشه'},{value:'list',label:'نمای لیستی'},{value:'cards',label:'نمای کارتی'}]}} onReset={()=>changeFilters({})}>
             <ReportFilters values={filters} onChange={changeFilters} offices={data?.offices} experts={experts} directory={admin}/>
-        </details>
+        </FilterPanel>
         <div className="dash-explorer-toolbar">
-            <ToggleButtonGroup exclusive value={view} onChange={(_, value) => {if (value) setView(value)}} aria-label="نحوه نمایش اطلاعات">
-                <ToggleButton value="map">نقشه</ToggleButton><ToggleButton value="list">فهرست</ToggleButton><ToggleButton value="cards">فرمی</ToggleButton>
-            </ToggleButtonGroup>
             <select className="dash-explorer-sort" aria-label="مرتب‌سازی نقشه و فهرست" value={filters.sort || 'newest'}
                 onChange={event => onChange({...filters, sort: event.target.value})}>
                 {propertySortOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -161,31 +160,29 @@ export default function DashboardExplorer({
                 </div>
                 {selected && details(selected)}
             </div>
-            <div className="dash-explorer-pagination">
-                <span>{(data.matching_items || 0).toLocaleString('fa-IR')} مورد · {(data.mapped_items || 0).toLocaleString('fa-IR')} مورد دارای موقعیت قابل نمایش</span>
-                <Pagination page={page} count={Math.max(1, Math.ceil(data.matching_items / (data.page_size || 100)))}
-                    onChange={(_, value) => {setPage(value);setSelected(undefined)}}/>
-            </div>
+            <Pagination disabled={busy} sx={{mt:2}} total={data.matching_items || 0} pageSize={data.page_size || 100}
+                summary={<>{(data.matching_items || 0).toLocaleString('fa-IR')} مورد · {(data.mapped_items || 0).toLocaleString('fa-IR')} مورد دارای موقعیت قابل نمایش</>}
+                page={page} count={Math.max(1, Math.ceil(data.matching_items / (data.page_size || 100)))}
+                onChange={(_, value) => {setPage(value);setSelected(undefined)}}/>
         </>}
     </div>
 
-    return <section className={'dashboard-card dash-explorer' + (compact ? ' is-compact' : '')}
-        id="dashboard-map" aria-label="نقشه و فهرست ملکینو">
-        <h2 className="dashboard-panel-title"><MapOutlined/>{compact ? 'نقشه املاک' : 'نقشه، فهرست و پرونده‌های ملکینو'}
-            {compact && <Button className="dash-title-action" size="small" onClick={() => {setView('list');setFull(true)}}>فهرست و جزئیات</Button>}
-        </h2>
+    return <DashboardPanel component="section" className={'dash-explorer' + (compact ? ' is-compact' : '')}
+        id="dashboard-map" label="نقشه و فهرست ملکینو" title={compact ? 'نقشه املاک' : 'نقشه، فهرست و پرونده‌های ملکینو'}
+        description="موقعیت‌ها و پرونده‌های در دسترس شما" icon={<MapOutlined/>}
+        action={compact && <Button size="small" onClick={() => setFull(true)}>فهرست و جزئیات</Button>}>
         {!full && (compact ? <>
             {online}
             {busy && <LinearProgress/>}
             {error && <Alert severity="error">{error}</Alert>}
             <DashboardMap points={data?.points || []} onSelect={open} matching={data?.matching_items || 0}
-                mapped={data?.mapped_items || 0} onExpand={() => {setView('map');setFull(true)}}/>
+                mapped={data?.mapped_items || 0} onExpand={() => {setView('map',false);setFull(true)}}/>
         </> : content())}
-        <Dialog fullScreen open={full} onClose={() => setFull(false)} aria-labelledby="dashboard-full-map">
+        <Dialog fullScreen open={full} onClose={() => setFull(false)} aria-labelledby="dashboard-full-map" PaperProps={{className:"dash-dialog",style:themeStyle}}>
             <DialogTitle id="dashboard-full-map-title" className="dash-explorer-dialog-title">
                 <span id="dashboard-full-map">نقشه و فهرست تمام‌عرض ملکینو</span><Button onClick={() => setFull(false)}>بستن</Button>
             </DialogTitle>
             <DialogContent className="dash-explorer-full">{full && content()}</DialogContent>
         </Dialog>
-    </section>
+    </DashboardPanel>
 }

@@ -1,5 +1,6 @@
+import FileInput from '../Files/FileInput'
 import {useState} from 'react'
-import {Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography} from '@mui/material'
+import {Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Typography} from '@mui/material'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import api from '../../Core/Request'
 import {GatewayOptions, Result, gatewayResults} from '../Settings/GatewaySettings'
@@ -27,19 +28,19 @@ export default function DemoCheckout({gateway, tier, label, amount, onResult}: {
     }
     return <>
         <Button variant="outlined" onClick={() => {setOpen(true);setPayment(undefined);setError('');setResult(gateway.default_result)}}>تست درگاه پرداخت</Button>
-        <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="xs">
-            <DialogTitle>{gateway.title}</DialogTitle>
-            <DialogContent><Stack spacing={2} sx={{pt: 1}}>
+        <Dialog open={open} aria-labelledby="demo-checkout-title" onClose={() => !busy && setOpen(false)} fullWidth maxWidth="xs">
+            <DialogTitle id="demo-checkout-title" sx={{px:{xs:2,sm:3},py:2}}>{gateway.title}</DialogTitle>
+            <DialogContent dividers sx={{px:{xs:2,sm:3},py:2.5,'& .file-field>label':{color:'text.secondary'},'& .file-field .MuiInputBase-root':{bgcolor:'background.paper',color:'text.primary'}}}><Stack gap={2.5}>
                 <Typography>{label} · {amount.toLocaleString('fa-IR')} تومان</Typography>
                 <Alert severity="info">پرداخت آزمایشی روی اعتبار اشتراک اثر ندارد.</Alert>
                 {error && <Alert severity="error">{error}</Alert>}
                 {payment ? <Alert severity={payment.result === 'success' ? 'success' : 'warning'}>
                     {gatewayResults[payment.result]} {payment.reference && <bdi>{payment.reference}</bdi>}
-                </Alert> : <TextField select label="شبیه‌سازی نتیجه" value={result} onChange={event => setResult(event.target.value as Result)}>
+                </Alert> : <FileInput select label="شبیه‌سازی نتیجه" value={result} onChange={event => setResult(event.target.value as Result)}>
                     {Object.entries(gatewayResults).map(([key, value]) => <MenuItem key={key} value={key}>{value}</MenuItem>)}
-                </TextField>}
+                </FileInput>}
             </Stack></DialogContent>
-            <DialogActions>
+            <DialogActions disableSpacing sx={{px:{xs:2,sm:3},py:2,gap:1,flexWrap:"wrap"}}>
                 <Button onClick={() => setOpen(false)} disabled={busy}>بستن</Button>
                 {!payment && <Button onClick={pay} variant="contained" disabled={busy}>پرداخت آزمایشی</Button>}
             </DialogActions>

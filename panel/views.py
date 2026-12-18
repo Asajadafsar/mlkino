@@ -2158,23 +2158,31 @@ class ReminderDetailView(APIView):
         record_activity(request, event="reminder.delete", target_type="reminder", target_id=pk)
         return success_response("حذف شد")
 
+from .chat_contacts import ChatStartThrottle, chat_peer_data, peer_by_phone, saved_chat_peers
+
+
 class ChatContactsView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def get_throttles(self):
+        return [ChatStartThrottle()] if self.request.method == 'POST' else []
 
     def get(self, request):
         from .workflow_services import feature
         feature('chats', request.user)
         term = request.query_params.get('search', '').strip()[:100]
-        users = User.objects.filter(is_active=True, account_status=User.AccountStatus.ACTIVE).exclude(pk=request.user.pk)
+        users = saved_chat_peers(request.user)
         if term:
             users = users.filter(Q(first_name__icontains=term) | Q(last_name__icontains=term))
-        from accounts.models import AccountPreferences
-        hidden = AccountPreferences.objects.filter(privacy__listed_in_contacts=False).values_list('user_id',flat=True)
-        users = users.exclude(pk__in=hidden)
-        return success_response('مخاطبان', data=[{
-            'id': user.pk, 'full_name': user.full_name or f'کاربر #{user.pk}', 'role': user.role,
-            'avatar': request.build_absolute_uri(user.avatar.url) if user.avatar else None,
-        } for user in users.order_by('first_name', 'id')[:100]])
+        return success_response('مخاطبان ذخیره‌شده', data=[
+            chat_peer_data(peer, request) for peer in users.order_by('first_name', 'last_name', 'id')[:100]
+        ])
+
+    def post(self, request):
+        from .workflow_services import feature
+        feature('chats', request.user)
+        peer = peer_by_phone(request.user, request.data.get('phone'))
+        return success_response('مخاطب', data=chat_peer_data(peer, request))
 
 
 class ChatConversationListView(APIView):
@@ -2184,27 +2192,34 @@ class ChatConversationListView(APIView):
         feature('chats', request.user)
         qs = _chat_qs(request.user).exclude(user_archives__user=request.user)[:100]
         return success_response("گفتگوها", data=ChatConversationSerializer(qs, many=True, context={"request": request}).data)
+    def get_throttles(self):
+        return [ChatStartThrottle()] if self.request.method == 'POST' else []
+
     def post(self, request):
         from .workflow_services import feature
         feature('chats', request.user)
-        try:
-            peer_id = int(request.data.get("user_id"))
-        except (TypeError, ValueError):
-            return error_response("شناسه کاربر نامعتبر است", status_code=400)
-        if peer_id == request.user.pk:
-            return error_response("گفتگو با خودتان مجاز نیست", status_code=400)
-        peer = get_object_or_404(User, pk=peer_id, is_active=True)
-        if _chat_blocked(request.user, peer):
-            return error_response("امکان گفتگو وجود ندارد", status_code=403)
-        a, b = sorted((request.user.pk, peer_id))
-        from accounts.models import AccountPreferences
-        preference=AccountPreferences.objects.filter(user=peer).first()
-        if preference and not preference.privacy.get('allow_new_conversations', True) and not DirectConversation.objects.filter(user1_id=a,user2_id=b).exists():
-            return error_response('این کاربر گفتگوی جدید را غیرفعال کرده است.', status_code=403)
-        chat, created = DirectConversation.objects.get_or_create(user1_id=a, user2_id=b)
-        if created:
-            _chat_audit(request, "chat.create", chat.pk)
-        return success_response("گفتگو", data=ChatConversationSerializer(chat, context={"request": request}).data, status_code=201 if created else 200)
+        if 'phone' in request.data:
+            if 'user_id' in request.data:
+                return error_response('فقط شماره موبایل مخاطب را ارسال کنید.', status_code=400)
+            peer = peer_by_phone(request.user, request.data.get('phone'))
+        else:
+            try:
+                if isinstance(request.data.get('user_id'), bool):
+                    raise ValueError
+                peer_id = int(request.data.get('user_id'))
+            except (TypeError, ValueError):
+                return error_response('شماره موبایل کامل مخاطب را وارد کنید.', status_code=400)
+            # IDs can only reopen personal contacts, never discover arbitrary accounts.
+            peer = saved_chat_peers(request.user).filter(pk=peer_id).first()
+            if peer is None:
+                return error_response('برای شروع گفتگو شماره موبایل کامل مخاطب را وارد کنید.', status_code=403)
+        a, b = sorted((request.user.pk, peer.pk))
+        with transaction.atomic():
+            chat, created = DirectConversation.objects.get_or_create(user1_id=a, user2_id=b)
+            chat.user_archives.filter(user=request.user).delete()
+            if created:
+                _chat_audit(request, 'chat.create', chat.pk)
+        return success_response('گفتگو', data=ChatConversationSerializer(chat, context={'request': request}).data, status_code=201 if created else 200)
 
 class ChatConversationDetailView(APIView):
     permission_classes = [IsAuthenticated]

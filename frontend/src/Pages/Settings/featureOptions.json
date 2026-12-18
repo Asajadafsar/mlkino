@@ -31,21 +31,15 @@
   },
   {
     "key": "customers",
-    "link": "customers",
-    "label": "خریداران",
+    "link": "crm/customers",
+    "label": "متقاضیان ملک (خریداران و مستأجران)",
     "default": true
   },
   {
     "key": "owners",
-    "link": "owners",
-    "label": "مالکین",
+    "link": "crm/owners",
+    "label": "صاحبان ملک (مالکین و موجران)",
     "default": true
-  },
-  {
-    "key": "landlordTenant",
-    "link": "landlord-tenant",
-    "label": "موجر و مستاجر",
-    "default": false
   },
   {
     "key": "files",
@@ -150,18 +144,6 @@
     "default": true
   },
   {
-    "key": "assignments",
-    "link": "assignments",
-    "label": "کارتابل ارجاع‌ها",
-    "default": true
-  },
-  {
-    "key": "sellerRequests",
-    "link": "seller-requests",
-    "label": "درخواست فروشندگان",
-    "default": true
-  },
-  {
     "key": "favorites",
     "link": "favorites",
     "label": "علاقه‌مندی‌ها",
@@ -195,12 +177,6 @@
     "key": "offers",
     "link": "offers",
     "label": "پیشنهادهای ملکی",
-    "default": true
-  },
-  {
-    "key": "routing-settings",
-    "link": "routing-settings",
-    "label": "تنظیمات توزیع",
     "default": true
   },
   {

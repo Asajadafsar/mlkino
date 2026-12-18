@@ -60,7 +60,7 @@ import {LessorsList} from '../Lessors/List/LessorsList'
 import {LessorsEdit} from '../Lessors/Edit/LessorsEdit'
 import {TenantsList} from '../Tenants/List/TenantsList'
 import {TenantsEdit} from '../Tenants/Edit/TenantsEdit'
-import RoleSelectPage from '../Lessors/RoleCard'
+import ContactsWorkspace, {LegacyContactRoute} from '../Contacts/ContactsWorkspace'
 import {TicketsList} from '../Tickets/List/TicketsList'
 import {TicketsEdit} from '../Tickets/Edit/TicketsEdit'
 import {TicketsCreate} from '../Tickets/Create/TicketsCreate'
@@ -95,9 +95,8 @@ const CapabilitiesList=lazy(()=>import('../Plans/CapabilitiesList'))
 const Archives=lazy(()=>import('../Archives/ArchiveWorkspace').then(m=>({default:m.Archives})))
 const Reports=lazy(()=>import('../Workflows/Reports').then(m=>({default:m.Reports})))
 const WorkflowPage=lazy(()=>import('../Workflows/WorkflowPage').then(m=>({default:m.WorkflowPage})))
-const Divarkoob=lazy(()=>import('../Advertisements/Divarkoob'))
+const Divarkoob=lazy(()=>import('../Advertisements/DivarkoobComingSoon'))
 const WorkflowOverview=lazy(()=>import('../Workflows/WorkflowOverview').then(m=>({default:m.WorkflowOverview})))
-const RoutingSettings=lazy(()=>import('../Workflows/RoutingSettings').then(m=>({default:m.RoutingSettings})))
 const SmsMonitoring=lazy(()=>import("../Settings/SmsMonitoring"))
 const FinancialSettings=lazy(()=>import('../Workflows/FinancialSettings').then(m=>({default:m.FinancialSettings})))
 const WorkspaceRoles=lazy(()=>import('../Workflows/WorkspaceRoles').then(m=>({default:m.WorkspaceRoles})))
@@ -105,10 +104,13 @@ function FeatureRouteGuard({children}:{children:React.ReactNode}){
  const {settings,loading}=usePanelSettings(),location=useLocation();const key=location.pathname.split('/')[1];
  if(loading)return <PanelLoading label="در حال دریافت دسترسی‌ها"/>
  const feature=location.pathname==='/files/create' ? 'fileCreation' : location.pathname.startsWith('/users/expert')
-  ? 'experts' : ({views:'visits','landlord-tenant':'landlordTenant',owners:'crm',customers:'crm'} as Record<string,string>)[key]||key
+  ? 'experts' : ({views:'visits','landlord-tenant':'crm',owners:'crm',customers:'crm'} as Record<string,string>)[key]||key
+ const contactGroup = key === 'crm' ? location.pathname.split('/')[2] : ''
+ if(key === 'crm' && (settings.features.crm === false || (['owners','customers'].includes(contactGroup) && settings.features[contactGroup] === false)))return <Alert severity="info">این بخش توسط مدیر سامانه غیرفعال شده است.</Alert>
  if(location.pathname === '/users/expert/collaboration' && settings.features['role-applications'] === false)
   return <Alert severity="info">درخواست همکاری موقتاً غیرفعال است.</Alert>
- if(key!=='settings'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
+ // Divarkoob currently renders only its coming-soon page, even while the service is disabled.
+ if(key!=='settings'&&key!=='advertisements'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
  return <>{children}</>
 }
 
@@ -263,16 +265,14 @@ export function Home(props) {
                         <Route path="plan-capabilities" element={<CapabilitiesList/>}/>
                         <Route path="reports" element={<Reports/>}/>
                         <Route path="workflows" element={<WorkflowOverview/>}/>
-                        <Route path="crm" element={<WorkflowPage section="contacts"/>}/>
-                        <Route path="assignments" element={<WorkflowPage section="assignments"/>}/>
-                        <Route path="seller-requests" element={<WorkflowPage section="assignments" assignmentKind="file" assignmentSource="landing" title="درخواست فروشندگان"/>}/>
+                        <Route path="crm" element={<LegacyContactRoute/>}/>
+                        <Route path="crm/:group" element={<ContactsWorkspace/>}/>
                         <Route path="favorites" element={<WorkflowPage section="favorites"/>}/>
                         <Route path="visits" element={<WorkflowPage section="visits"/>}/>
                         <Route path="visit-slots" element={<WorkflowPage section="visit-slots"/>}/>
                         <Route path="finance" element={<WorkflowPage section="finance"/>}/>
                         <Route path="financial-settings" element={<FinancialSettings/>}/>
                         <Route path="offers" element={<WorkflowPage section="offers"/>}/>
-                        <Route path="routing-settings" element={<RoutingSettings/>}/>
                         <Route path="sms-monitoring" element={<SmsMonitoring/>}/>
                         <Route path="workspace-roles" element={<WorkspaceRoles/>}/>
 
@@ -370,12 +370,12 @@ export function Home(props) {
                         <Route path="reminders/:id" element={<ReminderEdit />} />
                         {/* ...........Customers.......... */}
 
-                        <Route path="customers" element={<WorkflowPage section="contacts" contactRole="buyer" title="مدیریت خریداران"/>} />
-                        <Route path="customers/:id" element={<WorkflowPage section="contacts"/>} />
+                        <Route path="customers" element={<LegacyContactRoute group="customers"/>} />
+                        <Route path="customers/:id" element={<LegacyContactRoute group="customers"/>} />
                         {/* ...........Owners.......... */}
 
-                        <Route path="owners" element={<WorkflowPage section="contacts" contactRole="owner" title="مدیریت مالکان"/>} />
-                        <Route path="owners/:id" element={<WorkflowPage section="contacts"/>} />
+                        <Route path="owners" element={<LegacyContactRoute group="owners"/>} />
+                        <Route path="owners/:id" element={<LegacyContactRoute group="owners"/>} />
                         {/* ...........advertisements.......... */}
                         <Route
                             path="advertisements/create"
@@ -389,13 +389,13 @@ export function Home(props) {
                         <Route path="partners/:id" element={<PartnersEdit />} />
                         {/* ...........lessors.......... */}
 
-                        <Route path="landlord-tenant/lessors" element={<WorkflowPage section="contacts" contactRole="landlord" title="مدیریت موجران"/>} />
-                        <Route path="landlord-tenant/lessors/:id" element={<WorkflowPage section="contacts"/>} />
+                        <Route path="landlord-tenant/lessors" element={<LegacyContactRoute group="owners"/>} />
+                        <Route path="landlord-tenant/lessors/:id" element={<LegacyContactRoute group="owners"/>} />
                         {/* ...........tenants.......... */}
 
-                        <Route path="landlord-tenant/tenants" element={<WorkflowPage section="contacts" contactRole="tenant" title="مدیریت مستأجران"/>} />
-                        <Route path="landlord-tenant/tenants/:id" element={<WorkflowPage section="contacts"/>} />
-                        <Route path="landlord-tenant" element={<RoleSelectPage />} />
+                        <Route path="landlord-tenant/tenants" element={<LegacyContactRoute group="customers"/>} />
+                        <Route path="landlord-tenant/tenants/:id" element={<LegacyContactRoute group="customers"/>} />
+                        <Route path="landlord-tenant" element={<LegacyContactRoute/>} />
 
                         {/* ...........tickets.......... */}
 
