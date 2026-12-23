@@ -7,7 +7,7 @@ export const toSelectOptions = (values: string[]) =>
     }))
 
 // اگر مقدار خالی/صفر بود متن حروفی نشون داده نشه
-export const priceHelperText = (value: number) => (value ? numberToPersianWordsToman(value) : '')
+export const priceHelperText = (value = 0) => (value ? numberToPersianWordsToman(value) : '')
 
 // نرمال‌سازی مقدار رشته/آرایه برای فیلدهای چند مقداری (منطقه/محله)
 export const asStringArray = (value: string | string[] | undefined): string[] => {

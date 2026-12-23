@@ -50,6 +50,18 @@ export function FinancialStep({property, setProperty, resource, mode}: ModeStepP
             return
         }
 
+        const area = Number(property.area)
+        if (!Number.isFinite(area) || area <= 0) {
+            // Keep the total as the recovery basis; a rate cannot exist without valid area.
+            lastEditedPriceField.current = 'totalPrice'
+            prevValues.current = {area: property.area, totalPrice: property.totalPrice, pricePerMeter: undefined}
+            if (property.pricePerMeter !== undefined) {
+                setProperty(previous => ({...previous, pricePerMeter: undefined}))
+                setPricePerMeterVersion(value => value + 1)
+            }
+            return
+        }
+
         const prev = prevValues.current
         const areaChanged = property.area !== prev.area
         const totalPriceChanged = property.totalPrice !== prev.totalPrice
@@ -61,8 +73,8 @@ export function FinancialStep({property, setProperty, resource, mode}: ModeStepP
         // ثبت اینکه کاربر کدوم فیلد قیمتی رو دستی عوض کرده
         if (totalPriceChanged) lastEditedPriceField.current = 'totalPrice'
         if (pricePerMeterChanged) lastEditedPriceField.current = 'pricePerMeter'
+        if (!lastEditedPriceField.current) lastEditedPriceField.current = 'totalPrice'
 
-        const area = Number(property.area) || 0
         const totalPrice = Number(property.totalPrice) || 0
         const pricePerMeter = Number(property.pricePerMeter) || 0
 
@@ -176,13 +188,15 @@ export function FinancialStep({property, setProperty, resource, mode}: ModeStepP
                                         setData={setProperty}
                                         resource={resource}
                                         label="قیمت متری"
+                                        disabled={!Number.isFinite(Number(property.area)) || Number(property.area) <= 0}
                                         defaultValue={property.pricePerMeter}
                                         thousandSeparator
                                         wholeNumber
                                         endIcon={
                                             <InputAdornment position="end">تومان</InputAdornment>
                                         }
-                                        helperText={priceHelperText(property.pricePerMeter)}
+                                        helperText={Number.isFinite(Number(property.area)) && Number(property.area) > 0
+                                            ? priceHelperText(property.pricePerMeter) : 'ابتدا متراژ معتبر وارد کنید.'}
                                     />,
                                 ]
                               : []),
