@@ -39,6 +39,50 @@ beforeEach(() => {
     URL.revokeObjectURL = jest.fn()
 })
 
+describe('BUG-10 requested area range', () => {
+    test.each([['agency', 'فروش'], ['agency', 'رهن و اجاره'], ['expert', 'فروش'], ['expert', 'رهن و اجاره'], ['user', 'فروش'], ['user', 'رهن و اجاره']])('%s cannot advance with area 500 to 100 for %s', (role, contractType) => {
+        render(<Form mode="request" role={role} overrides={{contractType, areaFrom: 500, areaTo: 100}}/>)
+        jump('متراژ و بودجه')
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'متراژ و بودجه', level: 2})).toBeVisible()
+        const maximum = screen.getByRole('textbox', {name: 'حداکثر متراژ (متر)'})
+        expect(maximum).toHaveAttribute('aria-invalid', 'true')
+        expect(maximum).toHaveFocus()
+        expect(maximum).toHaveAccessibleDescription('حداکثر متراژ نباید کمتر از حداقل باشد.')
+        expect(screen.getByRole('textbox', {name: 'حداقل متراژ (متر)'})).toHaveAttribute('aria-invalid', 'false')
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'متراژ و بودجه', level: 2})).toBeVisible()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+        fireEvent.change(maximum, {target: {value: '500'}})
+        expect(screen.queryByText('حداکثر متراژ نباید کمتر از حداقل باشد.')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'مشخصات فنی', level: 2})).toBeVisible()
+    })
+
+    test('reducing the minimum also clears the error without replacing the maximum', () => {
+        render(<Form mode="request" overrides={{areaFrom: 500, areaTo: 100}}/>)
+        jump('مرور و ثبت')
+        fireEvent.change(screen.getByRole('textbox', {name: 'حداقل متراژ (متر)'}), {target: {value: '100'}})
+        expect(screen.queryByText('حداکثر متراژ نباید کمتر از حداقل باشد.')).not.toBeInTheDocument()
+        expect(screen.getByRole('textbox', {name: 'حداکثر متراژ (متر)'})).toHaveValue('100')
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+    })
+
+    test('editing prevents a reversed range and submits the corrected bounds', async () => {
+        render(<Form mode="request" edit overrides={{areaFrom: 100, areaTo: 500}}/>)
+        jump('متراژ و بودجه')
+        fireEvent.change(screen.getByRole('textbox', {name: 'حداکثر متراژ (متر)'}), {target: {value: '50'}})
+        jump('مرور و ثبت')
+        expect(screen.getByText('حداکثر متراژ نباید کمتر از حداقل باشد.')).toBeVisible()
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+        fireEvent.change(screen.getByRole('textbox', {name: 'حداکثر متراژ (متر)'}), {target: {value: '600'}})
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledWith('requests/37/', {data: expect.objectContaining({areaFrom: 100, areaTo: '600'})}))
+    })
+})
+
 describe('BUG-09 floor validation', () => {
     test.each([['agency', 'فروش'], ['agency', 'رهن و اجاره'], ['expert', 'فروش'], ['expert', 'رهن و اجاره']])('%s cannot advance with floor 8 of 3 for %s', (role, contractType) => {
         render(<Form mode="file" role={role} overrides={{contractType, mortgagePrice: 1000000, monthlyRent: 0, floor: 8, totalFloor: 3}}/>)
