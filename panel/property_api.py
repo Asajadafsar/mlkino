@@ -166,6 +166,12 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
             data[key] = rules['builtins'][key]['defaultValue']
     if data.get('publicationStatus') != 'draft':
         for key in rules['required'] & {'province', 'county', 'city'}:
+            if key in {'province', 'county'} and previous is not None and not require_complete:
+                location_write = any(name in incoming for name in ('province', 'county', 'city'))
+                submitting = data.get('publicationStatus') != existing.get('publicationStatus')
+                if not location_write and not submitting and not rules['builtins'].get(key, {}).get('required'):
+                    # Preserve status/chat operations on older records missing the new defaults.
+                    continue
             if not isinstance(data.get(key), str) or not data[key].strip():
                 raise ValidationError({key: 'این فیلد الزامی است.'})
     for key in (FIELDS-NUMBERS-{'district','neighborhood','amenities','images','virtualTourLink','external_links','floorPreferences','technical'}) & data.keys():

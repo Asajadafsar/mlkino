@@ -21,7 +21,7 @@ class WorkflowTests(TestCase):
         self.owner=User.objects.create_user('09000001005','test-password',first_name='مالک',last_name='تست')
         self.buyer=User.objects.create_user('09000001006','test-password',first_name='خریدار',last_name='تستی')
         AgencyExpertLink.objects.create(agency=self.agency,expert=self.expert)
-        self.row=PropertyRecord.objects.create(kind='file',created_by=self.owner,data={'ownerSubmission':True,'requesterType':'owner','propertyType':'آپارتمان','contractType':'فروش','province':'قم','city':'قم','title':'ملک آزمایشی','area':100,'totalPrice':100000,'ownerPhone':'09000001005','ownerName':'محرمانه','internalNote':'راز','address':'نشانی خصوصی','latitude':34.64,'longitude':50.87})
+        self.row=PropertyRecord.objects.create(kind='file',created_by=self.owner,data={'ownerSubmission':True,'requesterType':'owner','propertyType':'آپارتمان','contractType':'فروش','province':'قم','county':'قم','city':'قم','title':'ملک آزمایشی','area':100,'totalPrice':100000,'ownerPhone':'09000001005','ownerName':'محرمانه','internalNote':'راز','address':'نشانی خصوصی','latitude':34.64,'longitude':50.87})
     def login(self,user):self.client.force_authenticate(user)
     def post(self,path,data,user=None):
         if user:self.login(user)
@@ -66,7 +66,7 @@ class WorkflowTests(TestCase):
             ('requests/', self.buyer, 'tenant', 'request', True),
         ):
             with self.subTest(kind=kind):
-                data = {'propertyType':'آپارتمان', 'contractType':'رهن و اجاره', 'province':'قم',
+                data = {'propertyType':'آپارتمان', 'contractType':'رهن و اجاره', 'province':'قم', 'county':'قم',
                         'city':'قم', 'area':100, 'mortgagePrice':1000, 'address':'آدرس خصوصی آزمایشی'}
                 created = self.post(path, data, author)
                 self.assertEqual(created.status_code, 201, created.data)
@@ -134,7 +134,7 @@ class WorkflowTests(TestCase):
         self.assertFalse(self.row.referrals.filter(expert=self.next).exists())
 
     def test_owner_draft_does_not_dispatch_and_submit_does(self):
-        data={'propertyType':'آپارتمان','contractType':'فروش','province':'قم','city':'قم','publicationStatus':'draft'}
+        data={'propertyType':'آپارتمان','contractType':'فروش','province':'قم','county':'قم','city':'قم','publicationStatus':'draft'}
         r=self.post('workflows/owner-submissions/',data,self.owner);self.assertEqual(r.status_code,201,r.data);pk=r.data['data']['id'];self.assertFalse(PropertyReferral.objects.filter(property_id=pk).exists())
         self.assertEqual(self.client.patch(f'/panel/files/{pk}/', {'publicationStatus': 'pending'}, format='json').status_code, 400)
         details = {key: self.row.data[key] for key in ('ownerName', 'ownerPhone', 'address', 'area', 'totalPrice')}
@@ -489,7 +489,7 @@ class WorkflowTests(TestCase):
         self.assertIn(internal.pk, [office['id'] for office in response.data['data']['office_options']])
         self.assertEqual(PanelSettings.objects.get().data['workflow']['routing']['request_preferred_office_id'], internal.pk)
 
-        submitted = self.post('requests/', {'contractType': 'فروش', 'propertyType': 'آپارتمان', 'province': 'قم',
+        submitted = self.post('requests/', {'contractType': 'فروش', 'propertyType': 'آپارتمان', 'province': 'قم', 'county': 'قم',
                                                 'city': 'قم', 'district': ['منطقه ۳'], 'neighborhood': ['شهرک امام حسن']}, self.buyer)
         self.assertEqual(submitted.status_code, 201, submitted.data)
         row = PropertyRecord.objects.get(pk=submitted.data['data']['id'])
@@ -531,7 +531,7 @@ class WorkflowTests(TestCase):
         self.row.data['contractType']='رهن و اجاره';self.row.save()
         ref=dispatch(self.row.pk);respond(ref.pk,self.expert,'accept')
         self.assertEqual(set(CRMContact.objects.get(user=self.owner).roles),{'owner','landlord'})
-        request=PropertyRecord.objects.create(kind='request',created_by=self.buyer,data={'contractType':'رهن و اجاره','province':'قم','city':'قم','requesterType':'customer'})
+        request=PropertyRecord.objects.create(kind='request',created_by=self.buyer,data={'contractType':'رهن و اجاره','province':'قم','county':'قم','city':'قم','requesterType':'customer'})
         ref=dispatch(request.pk);respond(ref.pk,self.expert,'accept')
         self.assertEqual(CRMContact.objects.get(user=self.buyer).roles,['tenant'])
     def test_new_agency_cannot_inherit_an_experts_previous_office_records(self):
@@ -598,7 +598,7 @@ class WorkflowTests(TestCase):
 
     def test_file_specs_are_optional_and_owner_is_linked_by_normalized_phone(self):
         base = {key: self.row.data[key] for key in (
-            'propertyType', 'contractType', 'province', 'city', 'ownerName', 'ownerPhone', 'address', 'area', 'totalPrice',
+            'propertyType', 'contractType', 'province', 'county', 'city', 'ownerName', 'ownerPhone', 'address', 'area', 'totalPrice',
         )}
         for key in ('propertyType', 'area', 'totalPrice', 'ownerName', 'ownerPhone', 'address'):
             response = self.post('files/', {**base, key: ''}, self.expert)
@@ -625,7 +625,7 @@ class WorkflowTests(TestCase):
 
     def test_whole_building_price_can_be_calculated_from_all_floor_prices(self):
         data = {key: self.row.data[key] for key in (
-            'contractType', 'province', 'city', 'ownerName', 'ownerPhone', 'address', 'area',
+            'contractType', 'province', 'county', 'city', 'ownerName', 'ownerPhone', 'address', 'area',
         )}
         response = self.post('files/', data | {
             'propertyType': 'ساختمان یکجا', 'totalFloor': 2,

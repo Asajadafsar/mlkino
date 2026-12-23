@@ -39,6 +39,59 @@ beforeEach(() => {
     URL.revokeObjectURL = jest.fn()
 })
 
+describe('BUG-08 owner phone validation', () => {
+    test.each([['file', 'province', 'استان'], ['file', 'county', 'شهرستان'], ['request', 'province', 'استان'], ['request', 'county', 'شهرستان']])('%s requires %s by default', (mode, field, label) => {
+        render(<Form mode={mode as 'file' | 'request'} overrides={{[field]: ''}}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'مشخصات و موقعیت', level: 2})).toBeVisible()
+        expect(screen.getByRole('combobox', {name: label})).toBeRequired()
+        expect(screen.getByText(`${label} را انتخاب کنید.`)).toBeVisible()
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مشخصات و موقعیت', level: 2})).toBeVisible()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+    })
+    test.each([['agency', 'فروش'], ['agency', 'رهن و اجاره'], ['expert', 'فروش'], ['expert', 'رهن و اجاره']])('%s cannot advance with phone ۱۲۳ for %s', (role, contractType) => {
+        render(<Form mode="file" role={role} overrides={{contractType, mortgagePrice: 1000000, monthlyRent: 0}}/>)
+        const title = contractType === 'فروش' ? 'اطلاعات مالک' : 'اطلاعات موجر'
+        jump(title)
+        const phone = screen.getByRole('textbox', {name: 'شماره موبایل (الزامی)'})
+        fireEvent.change(phone, {target: {value: '۱۲۳'}})
+        expect(phone).toHaveValue('123')
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: title, level: 2})).toBeVisible()
+        expect(phone).toHaveAttribute('aria-invalid', 'true')
+        expect(phone).toHaveFocus()
+        expect(screen.getByText('شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.')).toBeVisible()
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: title, level: 2})).toBeVisible()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+    })
+
+    test('requires both owner name and a valid phone, then submits normalized corrected values', async () => {
+        render(<Form mode="file" overrides={{ownerName: '   ', ownerPhone: '123'}}/>)
+        jump('مرور و ثبت')
+        fireEvent.change(screen.getByRole('textbox', {name: 'شماره موبایل (الزامی)'}), {target: {value: '۰۹۱۲۳۴۵۶۷۸۹'}})
+        expect(screen.queryByText('شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByText('نام و نام خانوادگی مالک را وارد کنید.')).toBeVisible()
+        fireEvent.change(screen.getByRole('textbox', {name: 'نام و نام خانوادگی مالک (الزامی)'}), {target: {value: 'مالک نمونه'}})
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button', {name: 'ثبت فایل', exact: true}))
+        await waitFor(() => expect(DataProvider.post).toHaveBeenCalledWith('files/', {data: expect.objectContaining({ownerName: 'مالک نمونه', ownerPhone: '09123456789'})}))
+    })
+
+    test('editing a file cannot bypass validation with an invalid saved phone', async () => {
+        render(<Form mode="file" edit overrides={{ownerPhone: '123'}}/>)
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'اطلاعات مالک', level: 2})).toBeVisible()
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+        fireEvent.change(screen.getByRole('textbox', {name: 'شماره موبایل (الزامی)'}), {target: {value: '٠٩١٢٣٤٥٦٧٨٩'}})
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledWith('files/37/', {data: expect.objectContaining({ownerPhone: '09123456789'})}))
+    })
+})
+
 test.each(['file', 'request'] as const)('creates a %s only from final review, keeps the edited value and uses the original endpoint', async mode => {
     render(<Form mode={mode}/>)
     expect(screen.queryByRole('tab')).toBeNull()

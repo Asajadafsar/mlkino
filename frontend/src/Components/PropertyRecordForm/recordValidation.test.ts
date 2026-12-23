@@ -2,20 +2,20 @@ import {recordValidation} from './recordValidation'
 import type {BuiltinOverride} from '../../Core/RecordFormTypes'
 import type {PropertyType} from './types'
 
-const complete = {contractType: 'فروش', propertyType: 'آپارتمان', city: 'قم', address: 'نشانی',
+const complete = {contractType: 'فروش', propertyType: 'آپارتمان', province: 'قم', county: 'قم', city: 'قم', address: 'نشانی',
     area: 90, totalPrice: 9000000, ownerName: 'مالک نمونه', ownerPhone: '09120000000'} as PropertyType
 const validate = (values: Partial<PropertyType> = {}, overrides: Record<string, BuiltinOverride> = {}, kind: 'file' | 'request' = 'file', fields = {}) =>
     recordValidation({...complete, ...values}, kind, overrides, fields)
 
-test.each(['contractType', 'propertyType', 'city', 'address', 'area', 'totalPrice', 'ownerName', 'ownerPhone'])('requires missing %s in file registration', key => {
+test.each(['contractType', 'propertyType', 'province', 'county', 'city', 'address', 'area', 'totalPrice', 'ownerName', 'ownerPhone'])('requires missing %s in file registration', key => {
     for (const value of [undefined, null, '', ' \n\t ']) {
         expect(validate({[key]: value}).errors).toHaveProperty(key)
     }
 })
 
 test('request registration only requires fields configured for requests', () => {
-    const empty = {contractType: '', propertyType: '', city: '', address: '', area: undefined, totalPrice: undefined, ownerName: '', ownerPhone: ''}
-    expect(Object.keys(validate(empty, {}, 'request').errors).sort()).toEqual(['city', 'contractType', 'propertyType'])
+    const empty = {contractType: '', propertyType: '', province: '', county: '', city: '', address: '', area: undefined, totalPrice: undefined, ownerName: '', ownerPhone: ''}
+    expect(Object.keys(validate(empty, {}, 'request').errors).sort()).toEqual(['city', 'contractType', 'county', 'propertyType', 'province'])
     expect(validate({address: '', ownerName: '', ownerPhone: ''}, {}, 'request').errors).toEqual({})
 })
 
@@ -60,4 +60,20 @@ test('per-floor pricing moves required prices to technical fields and checks eve
 test.each(['area', 'totalPrice'])('required %s must have a positive amount', key => {
     expect(validate({[key]: 0}).errors).toHaveProperty(key)
     expect(validate({[key]: '۹۰۰'} as any).errors).not.toHaveProperty(key)
+})
+
+describe('BUG-08 owner details', () => {
+    test.each(['123', '۱۲۳', '٠٩١٢', '08120000000', '091200000000', 'abcdefghijk'])('rejects malformed owner phone %s', ownerPhone => {
+        expect(validate({ownerPhone}).errors.ownerPhone).toBe('شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.')
+    })
+    test.each(['09120000000', '۰۹۱۲۰۰۰۰۰۰۰', '٠٩١٢٠٠٠٠٠٠٠', '+989120000000', '989120000000', '0912-000-0000'])('accepts server-supported phone %s', ownerPhone => {
+        expect(validate({ownerPhone}).errors).toEqual({})
+    })
+    test('respects optional and hidden owner fields while validating a supplied optional phone', () => {
+        expect(validate({ownerPhone: ''}, {ownerPhone: {required: false}}).errors).toEqual({})
+        expect(validate({ownerPhone: '123'}, {ownerPhone: {required: false}}).errors).toHaveProperty('ownerPhone')
+        expect(validate({ownerPhone: '123'}, {ownerPhone: {hidden: true}}).errors).toEqual({})
+        expect(validate({ownerName: '   '}).errors).toHaveProperty('ownerName')
+        expect(validate({ownerName: ''}, {ownerName: {required: false}}).errors).toEqual({})
+    })
 })

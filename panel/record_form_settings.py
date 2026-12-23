@@ -6,9 +6,9 @@ SECTIONS = {
     'request': {'base', 'financial', 'technical', 'applicant', 'description'},
 }
 DEFAULT_REQUIRED = {
-    'file': {'contractType', 'propertyType', 'city', 'address',
+    'file': {'contractType', 'propertyType', 'province', 'county', 'city', 'address',
              'area', 'ownerName', 'ownerPhone', 'totalPrice', 'mortgagePrice', 'monthlyRent'},
-    'request': {'contractType', 'propertyType', 'city'},
+    'request': {'contractType', 'propertyType', 'province', 'county', 'city'},
 }
 EDITABLE = BUILTINS | {
     'contractType', 'propertyType', 'status', 'priority', 'landUse', 'province', 'county',

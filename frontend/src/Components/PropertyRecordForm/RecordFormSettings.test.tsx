@@ -29,7 +29,7 @@ const configuration = {
 }
 
 function Form({mode}: {mode: FormKind}) {
-    const [property, setProperty] = useState({contractType: 'فروش', propertyType: 'آپارتمان', city: 'قم', address: 'نشانی نمونه',
+    const [property, setProperty] = useState({contractType: 'فروش', propertyType: 'آپارتمان', province: 'قم', county: 'قم', city: 'قم', address: 'نشانی نمونه',
         area: 90, totalPrice: 9000000, ownerName: 'مالک نمونه', ownerPhone: '09120000000'} as PropertyType)
     return <MemoryRouter>
         <PropertyRecordForm mode={mode} property={property} setProperty={setProperty} resource={mode === 'file' ? 'files' : 'requests'}/>
