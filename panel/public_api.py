@@ -30,6 +30,9 @@ def public_rows():
     )
     return PropertyRecord.objects.annotate(paid_promotion=Exists(promotions)).filter(
         publication_state='published', archived_at=None,
+    ).filter(
+        # Cancellation is independent of publication; legacy rows may have no status.
+        Q(data__status__isnull=True) | ~Q(data__status='کنسل شد'),
     ).exclude(office_id__in=paused_offices().values('office_id')).exclude(
         assigned_expert_id__in=paused_experts().values('pk'),
     ).annotate(_expert_membership=Exists(membership)).filter(
