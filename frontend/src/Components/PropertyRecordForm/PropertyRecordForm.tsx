@@ -23,6 +23,7 @@ import {AdTextStep} from './steps/AdTextStep'
 import {STEPS_BY_MODE, STEP_CONTENT_HEIGHT, MODE_TITLE} from './constants'
 import {RecordReview} from './RecordReview'
 import {recordSteps, recordErrorStep, type RecordStepId} from './recordSteps'
+import {recordValidation, recordValidationStep} from './recordValidation'
 import type {PropertyType, RecordMode} from './types'
 import './recordWorkflow.css'
 
@@ -63,6 +64,14 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
     const headingId = useId()
     const adContent = useRef<HTMLDivElement>(null)
     const heading = useRef<HTMLHeadingElement>(null), focusRequested = useRef(false)
+    const stepFields = useRef<HTMLFieldSetElement>(null)
+    const invalidField = useRef<string>()
+    const [validationAttempt, setValidationAttempt] = useState(0)
+    const [checkedSteps, setCheckedSteps] = useState<RecordStepId[]>([])
+    const validation = mode !== 'ad' && property ? recordValidation(property, mode, rules?.builtins || {}, settings.fields)
+        : {required: new Set<string>(), errors: {} as Record<string, string>}
+    const fieldStep = (key: string) => recordValidationStep(key, mode === 'request' ? 'request' : 'file')
+    const fieldErrors = Object.fromEntries(Object.entries(validation.errors).filter(([key]) => checkedSteps.includes(fieldStep(key))))
     const steps = useMemo(() => recordSteps(mode === 'request' ? 'request' : 'file', !!contractField?.hidden)
         .map(step => step.id === 'owner' && property?.contractType === 'رهن و اجاره' ? {...step, title:'اطلاعات موجر'} : step), [mode, contractField?.hidden, property?.contractType])
     const activeIndex = Math.max(0, steps.findIndex(step => step.id === activeId)), current = steps[activeIndex]
@@ -71,11 +80,34 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
         setVisited(previous => previous.includes(id) ? previous : [...previous, id])
         setActiveId(id)
     }, [])
+    const validateBefore = (target: number) => {
+        const ids = steps.slice(0, target).map(step => step.id)
+        setCheckedSteps(previous => Array.from(new Set([...previous, ...ids])))
+        const invalidStep = ids.find(id => Object.keys(validation.errors).some(key => fieldStep(key) === id))
+        const key = Object.keys(validation.errors).find(key => fieldStep(key) === invalidStep)
+        if (!key) return true
+        invalidField.current = key
+        setValidationAttempt(value => value + 1)
+        goToStep(invalidStep!)
+        return false
+    }
+    const navigateToStep = (id: RecordStepId) => {
+        const target = steps.findIndex(step => step.id === id)
+        if (target > activeIndex && !validateBefore(target)) return
+        goToStep(id)
+    }
     useEffect(() => {
         if (!focusRequested.current) return
         focusRequested.current = false
         heading.current?.focus({preventScroll: true})
     }, [activeId])
+    useEffect(() => {
+        const key = invalidField.current
+        if (!key || activeId !== recordValidationStep(key, mode === 'request' ? 'request' : 'file')) return
+        invalidField.current = undefined
+        const input = stepFields.current?.querySelector<HTMLElement>(`[data-record-field="${key}"] [role="combobox"], [data-record-field="${key}"] input:not([type="hidden"]), [data-record-field="${key}"] textarea`)
+        ;(input || heading.current)?.focus({preventScroll: true})
+    }, [activeId, validationAttempt, mode])
     useEffect(() => {
         const key = Object.keys(submission?.fieldErrors || {})[0]
         if (key && mode !== 'ad') goToStep(recordErrorStep(key, mode))
@@ -106,7 +138,8 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
     }
     const advance = () => {
         if (busy || (current.id === 'contract' && !property.contractType)) return
-        if (!last) goToStep(steps[activeIndex + 1].id)
+        if (!last) navigateToStep(steps[activeIndex + 1].id)
+        else if (!validateBefore(steps.length)) return
         else if (!submission?.disabled) void submission?.onSubmit()
     }
     const style = {
@@ -127,7 +160,7 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
             <LinearProgress variant="determinate" value={(activeIndex+1)/steps.length*100} aria-label="پیشرفت مراحل"/>
             <Stepper nonLinear activeStep={activeIndex} orientation={wide?'vertical':'horizontal'} aria-label={'مراحل '+name}>
                 {steps.map((step, index) => <Step key={step.id} completed={visited.includes(step.id) && index !== activeIndex}>
-                    <StepButton type="button" disabled={busy} onClick={() => goToStep(step.id)} aria-label={`مرحله ${index+1}: ${step.title}`} aria-current={index===activeIndex?'step':undefined}
+                    <StepButton type="button" disabled={busy} onClick={() => navigateToStep(step.id)} aria-label={`مرحله ${index+1}: ${step.title}`} aria-current={index===activeIndex?'step':undefined}
                         icon={<StepNumber active={index===activeIndex} completed={visited.includes(step.id)&&index!==activeIndex} icon={index+1}/>} optional={wide?<small>{visited.includes(step.id)&&index!==activeIndex?'مرور شد':step.hint}</small>:undefined}>{step.title}</StepButton>
                 </Step>)}
             </Stepper>
@@ -135,7 +168,8 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
         </aside>
         <section className="record-workflow-main" aria-labelledby={headingId}><header className="record-current-step"><div><span className="record-eyebrow">مرحله {(activeIndex+1).toLocaleString('fa-IR')} از {steps.length.toLocaleString('fa-IR')}</span><h2 id={headingId} ref={heading} tabIndex={-1}>{current.title}</h2><p>{current.hint}</p></div>{current.id!=='contract'&&!contractField?.hidden&&<Button type="button" disabled={busy} onClick={() => goToStep('contract')}>تغییر نوع معامله</Button>}</header>
             {submission?.error && <Alert severity="error" className="record-submit-error"><strong>{submission.error}</strong>{Object.entries(submission.fieldErrors || {}).map(([key,message]) => <Button key={key} type="button" color="inherit" onClick={() => goToStep(recordErrorStep(key,mode))}>{message}</Button>)}</Alert>}
-            <fieldset disabled={busy} className="record-step-fields"><FieldScope.Provider value={`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}><RecordFormScope.Provider value={rules ? {kind:mode,builtins:rules.builtins}:null}>
+            {Object.keys(fieldErrors).some(key => fieldStep(key) === current.id) && <Alert severity="error">برای ادامه، فیلدهای الزامی این مرحله را تکمیل کنید.</Alert>}
+            <fieldset ref={stepFields} disabled={busy} className="record-step-fields"><FieldScope.Provider value={`${mode}.${property.contractType==='رهن و اجاره'?'rent':'sale'}`}><RecordFormScope.Provider value={rules ? {kind:mode,builtins:rules.builtins,requiredFields:validation.required,errors:fieldErrors}:null}>
                 {content()}
                 {rules && current.section && <CustomTechnicalFields fields={rules.fields.filter(field => field.section===current.section)} {...stepProps}/>}
             </RecordFormScope.Provider></FieldScope.Provider></fieldset>

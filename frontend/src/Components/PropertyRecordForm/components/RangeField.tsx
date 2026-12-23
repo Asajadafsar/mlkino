@@ -9,6 +9,8 @@ export function RangeField({
     label,
     unit,
     helperText,
+    required = false,
+    error = false,
     formatThousands = true,
     property,
     setProperty,
@@ -18,6 +20,8 @@ export function RangeField({
     label: string
     unit?: string
     helperText?: string
+    required?: boolean
+    error?: boolean
     formatThousands?: boolean
 }) {
     const fromValue = (property as Record<string, unknown>)[`${baseName}From`] as number
@@ -30,7 +34,7 @@ export function RangeField({
                 p: 1.5,
                 pt: 1.25,
                 borderRadius: 2.5,
-                borderColor: 'divider',
+                borderColor: error ? 'error.main' : 'divider',
             }}
         >
             <Typography
@@ -50,6 +54,8 @@ export function RangeField({
                         setData={setProperty}
                         resource={resource}
                         label="از"
+                        required={required}
+                        error={error}
                         inputProps={{'aria-label':`حداقل ${label}${unit?` (${unit})`: ''}`}}
                         defaultValue={fromValue}
                         thousandSeparator={formatThousands}
@@ -68,6 +74,8 @@ export function RangeField({
                         setData={setProperty}
                         resource={resource}
                         label="تا"
+                        required={required}
+                        error={error}
                         inputProps={{'aria-label':`حداکثر ${label}${unit?` (${unit})`: ''}`}}
                         defaultValue={toValue}
                         thousandSeparator={formatThousands}
@@ -76,7 +84,7 @@ export function RangeField({
                     />
                 </Box>
             </Stack>
-            {helperText && <Typography variant="caption" color="text.secondary">{helperText}</Typography>}
+            {helperText && <Typography variant="caption" color={error ? 'error' : 'text.secondary'}>{helperText}</Typography>}
         </Paper>
     )
 }

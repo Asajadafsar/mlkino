@@ -1,0 +1,63 @@
+import {recordValidation} from './recordValidation'
+import type {BuiltinOverride} from '../../Core/RecordFormTypes'
+import type {PropertyType} from './types'
+
+const complete = {contractType: 'فروش', propertyType: 'آپارتمان', city: 'قم', address: 'نشانی',
+    area: 90, totalPrice: 9000000, ownerName: 'مالک نمونه', ownerPhone: '09120000000'} as PropertyType
+const validate = (values: Partial<PropertyType> = {}, overrides: Record<string, BuiltinOverride> = {}, kind: 'file' | 'request' = 'file', fields = {}) =>
+    recordValidation({...complete, ...values}, kind, overrides, fields)
+
+test.each(['contractType', 'propertyType', 'city', 'address', 'area', 'totalPrice', 'ownerName', 'ownerPhone'])('requires missing %s in file registration', key => {
+    for (const value of [undefined, null, '', ' \n\t ']) {
+        expect(validate({[key]: value}).errors).toHaveProperty(key)
+    }
+})
+
+test('request registration only requires fields configured for requests', () => {
+    const empty = {contractType: '', propertyType: '', city: '', address: '', area: undefined, totalPrice: undefined, ownerName: '', ownerPhone: ''}
+    expect(Object.keys(validate(empty, {}, 'request').errors).sort()).toEqual(['city', 'contractType', 'propertyType'])
+    expect(validate({address: '', ownerName: '', ownerPhone: ''}, {}, 'request').errors).toEqual({})
+})
+
+test.each(['file', 'request'] as const)('uses configured required province and county for %s', kind => {
+    expect(validate({province: '', county: ''}, {province: {required: true}, county: {required: true}}, kind).errors)
+        .toEqual({province: 'استان را انتخاب کنید.', county: 'شهرستان را انتخاب کنید.'})
+})
+
+test('respects optional, hidden, specific and legacy visibility settings', () => {
+    const empty = {area: undefined, ownerName: '', ownerPhone: '', address: '', city: ''}
+    expect(validate(empty, {area: {required: false}, ownerName: {hidden: true}, ownerPhone: {required: false}, city: {hidden: true}}, 'file', {'file.sale.address': false}).errors).toEqual({})
+    expect(validate(empty, {address: {hidden: false, label: 'نشانی دقیق'}}, 'file', {'file.sale.address': false}).errors.address).toBe('نشانی دقیق را وارد کنید.')
+})
+
+test.each([
+    ['رهن کامل', {mortgagePrice: 100}, ['mortgagePrice']],
+    ['اجاره کامل', {monthlyRent: 100}, ['monthlyRent']],
+    ['رهن و اجاره', {mortgagePrice: 100, monthlyRent: 0}, ['mortgagePrice', 'monthlyRent']],
+])('requires only active rental amounts for %s', (budgetType, prices, requiredPrices) => {
+    const result = validate({contractType: 'رهن و اجاره', budgetType: budgetType as string, ...(prices as object), totalPrice: undefined})
+    expect(result.errors).toEqual({})
+    expect(['totalPrice', 'mortgagePrice', 'monthlyRent'].filter(key => result.required.has(key))).toEqual(requiredPrices)
+})
+
+test('empty displayed rental fields block progression; explicitly entered zero is preserved', () => {
+    expect(validate({contractType: 'رهن و اجاره', mortgagePrice: 100}).errors).toHaveProperty('monthlyRent')
+    expect(validate({contractType: 'رهن و اجاره', mortgagePrice: 0, monthlyRent: 100}).errors).toEqual({})
+    expect(validate({contractType: 'رهن و اجاره', mortgagePrice: 0, monthlyRent: 0}).errors).toHaveProperty('mortgagePrice')
+})
+
+test('per-floor pricing moves required prices to technical fields and checks every floor', () => {
+    const building = {propertyType: 'ساختمان یکجا', totalPrice: undefined, totalFloor: 2, technical: {priceMode: 'floor', floorPrices: [500, null]}}
+    const incomplete = validate(building)
+    expect(incomplete.errors).toEqual({floorPrices: 'قیمت همهٔ طبقات را وارد کنید.'})
+    expect(incomplete.required.has('totalPrice')).toBe(false)
+    expect(validate({...building, technical: {...building.technical, floorPrices: [500, 700]}}).errors).toEqual({})
+    expect(validate({...building, totalFloor: undefined}).errors).toHaveProperty('totalFloor')
+    expect(validate(building, {priceMode: {hidden: true}}).errors).toHaveProperty('totalPrice')
+    expect(validate({...building, totalFloor: undefined}, {totalFloor: {hidden: true}}).errors).toHaveProperty('totalPrice')
+})
+
+test.each(['area', 'totalPrice'])('required %s must have a positive amount', key => {
+    expect(validate({[key]: 0}).errors).toHaveProperty(key)
+    expect(validate({[key]: '۹۰۰'} as any).errors).not.toHaveProperty(key)
+})

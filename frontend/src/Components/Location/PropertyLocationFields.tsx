@@ -41,13 +41,14 @@ export function PropertyLocationFields({property, setProperty, mode}: ModeStepPr
         !!property.city && showNeighborhood)
     const needsDistrict = showDistrict && !!districts.rows.length && !selectedDistricts.length
     const choice = (label: string, key: 'province' | 'county' | 'city', rows: Place[], disabled: boolean) =>
-        fields.visible(key) && <Autocomplete options={rows.map(row => row.name)} value={property[key] || null} disabled={disabled}
+        fields.visible(key) && <Autocomplete data-record-field={key} options={rows.map(row => row.name)} value={property[key] || null} disabled={disabled}
             onChange={(_, next) => setProperty(prev => ({
                 ...prev, [key]: next || '',
                 ...(key === 'province' ? {county: '', city: ''} : key === 'county' ? {city: ''} : {}),
                 district: mode === 'request' ? [] : '', neighborhood: mode === 'request' ? [] : '',
             }))} noOptionsText="موردی پیدا نشد"
-            renderInput={params => <TextField {...params} label={fields.label(key, label)} helperText={fields.hint(key)}/>}/>
+            renderInput={params => <TextField {...params} label={fields.label(key, label)} required={fields.required(key)}
+                error={Boolean(fields.error(key))} helperText={fields.error(key) || fields.hint(key)}/>}/>
     const error = provinces.error || counties.error || cities.error || districts.error || neighborhoods.error
 
     return <Box>
