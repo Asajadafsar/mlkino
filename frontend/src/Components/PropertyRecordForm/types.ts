@@ -46,7 +46,7 @@ export type PropertyType = {
     budgetType: string
     area: number
     totalPrice: number
-    pricePerMeter: number
+    pricePerMeter?: number
     rent: number
 
     mortgagePrice: number
