@@ -24,6 +24,7 @@ export default function InfiniteListingFeed({featured = false, kind = "file", la
     const controller = new AbortController();
     const filters = new URLSearchParams({page: String(page), page_size: String(PAGE_SIZE)});
     if (featured) filters.set("featured", "1");
+    else if (kind === "file") filters.set("featured", "0");
     getPublicFiles(apiOrigin(), filters.toString(), controller.signal, kind).then(result => {
       if (controller.signal.aborted) return;
       setItems(previous => [...previous, ...result.items.filter(item => !previous.some(old => old.id === item.id))]);

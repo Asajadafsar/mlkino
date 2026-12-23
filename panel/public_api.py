@@ -237,6 +237,7 @@ class PublicCatalogView(APIView):
             raise ValidationError({'ordering': 'روش مرتب‌سازی معتبر نیست.'})
         qs=public_rows().filter(kind=kind)
         if request.query_params.get('featured') in ('true','1'):qs=qs.filter(Q(featured=True) | Q(paid_promotion=True))
+        elif request.query_params.get('featured') in ('false','0'):qs=qs.filter(featured=False,paid_promotion=False)
         try:page=max(1,int(request.query_params.get('page',1)));size=min(60,max(1,int(request.query_params.get('page_size',24))))
         except ValueError:raise ValidationError('صفحه معتبر نیست.')
         filters={k:v for k,v in request.query_params.items() if k not in ('kind','featured','page','page_size','ordering') and v}
