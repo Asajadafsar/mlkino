@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   Box,
   Stack,
@@ -13,7 +13,8 @@ import SortIcon from "@mui/icons-material/Sort";
 import GridViewOutlinedIcon from "@mui/icons-material/GridViewOutlined";
 import TableRowsOutlinedIcon from "@mui/icons-material/TableRowsOutlined";
 
-export type SortValue = "newest" | "cheapest" | "expensive" | "popular";
+import type {PublicOrdering} from "../../Core/publicOrdering";
+export type SortValue = PublicOrdering;
 export type ViewValue = "list" | "grid";
 
 interface SortOption {
@@ -52,17 +53,10 @@ export default function FileToolbar({
   onSortChange,
   onViewChange,
 }: FileToolbarProps): React.JSX.Element {
-  // Controlled + Uncontrolled support
-  const [sort, setSort] = useState<SortValue>(sortValue ?? defaultSort);
-  const [view, setView] = useState<ViewValue>(viewValue ?? defaultView);
-
-  useEffect(() => {
-    if (sortValue !== undefined) setSort(sortValue);
-  }, [sortValue]);
-
-  useEffect(() => {
-    if (viewValue !== undefined) setView(viewValue);
-  }, [viewValue]);
+  const [localSort, setSort] = useState<SortValue>(defaultSort);
+  const [localView, setView] = useState<ViewValue>(defaultView);
+  const sort = sortValue ?? localSort;
+  const view = viewValue ?? localView;
 
   const handleSortChange = (newSort: SortValue): void => {
     if (sortValue === undefined) setSort(newSort);

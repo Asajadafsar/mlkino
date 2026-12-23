@@ -153,6 +153,56 @@ def filter_catalog(rows,params):
         rows=[r for r in rows if inside(r)]
     return rows
 
+PUBLIC_ORDERINGS = ('newest', 'cheapest', 'expensive')
+
+
+def ordering_amount(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        amount = Decimal(normalize(value).replace(',', '').replace('٬', '').replace('٫', '.'))
+    except (InvalidOperation, ValueError):
+        return None
+    return amount if amount.is_finite() and 0 <= amount <= Decimal('1e16') else None
+
+
+def public_price_key(row):
+    def component(key):
+        value = row.data.get(key)
+        if value in (None, '') and row.kind == 'request':
+            value = row.data.get(key + 'From')
+            if value in (None, ''):
+                value = row.data.get(key + 'To')
+        return ordering_amount(value)
+
+    if normalize(row.data.get('contractType')) in ('رهن و اجاره', 'اجاره'):
+        deposit, rent = component('mortgagePrice'), component('monthlyRent')
+        candidates = [deposit, rent]
+        if row.kind == 'request':
+            candidates += [ordering_amount(row.data.get(key)) for key in ('mortgagePriceTo', 'monthlyRentTo')]
+        if not any(value is not None and value > 0 for value in candidates):
+            return None
+        return (deposit or Decimal(0), rent or Decimal(0))
+    price = component('totalPrice')
+    upper = ordering_amount(row.data.get('totalPriceTo')) if row.kind == 'request' else None
+    return (price,) if price is not None and (price > 0 or upper is not None and upper > 0) else None
+
+
+def order_catalog(rows, ordering):
+    if ordering == 'newest':
+        return rows
+    priced, unpriced = [], []
+    for row in rows:
+        price = public_price_key(row)
+        if price is None:
+            unpriced.append(row)
+        else:
+            priced.append((price, row))
+    # The queryset is already newest-first; stable sorting preserves that tie-breaker.
+    priced.sort(key=lambda item: item[0], reverse=ordering == 'expensive')
+    return [row for _, row in priced] + unpriced
+
+
 class PublicMapView(APIView):
     permission_classes=[AllowAny];authentication_classes=[]
     def get(self,request):
@@ -182,16 +232,19 @@ class PublicCatalogView(APIView):
         if not pk:feature('files' if kind=='file' else 'requests')
         if pk:
             row=get_object_or_404(public_rows(),pk=pk);feature('files' if row.kind=='file' else 'requests');return envelope(public_serialize(row, request))
+        ordering = request.query_params.get('ordering') or 'newest'
+        if ordering not in PUBLIC_ORDERINGS:
+            raise ValidationError({'ordering': 'روش مرتب‌سازی معتبر نیست.'})
         qs=public_rows().filter(kind=kind)
         if request.query_params.get('featured') in ('true','1'):qs=qs.filter(Q(featured=True) | Q(paid_promotion=True))
         try:page=max(1,int(request.query_params.get('page',1)));size=min(60,max(1,int(request.query_params.get('page_size',24))))
         except ValueError:raise ValidationError('صفحه معتبر نیست.')
-        filters={k:v for k,v in request.query_params.items() if k not in ('kind','featured','page','page_size') and v}
+        filters={k:v for k,v in request.query_params.items() if k not in ('kind','featured','page','page_size','ordering') and v}
         # The home page must not deserialize the entire catalog to render 24 cards.
-        if not filters:
+        if not filters and ordering == 'newest':
             count=qs.count();rows=qs[(page-1)*size:page*size]
             return envelope({'results':[public_serialize(r, request) for r in rows],'total_results':count,'page':page,'page_size':size,'has_more':page*size<count})
-        rows=filter_catalog(list(qs),request.query_params)
+        rows=order_catalog(filter_catalog(list(qs),request.query_params), ordering)
         return envelope({'results':[public_serialize(r, request) for r in rows[(page-1)*size:page*size]],'total_results':len(rows),'page':page,'page_size':size,'has_more':page*size<len(rows)})
 
 def bookable_office_slots(slots):
