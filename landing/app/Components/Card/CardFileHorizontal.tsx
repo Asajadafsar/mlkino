@@ -584,7 +584,7 @@ export default function CardFileHorizontal({
             <Metric
               icon={<LayersRoundedIcon />}
               label="طبقه"
-              value={data.totalFloor ? formatNumber(data.totalFloor) : "نامشخص"}
+              value={data.floor != null ? formatNumber(data.floor) : "نامشخص"}
             />
           </Stack>
 
