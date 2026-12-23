@@ -106,7 +106,7 @@ def numeric(value,key):
 def filter_catalog(rows,params):
     search=normalize(params.get('search',''))
     if search:rows=[r for r in rows if search in normalize(' '.join(str(r.data.get(k,'')) for k in ('title','description','province','county','city','district','neighborhood','propertyType')))]
-    for key in ('propertyType','landUse','contractType','province','county','city','district','neighborhood','documentType','roomCount','buildYear','totalFloor','floor'):
+    for key in ('propertyType','landUse','contractType','province','county','city','district','neighborhood','documentType','roomCount','buildYear','totalFloor','floor','occupancyStatus'):
         transform = property_type if key == 'propertyType' else normalize
         wanted={transform(x) for x in params.get(key,'').split('|') if x}
         if wanted:
@@ -122,7 +122,8 @@ def filter_catalog(rows,params):
             except ValueError:raise ValidationError({key:'شناسه معتبر نیست.'})
             rows=[r for r in rows if (r.office_id if key=='office' else r.assigned_expert_id or r.created_by_id)==pk]
     if params.get('amenities'):
-        wanted=set(params['amenities'].split('|'));rows=[r for r in rows if wanted<=set(r.data.get('amenities',[]))]
+        wanted={normalize(value) for value in params['amenities'].split('|') if value}
+        rows=[r for r in rows if isinstance(r.data.get('amenities'), list) and wanted<={normalize(value) for value in r.data['amenities']}]
     if params.get('roomsFrom'):
         minimum = numeric(params['roomsFrom'], 'roomsFrom')
         rows = [row for row in rows if row.data.get('roomCount') is not None and numeric(row.data['roomCount'], 'roomCount') >= minimum]
