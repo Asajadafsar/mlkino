@@ -7,6 +7,33 @@ const complete = {contractType: 'فروش', propertyType: 'آپارتمان', pr
 const validate = (values: Partial<PropertyType> = {}, overrides: Record<string, BuiltinOverride> = {}, kind: 'file' | 'request' = 'file', fields = {}) =>
     recordValidation({...complete, ...values}, kind, overrides, fields)
 
+describe('BUG-11 requested budget ranges', () => {
+    const budgets = [['totalPrice', 'فروش', 'قیمت کل'], ['mortgagePrice', 'رهن و اجاره', 'قیمت رهن'], ['monthlyRent', 'رهن و اجاره', 'اجاره ماهانه']]
+    test.each(budgets)('rejects reversed %s for %s', (key, contractType, label) => {
+        for (const [minimum, maximum] of [[3000000000, 1000000000], ['۳۰۰۰۰۰۰۰۰۰', '۱۰۰۰۰۰۰۰۰۰'], ['٣٠٠٠٠٠٠٠٠٠', '١٠٠٠٠٠٠٠٠٠']]) {
+            expect(validate({contractType, [`${key}From`]: minimum, [`${key}To`]: maximum}, {}, 'request').errors[`${key}To`])
+                .toBe(`حداکثر ${label} نباید کمتر از حداقل باشد.`)
+        }
+    })
+    test.each(budgets)('preserves valid and optional %s bounds', (key, contractType) => {
+        for (const bounds of [{[`${key}From`]: 100, [`${key}To`]: 300}, {[`${key}From`]: 100, [`${key}To`]: 100},
+            {[`${key}From`]: 300}, {[`${key}To`]: 100}, {}, {[`${key}From`]: 0, [`${key}To`]: 100}]) {
+            expect(validate({contractType, ...bounds}, {}, 'request').errors).toEqual({})
+        }
+    })
+    test.each(budgets)('ignores hidden %s and ranges absent from the current form', (key, contractType) => {
+        const bounds = {[`${key}From`]: 300, [`${key}To`]: 100}
+        expect(validate({contractType, ...bounds}, {[key]: {hidden: true}}, 'request').errors).toEqual({})
+        expect(validate({contractType, ...bounds}, {}, 'request', {[`request.${contractType === 'فروش' ? 'sale' : 'rent'}.${key}`]: false}).errors).toEqual({})
+        expect(validate({contractType: contractType === 'فروش' ? 'رهن و اجاره' : 'فروش', ...bounds}, {}, 'request').errors).toEqual({})
+        expect(validate(bounds).errors).toEqual({})
+    })
+    test('uses the configured label for the budget error', () => {
+        expect(validate({totalPriceFrom: 300, totalPriceTo: 100}, {totalPrice: {label: 'بودجه خرید'}}, 'request').errors.totalPriceTo)
+            .toBe('حداکثر بودجه خرید نباید کمتر از حداقل باشد.')
+    })
+})
+
 describe('BUG-10 requested area range', () => {
     test.each([{areaFrom: 500, areaTo: 100}, {areaFrom: '۵۰۰', areaTo: '۱۰۰'}, {areaFrom: '٥٠٠', areaTo: '١٠٠'}])('rejects reversed area %j', values => {
         expect(validate(values as any, {}, 'request').errors.areaTo).toBe('حداکثر متراژ نباید کمتر از حداقل باشد.')
