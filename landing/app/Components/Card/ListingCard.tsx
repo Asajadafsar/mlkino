@@ -48,7 +48,7 @@ export default function ListingCard({ data, variant = "featured", mode = "file" 
       <div className={styles.cover}>
         <Link href={href} aria-label={title}><img {...responsiveImage(image, "(max-width: 600px) 48vw, 320px", data.image_variants)} alt={title} loading="lazy" decoding="async" /></Link>
         {variant !== "compact" && <>
-          <span className={`${styles.badge} ${isRequest ? styles.requestBadge : ""}`}>{isRequest ? <><AssignmentOutlined /> درخواست</> : <><WorkspacePremiumOutlined /> ویژه</>}</span>
+          {(isRequest || data.featured) && <span className={`${styles.badge} ${isRequest ? styles.requestBadge : ""}`}>{isRequest ? <><AssignmentOutlined /> درخواست</> : <><WorkspacePremiumOutlined /> ویژه</>}</span>}
           {!isRequest && <button type="button" className={styles.favorite} disabled={favoriteDisabled} aria-label={favorite ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={favorite} onClick={() => void toggleFavorite()}>{favorite ? <FavoriteRounded /> : <FavoriteBorderRounded />}</button>}
         </>}
       </div>
