@@ -6,10 +6,84 @@ jest.mock('react-redux',()=>({useDispatch:()=>jest.fn()}))
 jest.mock('../../Core/Request',()=>({__esModule:true,default:{get:jest.fn().mockResolvedValue({data:{data:{results:[]}}}),post:jest.fn()}}))
 import {fireEvent,render as renderUI,screen,within,waitFor} from '@testing-library/react'
 import {EstateActivityList} from './EstateActivityList'
+import {CurrentUserContext} from '../../Core/CurrentUser'
 function render(element: React.ReactElement) {return renderUI(<ThemeProvider theme={AppTheme}><MemoryRouter>{element}</MemoryRouter></ThemeProvider>)}
 const rows=[{id:1,file_name:'آپارتمان سالاریه',full_name:'علی',phone_number:'09120000001',date:'2026-08-15T12:00:00',description:'بازدید',status:'در حال پیگیری'},{id:2,file_name:'ویلای چمران',full_name:'مریم',date:'2026-08-15T12:00:00',description:'تماس',status:'انجام شده'}]
 jest.setTimeout(20000)
 beforeEach(()=>localStorage.clear())
+describe('BUG-12 contract amount', () => {
+ test.each(['1000000','1,250,000','1000000000'])('formats entered amount %s and submits a number without separators',async raw=>{
+  const save=jest.fn().mockResolvedValue(undefined)
+  render(<EstateActivityList kind="contracts" rows={[]} onRetry={jest.fn()} onSave={save}/>)
+  fireEvent.click(screen.getByRole('button',{name:/ثبت قرارداد جدید/}))
+  const dialog=within(await screen.findByRole('dialog',{name:'قرارداد جدید'}))
+  fireEvent.change(dialog.getByRole('textbox',{name:/نام ملک/}),{target:{value:'قرارداد مبلغ‌دار'}})
+  const amount=dialog.getByRole('textbox',{name:'مبلغ قرارداد'})
+  fireEvent.change(amount,{target:{value:raw}})
+  const value=Number(raw.replace(/,/g,''))
+  expect(amount).toHaveValue(value.toLocaleString('en-US'))
+  expect(amount).toHaveAttribute('type','text')
+  expect(dialog.getByText('تومان')).toBeVisible()
+  fireEvent.click(dialog.getByRole('button',{name:'ذخیره',exact:true}))
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({agreed_price:value})))
+ })
+ test.each([['agency','فروش'],['agency','رهن و اجاره'],['expert','فروش'],['expert','رهن و اجاره']])('%s cannot save a negative amount for %s', async (role, contractType) => {
+  const save=jest.fn()
+  render(<CurrentUserContext.Provider value={{user:{id:2,role} as any,setUser:jest.fn()}}><EstateActivityList kind="contracts" rows={[]} onRetry={jest.fn()} onSave={save}/></CurrentUserContext.Provider>)
+  fireEvent.click(screen.getByRole('button',{name:/ثبت قرارداد جدید/}))
+  const dialog=within(await screen.findByRole('dialog',{name:'قرارداد جدید'}))
+  fireEvent.change(dialog.getByRole('textbox',{name:/نام ملک/}),{target:{value:'قرارداد نمونه'}})
+  if(contractType!=='فروش'){
+   fireEvent.mouseDown(dialog.getByRole('combobox',{name:'نوع قرارداد'}))
+   fireEvent.click(screen.getByRole('option',{name:contractType}))
+  }
+  const amount=dialog.getByRole('textbox',{name:'مبلغ قرارداد'})
+  fireEvent.change(amount,{target:{value:'-100'}})
+  const button=dialog.getByRole('button',{name:'ذخیره',exact:true})
+  expect(button).toBeDisabled()
+  expect(amount).toHaveAttribute('aria-invalid','true')
+  expect(amount).toHaveAttribute('type','text')
+  expect(amount).toHaveAttribute('inputmode','decimal')
+  expect(dialog.queryByRole('spinbutton',{name:'مبلغ قرارداد'})).not.toBeInTheDocument()
+  expect(amount).toHaveAccessibleDescription('مبلغ قرارداد نمی‌تواند منفی باشد.')
+  fireEvent.click(button)
+  expect(save).not.toHaveBeenCalled()
+ })
+
+ test.each([0,125000,0.5])('correcting a negative amount to %s re-enables save and preserves the amount',async value=>{
+  const save=jest.fn().mockResolvedValue(undefined)
+  render(<EstateActivityList kind="contracts" rows={[]} onRetry={jest.fn()} onSave={save}/>)
+  fireEvent.click(screen.getByRole('button',{name:/ثبت قرارداد جدید/}))
+  const dialog=within(await screen.findByRole('dialog',{name:'قرارداد جدید'}))
+  fireEvent.change(dialog.getByRole('textbox',{name:/نام ملک/}),{target:{value:'قرارداد اصلاح‌شده'}})
+  const amount=dialog.getByRole('textbox',{name:'مبلغ قرارداد'})
+  fireEvent.change(amount,{target:{value:'-1'}})
+  expect(dialog.getByRole('button',{name:'ذخیره',exact:true})).toBeDisabled()
+  fireEvent.change(amount,{target:{value:String(value)}})
+  expect(amount).toHaveValue(value.toLocaleString('en-US',{maximumFractionDigits:2}))
+  expect(amount).toHaveAttribute('aria-invalid','false')
+  expect(dialog.queryByText('مبلغ قرارداد نمی‌تواند منفی باشد.')).not.toBeInTheDocument()
+  expect(dialog.getByRole('button',{name:'ذخیره',exact:true})).toBeEnabled()
+  fireEvent.click(dialog.getByRole('button',{name:'ذخیره',exact:true}))
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({file_name:'قرارداد اصلاح‌شده',agreed_price:value})))
+ })
+
+ test('editing an existing contract blocks negative amounts and submits the corrected value',async()=>{
+  const save=jest.fn().mockResolvedValue(undefined)
+  const row={id:71,file_name:'قرارداد موجود',description:'توضیحات حفظ‌شده',status:'فعال',agreed_price:1000}
+  render(<EstateActivityList kind="contracts" rows={[row]} onRetry={jest.fn()} onSave={save}/>)
+  fireEvent.click(screen.getByRole('button',{name:'ویرایش قرارداد موجود'}))
+  const dialog=within(await screen.findByRole('dialog',{name:'ویرایش'}))
+  const amount=dialog.getByRole('textbox',{name:'مبلغ قرارداد'})
+  expect(amount).toHaveValue('1,000')
+  fireEvent.change(amount,{target:{value:'-0.5'}})
+  expect(dialog.getByRole('button',{name:'ذخیره',exact:true})).toBeDisabled()
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.change(amount,{target:{value:'500'}})
+  fireEvent.click(dialog.getByRole('button',{name:'ذخیره',exact:true}))
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({id:71,agreed_price:500,description:'توضیحات حفظ‌شده'})))
+ })
+})
 test('follow-up reference view searches rows, opens details, and edits the selected record',async()=>{
  const save=jest.fn();render(<EstateActivityList onRetry={jest.fn()} kind="follow-ups" rows={rows} onSave={save}/>);
  expect(screen.getByRole('heading',{name:'مدیریت پیگیری‌ها'})).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'جستجو و فیلترها'}));fireEvent.change(screen.getByRole('textbox',{name:'جستجو در پیگیری‌ها…'}),{target:{value:'سالاریه'}});expect(screen.queryByText('ویلای چمران')).toBeNull();
