@@ -39,6 +39,52 @@ beforeEach(() => {
     URL.revokeObjectURL = jest.fn()
 })
 
+describe('BUG-11 requested budget ranges', () => {
+    test.each([
+        ['agency', 'فروش', 'totalPrice', 'قیمت کل'], ['expert', 'فروش', 'totalPrice', 'قیمت کل'], ['user', 'فروش', 'totalPrice', 'قیمت کل'],
+        ['expert', 'رهن و اجاره', 'mortgagePrice', 'قیمت رهن'], ['agency', 'رهن و اجاره', 'monthlyRent', 'اجاره ماهانه'],
+    ])('%s cannot advance with reversed %s budget (%s)', (role, contractType, key, label) => {
+        render(<Form mode="request" role={role} overrides={{contractType, [`${key}From`]: 3000000000, [`${key}To`]: 1000000000}}/>)
+        jump('متراژ و بودجه')
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'متراژ و بودجه', level: 2})).toBeVisible()
+        const maximum = screen.getByRole('textbox', {name: `حداکثر ${label} (تومان)`})
+        expect(maximum).toHaveAttribute('aria-invalid', 'true')
+        expect(maximum).toHaveFocus()
+        expect(maximum).toHaveAccessibleDescription(`حداکثر ${label} نباید کمتر از حداقل باشد.`)
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'متراژ و بودجه', level: 2})).toBeVisible()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+        fireEvent.change(maximum, {target: {value: '3000000000'}})
+        expect(screen.queryByText(`حداکثر ${label} نباید کمتر از حداقل باشد.`)).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'مشخصات فنی', level: 2})).toBeVisible()
+    })
+
+    test('reducing the minimum budget also clears the error without changing the maximum', () => {
+        render(<Form mode="request" overrides={{totalPriceFrom: 3000000000, totalPriceTo: 1000000000}}/>)
+        jump('مرور و ثبت')
+        fireEvent.change(screen.getByRole('textbox', {name: 'حداقل قیمت کل (تومان)'}), {target: {value: '1000000000'}})
+        expect(screen.queryByText('حداکثر قیمت کل نباید کمتر از حداقل باشد.')).not.toBeInTheDocument()
+        expect(screen.getByRole('textbox', {name: 'حداکثر قیمت کل (تومان)'})).toHaveValue('1,000,000,000')
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+    })
+
+    test('editing prevents a reversed budget and submits corrected bounds', async () => {
+        render(<Form mode="request" edit overrides={{totalPriceFrom: 1000000000, totalPriceTo: 3000000000}}/>)
+        jump('متراژ و بودجه')
+        fireEvent.change(screen.getByRole('textbox', {name: 'حداکثر قیمت کل (تومان)'}), {target: {value: '500000000'}})
+        jump('مرور و ثبت')
+        expect(screen.getByText('حداکثر قیمت کل نباید کمتر از حداقل باشد.')).toBeVisible()
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+        fireEvent.change(screen.getByRole('textbox', {name: 'حداکثر قیمت کل (تومان)'}), {target: {value: '4000000000'}})
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledWith('requests/37/', {data: expect.objectContaining({totalPriceFrom: 1000000000, totalPriceTo: '4000000000'})}))
+    })
+})
+
 describe('BUG-10 requested area range', () => {
     test.each([['agency', 'فروش'], ['agency', 'رهن و اجاره'], ['expert', 'فروش'], ['expert', 'رهن و اجاره'], ['user', 'فروش'], ['user', 'رهن و اجاره']])('%s cannot advance with area 500 to 100 for %s', (role, contractType) => {
         render(<Form mode="request" role={role} overrides={{contractType, areaFrom: 500, areaTo: 100}}/>)

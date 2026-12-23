@@ -52,10 +52,17 @@ export function recordValidation(property: PropertyType, kind: FormKind, builtin
             errors[key] = `${label} باید بزرگ‌تر از صفر باشد.`
         }
     }
-    if (kind === 'request' && visible('area') && !missing(property.areaFrom) && !missing(property.areaTo)
-        && Number.isFinite(amount(property.areaFrom)) && Number.isFinite(amount(property.areaTo))
-        && amount(property.areaFrom) > amount(property.areaTo)) {
-        errors.areaTo = 'حداکثر متراژ نباید کمتر از حداقل باشد.'
+    if (kind === 'request') {
+        const ranges = ['area', ...(rent ? ['mortgagePrice', 'monthlyRent'] : ['totalPrice'])]
+        for (const key of ranges) {
+            const minimum = property[`${key}From` as keyof PropertyType]
+            const maximum = property[`${key}To` as keyof PropertyType]
+            if (visible(key) && !missing(minimum) && !missing(maximum)
+                && Number.isFinite(amount(minimum)) && Number.isFinite(amount(maximum)) && amount(minimum) > amount(maximum)) {
+                const label = builtins[key]?.label?.trim() || labels[key]
+                errors[`${key}To`] = `حداکثر ${label} نباید کمتر از حداقل باشد.`
+            }
+        }
     }
     if (kind === 'file' && property.propertyType === 'آپارتمان' && visible('floor') && visible('totalFloor')
         && !missing(property.floor) && !missing(property.totalFloor)
