@@ -39,6 +39,49 @@ beforeEach(() => {
     URL.revokeObjectURL = jest.fn()
 })
 
+describe('BUG-09 floor validation', () => {
+    test.each([['agency', 'فروش'], ['agency', 'رهن و اجاره'], ['expert', 'فروش'], ['expert', 'رهن و اجاره']])('%s cannot advance with floor 8 of 3 for %s', (role, contractType) => {
+        render(<Form mode="file" role={role} overrides={{contractType, mortgagePrice: 1000000, monthlyRent: 0, floor: 8, totalFloor: 3}}/>)
+        jump('مشخصات فنی')
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'مشخصات فنی', level: 2})).toBeVisible()
+        const floor = screen.getByRole('textbox', {name: 'شماره طبقه'})
+        expect(floor).toHaveAttribute('aria-invalid', 'true')
+        expect(floor).toHaveFocus()
+        expect(screen.getByText('شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.')).toBeVisible()
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مشخصات فنی', level: 2})).toBeVisible()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+        fireEvent.change(floor, {target: {value: '3'}})
+        expect(screen.queryByText('شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.')).not.toBeInTheDocument()
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+    })
+
+    test('increasing the total floors also clears the error without changing the selected floor', () => {
+        render(<Form mode="file" overrides={{floor: 8, totalFloor: 3}}/>)
+        jump('مرور و ثبت')
+        fireEvent.change(screen.getByRole('textbox', {name: 'تعداد کل طبقات'}), {target: {value: '8'}})
+        expect(screen.queryByText('شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.')).not.toBeInTheDocument()
+        expect(screen.getByRole('textbox', {name: 'شماره طبقه'})).toHaveValue('8')
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'تصاویر و توضیحات', level: 2})).toBeVisible()
+    })
+
+    test('editing validates a reduced building height before submitting the correction', async () => {
+        render(<Form mode="file" edit overrides={{floor: 8, totalFloor: 8}}/>)
+        jump('مشخصات فنی')
+        fireEvent.change(screen.getByRole('textbox', {name: 'تعداد کل طبقات'}), {target: {value: '3'}})
+        jump('مرور و ثبت')
+        expect(screen.getByText('شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.')).toBeVisible()
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+        fireEvent.change(screen.getByRole('textbox', {name: 'شماره طبقه'}), {target: {value: '3'}})
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledWith('files/37/', {data: expect.objectContaining({floor: '3', totalFloor: '3'})}))
+    })
+})
+
 describe('BUG-08 owner phone validation', () => {
     test.each([['file', 'province', 'استان'], ['file', 'county', 'شهرستان'], ['request', 'province', 'استان'], ['request', 'county', 'شهرستان']])('%s requires %s by default', (mode, field, label) => {
         render(<Form mode={mode as 'file' | 'request'} overrides={{[field]: ''}}/>)
