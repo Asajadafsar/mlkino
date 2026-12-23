@@ -74,9 +74,12 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
         size={{ xs: 12, md: 8, lg: 9 }}
         rowSpacing={2}
         columnSpacing={1}
+        sx={{alignContent: "flex-start"}}
       >
         {configuredTitle && <Grid size={12}><Typography component="h1" variant="h5">{configuredTitle}</Typography></Grid>}
-        <FileToolbar sortValue={readPublicOrdering(params)} onSortChange={changeOrdering} total={total} from={properties.length ? (page - 1) * pageSize + 1 : 0} to={properties.length ? (page - 1) * pageSize + properties.length : 0}/>
+        <Grid size={12}>
+          <FileToolbar sortValue={readPublicOrdering(params)} onSortChange={changeOrdering} total={total} from={properties.length ? (page - 1) * pageSize + 1 : 0} to={properties.length ? (page - 1) * pageSize + properties.length : 0}/>
+        </Grid>
         {error && <Grid size={12}><Typography role="alert" color="error">{error}</Typography></Grid>}
         {properties.map((item) => (
           <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }} key={item.id}>

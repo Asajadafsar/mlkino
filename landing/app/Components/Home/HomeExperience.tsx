@@ -14,21 +14,14 @@ import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
 import SearchRounded from "@mui/icons-material/SearchRounded";
 import TuneRounded from "@mui/icons-material/TuneRounded";
-import {usePublicFiles} from "@/app/Core/usePublicFiles";
-import { formatNumber } from "../Card/cardFileUtils";
 import InfiniteListingFeed from "../Card/InfiniteListingFeed";
 import MapPreview from "./MapPreview";
-import LoadingView from "@/app/LoadingView";
 import {InputBase, Stack} from "@mui/material";
 import { CATEGORIES } from "./categories";
 import styles from "./home.module.css";
 import "swiper/css";
 import "swiper/css/a11y";
 import "swiper/css/free-mode";
-
-function requestBudget(value: number) {
-  return value >= 1_000_000_000 ? `${formatNumber(value / 1_000_000_000)} میلیارد` : `${formatNumber(value / 1_000_000)} میلیون`;
-}
 
 const SECTIONS = [
   { key: "vip", label: "فایل‌های ویژه", Icon: WorkspacePremiumOutlined },
@@ -46,7 +39,6 @@ export default function HomeExperience() {
   const brand = appearance.brand_name || "ملکینو";
   const [query, setQuery] = useState("");
   const [active, setActive] = useState("files");
-  const requests = usePublicFiles("page_size=12", "request");
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -112,10 +104,9 @@ export default function HomeExperience() {
         {active === "files" && <InfiniteListingFeed label="فهرست پیمایشی فایل‌های ملکی"/>}
         <Link className={styles.viewAll} href="/files">مشاهده همه فایل‌های ملکی <ArrowBackRounded /></Link>
       </section>
-      <section className={`${styles.panel} ${styles.requestsPanel}`} data-active={active === "requests"} aria-label="درخواست‌های ملکی">
+      <section className={styles.panel} data-active={active === "requests"} aria-label="درخواست‌های ملکی">
         <h2><AssignmentOutlined />{labelFor("home.latestRequests", "درخواست‌های ملکی")}</h2>
-        <div className={styles.requests}>{requests?.data?.items.map(item => <Link key={item.id} href={`/requests/${item.id}`} className={styles.request}><AssignmentOutlined /><div><h3>درخواست {["خرید", "فروش"].includes(item.contractType) ? "خرید" : "رهن"} {item.propertyType}</h3><p>{item.city} · {Array.isArray(item.neighborhood) ? item.neighborhood[0] : item.neighborhood}</p></div><span>تا {requestBudget(["خرید", "فروش"].includes(item.contractType) ? item.totalPriceTo || item.totalPrice : item.mortgagePriceTo || item.mortgagePrice)}</span></Link>)}</div>
-        {!requests?.data?.items.length && (requests ? <p role="status">{requests.error || "درخواست منتشرشده‌ای موجود نیست."}</p> : <LoadingView compact/>)}
+        {active === "requests" && <InfiniteListingFeed kind="request" label="فهرست کارتی درخواست‌های ملکی"/>}
         <Link className={styles.viewAll} href="/requests">مشاهده همه درخواست‌ها <ArrowBackRounded /></Link>
       </section>
     </div>
