@@ -52,6 +52,11 @@ export function recordValidation(property: PropertyType, kind: FormKind, builtin
             errors[key] = `${label} باید بزرگ‌تر از صفر باشد.`
         }
     }
+    if (kind === 'request' && visible('area') && !missing(property.areaFrom) && !missing(property.areaTo)
+        && Number.isFinite(amount(property.areaFrom)) && Number.isFinite(amount(property.areaTo))
+        && amount(property.areaFrom) > amount(property.areaTo)) {
+        errors.areaTo = 'حداکثر متراژ نباید کمتر از حداقل باشد.'
+    }
     if (kind === 'file' && property.propertyType === 'آپارتمان' && visible('floor') && visible('totalFloor')
         && !missing(property.floor) && !missing(property.totalFloor)
         && Number.isFinite(amount(property.floor)) && Number.isFinite(amount(property.totalFloor))

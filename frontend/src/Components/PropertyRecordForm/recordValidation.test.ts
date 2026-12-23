@@ -7,6 +7,21 @@ const complete = {contractType: 'فروش', propertyType: 'آپارتمان', pr
 const validate = (values: Partial<PropertyType> = {}, overrides: Record<string, BuiltinOverride> = {}, kind: 'file' | 'request' = 'file', fields = {}) =>
     recordValidation({...complete, ...values}, kind, overrides, fields)
 
+describe('BUG-10 requested area range', () => {
+    test.each([{areaFrom: 500, areaTo: 100}, {areaFrom: '۵۰۰', areaTo: '۱۰۰'}, {areaFrom: '٥٠٠', areaTo: '١٠٠'}])('rejects reversed area %j', values => {
+        expect(validate(values as any, {}, 'request').errors.areaTo).toBe('حداکثر متراژ نباید کمتر از حداقل باشد.')
+    })
+    test.each([{areaFrom: 100, areaTo: 500}, {areaFrom: 100, areaTo: 100}, {areaFrom: 500}, {areaTo: 100}, {}, {areaFrom: 0, areaTo: 100}])('preserves valid or optional area bounds: %j', values => {
+        expect(validate(values, {}, 'request').errors).toEqual({})
+    })
+    test('does not validate ranges absent from file forms or hidden in requests', () => {
+        const values = {areaFrom: 500, areaTo: 100}
+        expect(validate(values).errors).toEqual({})
+        expect(validate(values, {area: {hidden: true}}, 'request').errors).toEqual({})
+        expect(validate(values, {}, 'request', {'request.sale.area': false}).errors).toEqual({})
+    })
+})
+
 describe('BUG-09 floor bounds', () => {
     test.each([{floor: 8, totalFloor: 3}, {floor: '۸', totalFloor: '۳'}])('rejects floor above total: %j', values => {
         expect(validate(values as any).errors.floor).toBe('شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.')
