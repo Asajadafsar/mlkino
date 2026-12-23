@@ -40,10 +40,10 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
   const filters = catalogFilters(params, featured);
   const result = usePublicFiles(filters.toString(), kind, !queryError && !rangeError(params.get("areaFrom") || "", params.get("areaTo") || "") && !rangeError(params.get("priceFrom") || "", params.get("priceTo") || "", "قیمت"));
   const properties = result?.data?.items || [];
-  const total = result?.data?.count || 0;
+  const total = result?.data?.count;
   const pageSize = result?.data?.pageSize || 24;
   const page = Number(filters.get("page")) || 1;
-  const pages = Math.ceil(total / pageSize);
+  const pages = Math.ceil((total ?? 0) / pageSize);
   const change = (next: FilterState) => {
     if (rangeError(...next.areaRange)) {setDraft({source, value: next}); return;}
     let current = new URLSearchParams(window.location.search);
