@@ -4,6 +4,7 @@
 .cover img {display:block;width:100%;height:100%;aspect-ratio:1.7;object-fit:cover;transition:transform 250ms ease;}
 .badge {position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:3px;background:linear-gradient(120deg,#ffd300,#ffb500);border-radius:22px;padding:4px 10px;color:#152151;font-weight:800;font-size:12px;pointer-events:none;}
 .badge svg {font-size:17px;}
+.requestBadge {background:var(--mlkino-accent,#2159c4);color:var(--mlkino-button-text,#fff);}
 .favorite {position:absolute;left:8px;top:8px;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:12px;background:#ffffffed;color:#192657;cursor:pointer;}
 .favorite[aria-pressed=true]{color:#f23d66}
 .favorite svg{font-size:23px}
@@ -17,7 +18,7 @@
 .price{font-size:15px;font-weight:850;color:#075bff;overflow-wrap:anywhere;}
 .price span{font-size:12px;}
 .actions{display:grid;grid-template-columns:1.25fr 1fr;gap:8px;padding:0 4px 4px;}
-.actions button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:43px;border:0;border-radius:14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;}
+.actions button,.actions > a{display:flex;align-items:center;justify-content:center;gap:7px;min-height:43px;border:0;border-radius:14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;}
 .visit{background:linear-gradient(120deg,#ffc900,#ffa600);color:#10204a;box-shadow:0 4px 10px #ffbc0035;}
 .call{background:linear-gradient(120deg,#1388ff,#0058ff);color:white;box-shadow:0 4px 10px #0667ff25;}
 .actions svg{font-size:20px;}
@@ -59,5 +60,5 @@
  .related .cover img{min-height:120px;aspect-ratio:1;}
  .related .metrics{display:none;}
 }
-@media(max-width:359px){.featured .title{font-size:14px}.featured .price{font-size:12px}.featured .location,.featured .metrics{font-size:10px}.actions button{font-size:11px;gap:5px}.compact{grid-template-columns:68px minmax(0,1fr)}}
+@media(max-width:359px){.featured .title{font-size:14px}.featured .price{font-size:12px}.featured .location,.featured .metrics{font-size:10px}.actions button,.actions > a{font-size:11px;gap:5px}.compact{grid-template-columns:68px minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.cover img{transition:none}}
