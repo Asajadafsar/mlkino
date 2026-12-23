@@ -8,10 +8,15 @@ import {
   useTheme,
 } from "@mui/material";
 import React, { useState } from "react";
-import AdvancedFilterPanel from "./AdvancedFilterPanel";
+import AdvancedFilterPanel, {type FilterState} from "./AdvancedFilterPanel";
 import TuneIcon from "@mui/icons-material/Tune";
 
-export default function ResponsiveFilter({ desktopFrom = "md" }: { desktopFrom?: "md" | "lg" }) {
+export default function ResponsiveFilter({ desktopFrom = "md", value, onChange, onReset }: {
+  desktopFrom?: "md" | "lg";
+  value: FilterState;
+  onChange: (filters: FilterState) => void;
+  onReset: () => void;
+}) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down(desktopFrom));
   const [filterOpen, setFilterOpen] = useState(false);
@@ -49,15 +54,17 @@ export default function ResponsiveFilter({ desktopFrom = "md" }: { desktopFrom?:
           >
             <AdvancedFilterPanel
               embedded
+              value={value}
+              onChange={onChange}
+              onReset={onReset}
               onClose={() => setFilterOpen(false)}
-              onApply={() => setFilterOpen(false)}
             />
           </Drawer>
         </>
       ) : (
         <Grid size={desktopFrom === "lg" ? { lg: 4, xl: 3 } : { md: 4, lg: 3 }}>
           <Box sx={{ position: "sticky", top: 16 }}>
-            <AdvancedFilterPanel />
+            <AdvancedFilterPanel value={value} onChange={onChange} onReset={onReset}/>
           </Box>
         </Grid>
       )}

@@ -4,10 +4,11 @@ import {useEffect, useState} from "react";
 import {apiOrigin} from "./Session";
 import {getPublicFiles} from "./publicFiles";
 
-export function usePublicFiles(filters: string, kind: "file" | "request" = "file") {
+export function usePublicFiles(filters: string, kind: "file" | "request" = "file", enabled = true) {
   const [state, setState] = useState<{key: string; data?: Awaited<ReturnType<typeof getPublicFiles>>; error?: string}>();
   const key = `${kind}:${filters}`;
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     getPublicFiles(apiOrigin(), filters, controller.signal, kind).then(data => {
       if (!controller.signal.aborted) setState({key, data});
@@ -15,6 +16,6 @@ export function usePublicFiles(filters: string, kind: "file" | "request" = "file
       if (!controller.signal.aborted) setState({key, error: error.message});
     });
     return () => controller.abort();
-  }, [filters, key, kind]);
-  return state?.key === key ? state : undefined;
+  }, [filters, key, kind, enabled]);
+  return enabled && state?.key === key ? state : undefined;
 }

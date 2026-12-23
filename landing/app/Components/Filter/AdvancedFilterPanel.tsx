@@ -1,6 +1,6 @@
 'use client'
-import React, { useState } from 'react'
-import { Box, Button, Divider, IconButton, Slider, Typography } from '@mui/material'
+import React, {useState} from 'react'
+import { Box, Button, Divider, IconButton, Slider, TextField, Typography, Alert } from '@mui/material'
 import TuneIcon from '@mui/icons-material/Tune'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import CloseIcon from '@mui/icons-material/Close'
@@ -11,19 +11,10 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined'
 import BalconyIcon from '@mui/icons-material/Balcony'
 import DeckIcon from '@mui/icons-material/Deck'
 
-// ==================== انواع ====================
-type DealType = 'buy' | 'rent'
-type RoomCount = 'all' | '1' | '2' | '3' | '4+'
-type PropertyStatus = 'ready' | 'new' | 'fullRenovated' | 'empty'
-type AmenityKey = 'privateDeed' | 'elevator' | 'warehouse' | 'largeBalcony' | 'roofGarden'
-
-export interface FilterState {
-  dealType: DealType
-  areaRange: [number, number]
-  roomCount: RoomCount
-  amenities: Record<AmenityKey, boolean>
-  propertyStatus: PropertyStatus[]
-}
+import {AREA_MIN, AREA_MAX, sliderAreaValue, rangeError, type FilterState, type RoomCount, type AmenityKey, type PropertyStatus} from '../../Core/publicFilters'
+export {EMPTY_FILTERS} from '../../Core/publicFilters'
+export type {FilterState} from '../../Core/publicFilters'
+type DealType = FilterState['dealType']
 
 // ==================== ثابت‌ها ====================
 const BLUE = '#2159c4'
@@ -32,8 +23,6 @@ const INK = '#111827'
 const MUTED = '#6b7280'
 const FIELD = '#f1f3f6'
 
-const AREA_MIN = 30
-const AREA_MAX = 1000
 
 const toFa = (n: number | string) =>
   String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)])
@@ -52,33 +41,16 @@ const ROOMS: { key: RoomCount; label: string }[] = [
 ]
 
 const AMENITIES: { key: AmenityKey; label: string; icon: React.ElementType }[] = [
-  { key: 'privateDeed', label: 'پارکینگ سندی اختصاصی', icon: LocalParkingIcon },
-  { key: 'elevator', label: 'آسانسور نفربر / باربر', icon: ElevatorIcon },
-  { key: 'warehouse', label: 'انباری مجزا', icon: Inventory2OutlinedIcon },
-  { key: 'largeBalcony', label: 'بالکن بزرگ و کاربردی', icon: BalconyIcon },
-  { key: 'roofGarden', label: 'روف گاردن و فضاسازی', icon: DeckIcon },
+  { key: 'privateDeed', label: 'پارکینگ', icon: LocalParkingIcon },
+  { key: 'elevator', label: 'آسانسور', icon: ElevatorIcon },
+  { key: 'warehouse', label: 'انباری', icon: Inventory2OutlinedIcon },
+  { key: 'largeBalcony', label: 'بالکن', icon: BalconyIcon },
+  { key: 'roofGarden', label: 'روف گاردن', icon: DeckIcon },
 ]
 
-const STATUSES: { key: PropertyStatus; label: string }[] = [
-  { key: 'new', label: 'نوساز کلیدنخورده' },
-  { key: 'fullRenovated', label: 'بازسازی کامل' },
-  { key: 'empty', label: 'آماده تحویل و تخلیه' },
-  { key: 'ready', label: 'آماده سکونت' },
+const STATUSES: {key: PropertyStatus; label: string}[] = [
+  {key: 'empty', label: 'تخلیه'}, {key: 'owner', label: 'در اختیار مالک'}, {key: 'tenant', label: 'در اختیار مستأجر'},
 ]
-
-export const EMPTY_FILTERS: FilterState = {
-  dealType: 'buy',
-  areaRange: [AREA_MIN, AREA_MAX],
-  roomCount: 'all',
-  amenities: {
-    privateDeed: false,
-    elevator: false,
-    warehouse: false,
-    largeBalcony: false,
-    roofGarden: false,
-  },
-  propertyStatus: [],
-}
 
 // ==================== اجزای کمکی ====================
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -90,53 +62,29 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 type Props = {
-  initialFilters?: FilterState
-  resultCount?: number
-  onApply?: (filters: FilterState) => void
-  onClose?: () => void // فقط وقتی داخل Drawer است
-  embedded?: boolean // true = داخل Drawer (Bottom Sheet) موبایل
+  value: FilterState
+  onChange: (filters: FilterState) => void
+  onReset: () => void
+  onClose?: () => void
+  embedded?: boolean
+  hideArea?: boolean
+  hideRooms?: boolean
 }
 
-// ==================== کامپوننت اصلی ====================
-export default function AdvancedFilterPanel({
-  initialFilters,
-  resultCount = 124,
-  onApply,
-  onClose,
-  embedded = false,
-}: Props) {
-  const [filters, setFilters] = useState<FilterState>(initialFilters ?? {
-    dealType: 'buy',
-    areaRange: [85, 280],
-    roomCount: '2',
-    amenities: {
-      privateDeed: true,
-      elevator: true,
-      warehouse: true,
-      largeBalcony: false,
-      roofGarden: false,
-    },
-    propertyStatus: ['new'],
-  })
-
-  const set = <K extends keyof FilterState>(key: K, value: FilterState[K]) =>
-    setFilters((prev) => ({ ...prev, [key]: value }))
-
-  const toggleAmenity = (key: AmenityKey) =>
-    setFilters((prev) => ({
-      ...prev,
-      amenities: { ...prev.amenities, [key]: !prev.amenities[key] },
-    }))
-
-  const toggleStatus = (status: PropertyStatus) =>
-    setFilters((prev) => ({
-      ...prev,
-      propertyStatus: prev.propertyStatus.includes(status)
-        ? prev.propertyStatus.filter((s) => s !== status)
-        : [...prev.propertyStatus, status],
-    }))
-
-  const [minArea, maxArea] = filters.areaRange
+export default function AdvancedFilterPanel({value: filters, onChange, onReset, onClose, embedded = false, hideArea = false, hideRooms = false}: Props) {
+  const [sliderDraft, setSliderDraft] = useState<{source: string; range: FilterState['areaRange']} | null>(null)
+  const areaSource = JSON.stringify(filters.areaRange)
+  const set = <K extends keyof FilterState>(key: K, value: FilterState[K]) => {
+    setSliderDraft(null)
+    onChange({...filters, [key]: value})
+  }
+  const sliderRange = (value: number | number[]): FilterState['areaRange'] => {
+    const [from, to] = value as number[]
+    return [String(from), to === AREA_MAX ? '' : String(to)]
+  }
+  const toggleAmenity = (key: AmenityKey) => set('amenities', {...filters.amenities, [key]: !filters.amenities[key]})
+  const toggleStatus = (status: PropertyStatus) => set('propertyStatus', filters.propertyStatus.includes(status) ? filters.propertyStatus.filter(value => value !== status) : [...filters.propertyStatus, status])
+  const [minArea, maxArea] = sliderDraft?.source === areaSource ? sliderDraft.range : filters.areaRange
 
   return (
     <Box
@@ -183,7 +131,7 @@ export default function AdvancedFilterPanel({
 
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <Button
-              onClick={() => setFilters(EMPTY_FILTERS)}
+              onClick={() => {setSliderDraft(null); onReset()}}
               size="small"
               startIcon={<RefreshIcon sx={{ fontSize: '16px !important' }} />}
               sx={{
@@ -200,7 +148,7 @@ export default function AdvancedFilterPanel({
 
             {onClose && (
               <IconButton
-                onClick={onClose}
+                onClick={() => {setSliderDraft(null); onClose()}}
                 aria-label="بستن"
                 size="small"
                 sx={{ color: '#9ca3af', mx: 0.5 }}
@@ -261,7 +209,7 @@ export default function AdvancedFilterPanel({
         </Box>
 
         {/* ==================== محدوده متراژ ==================== */}
-        <Box>
+        {!hideArea && <Box>
           <Box
             sx={{
               display: 'flex',
@@ -276,14 +224,20 @@ export default function AdvancedFilterPanel({
               محدوده متراژ (مترمربع)
             </Typography>
             <Typography sx={{ fontWeight: 800, fontSize: '0.82rem', color: BLUE }}>
-              {toFa(minArea)} تا {toFa(maxArea)} متر
+              {minArea ? toFa(minArea) : 'بدون حداقل'} تا {maxArea ? toFa(maxArea) : 'بدون حداکثر'}
             </Typography>
           </Box>
 
+          <Box sx={{display: 'flex', gap: 1, mb: 2}}>
+            <TextField label="حداقل متراژ" value={minArea} type="text" size="small" onChange={event => set('areaRange', [event.target.value, maxArea])} error={Boolean(rangeError(minArea, maxArea))} slotProps={{htmlInput: {inputMode: 'decimal', 'aria-label': 'حداقل متراژ'}}}/>
+            <TextField label="حداکثر متراژ" value={maxArea} type="text" size="small" onChange={event => set('areaRange', [minArea, event.target.value])} error={Boolean(rangeError(minArea, maxArea))} slotProps={{htmlInput: {inputMode: 'decimal', 'aria-label': 'حداکثر متراژ'}}}/>
+          </Box>
+          {rangeError(minArea, maxArea) && <Alert severity="error">{rangeError(minArea, maxArea)}</Alert>}
           <Box sx={{ px: 1.5 }}>
             <Slider
-              value={filters.areaRange}
-              onChange={(_, v) => set('areaRange', v as [number, number])}
+              value={[sliderAreaValue(minArea, AREA_MIN), sliderAreaValue(maxArea, AREA_MAX)]}
+              onChange={(_, value) => setSliderDraft({source: areaSource, range: sliderRange(value)})}
+              onChangeCommitted={(_, value) => set('areaRange', sliderRange(value))}
               min={AREA_MIN}
               max={AREA_MAX}
               disableSwap
@@ -317,13 +271,13 @@ export default function AdvancedFilterPanel({
               +{toFa(AREA_MAX)} متر
             </Typography>
           </Box>
-        </Box>
+        </Box>}
 
         {/* ==================== تعداد اتاق خواب ==================== */}
-        <Box>
+        {!hideRooms && <Box>
           <SectionTitle>تعداد اتاق خواب</SectionTitle>
           <Box sx={{ display: 'flex', gap: 0.75 }}>
-            {ROOMS.map((item) => {
+            {(filters.roomCount !== 'all' && !ROOMS.some(room => room.key === filters.roomCount) ? [...ROOMS, {key: filters.roomCount, label: `${filters.roomCount.endsWith('+') ? 'حداقل ' : ''}${toFa(filters.roomCount.replace('+', ''))}`} ] : ROOMS).map((item) => {
               const active = filters.roomCount === item.key
               return (
                 <Button
@@ -349,7 +303,7 @@ export default function AdvancedFilterPanel({
               )
             })}
           </Box>
-        </Box>
+        </Box>}
 
         {/* ==================== امکانات رفاهی و ساختمان ==================== */}
         <Box>
@@ -418,7 +372,7 @@ export default function AdvancedFilterPanel({
 
         {/* ==================== وضعیت ملک ==================== */}
         <Box>
-          <SectionTitle>وضعیت ملک</SectionTitle>
+          <SectionTitle>وضعیت سکونت</SectionTitle>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
             {STATUSES.map((item) => {
               const active = filters.propertyStatus.includes(item.key)
@@ -455,39 +409,6 @@ export default function AdvancedFilterPanel({
         </Box>
       </Box>
 
-      {/* ==================== فوتر (ثابت) ==================== */}
-      <Box
-        sx={{
-          flexShrink: 0,
-          px: { xs: 2, sm: 2.5 },
-          pt: 1.5,
-          pb: 'calc(12px + env(safe-area-inset-bottom))',
-          borderTop: '1px solid #eef0f4',
-          backgroundColor: '#fff',
-        }}
-      >
-        <Button
-          variant="contained"
-          fullWidth
-          disableElevation
-          onClick={() => onApply?.(filters)}
-          sx={{
-            backgroundColor: BLUE,
-            color: '#fff',
-            fontWeight: 800,
-            fontSize: '0.9rem',
-            borderRadius: '10px',
-            py: 1.4,
-            boxShadow: '0 6px 16px rgba(33, 89, 196, 0.3)',
-            '&:hover': {
-              backgroundColor: '#1a4aa5',
-              boxShadow: '0 8px 20px rgba(33, 89, 196, 0.38)',
-            },
-          }}
-        >
-          اعمال فیلترها ({toFa(resultCount)} نتیجه)
-        </Button>
-      </Box>
     </Box>
   )
 }

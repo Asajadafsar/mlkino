@@ -79,7 +79,14 @@ export async function getPublicFiles(origin: string, filters: string, signal: Ab
   const params = new URLSearchParams(filters);
   params.set("kind", kind);
   const response = await fetch(`${origin}/api/panel/public/catalog/?${params}`, {signal, cache: "no-store"});
-  if (!response.ok) throw Error("دریافت فایل‌های ملکی انجام نشد.");
+  if (!response.ok) {
+    if (response.status === 400) {
+      const payload: unknown = await response.json().catch(() => null);
+      const messages = (value: unknown): string[] => typeof value === "string" ? [value] : Array.isArray(value) ? value.flatMap(messages) : value && typeof value === "object" ? Object.values(value).flatMap(messages) : [];
+      throw Error(messages(payload).slice(0, 3).join(" ") || "فیلترهای جستجو معتبر نیستند.");
+    }
+    throw Error("دریافت فایل‌های ملکی انجام نشد.");
+  }
   const data = (await response.json()).data as {results: CatalogFile[]; total_results: number; page_size: number};
   return {items: data.results.filter(row => row.kind === kind).map(toPublicFile), count: data.total_results, pageSize: data.page_size};
 }
