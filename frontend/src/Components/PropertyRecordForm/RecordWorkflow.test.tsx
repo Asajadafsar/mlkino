@@ -107,8 +107,8 @@ test('ordinary request creation keeps the pending-review publication state', asy
     await waitFor(() => expect(DataProvider.post).toHaveBeenCalledWith('requests/', {data: expect.objectContaining({publicationStatus: 'pending'})}))
 })
 
-function OwnerForm() {
-    const [property,setProperty] = useState<any>({...base, ownerName:undefined, ownerPhone:undefined})
+function OwnerForm({overrides = {}}: {overrides?: Partial<PropertyType>}) {
+    const [property,setProperty] = useState<any>({...base, ownerName:undefined, ownerPhone:undefined, ...overrides})
     return <MemoryRouter><CurrentUserContext.Provider value={{user:{role:'user',first_name:'مالک',last_name:'تست',phone:'09120000009'} as any,setUser:jest.fn()}}>
         <OwnersRequestCreate data={property} setData={setProperty}/><Location/>
     </CurrentUserContext.Provider></MemoryRouter>
@@ -126,6 +126,99 @@ test('owner can save a draft and submit the same record using profile contact de
     await waitFor(()=>expect(screen.getByTestId('location')).toHaveTextContent('/files'))
 })
 
+describe('all required stages', () => {
+    test.each([
+        ['file', 'city', 'مشخصات و موقعیت', 'شهر را انتخاب کنید.'],
+        ['request', 'city', 'مشخصات و موقعیت', 'شهر را انتخاب کنید.'],
+        ['file', 'area', 'اطلاعات مالی', 'متراژ را وارد کنید.'],
+        ['file', 'totalPrice', 'اطلاعات مالی', 'قیمت کل را وارد کنید.'],
+        ['file', 'ownerName', 'اطلاعات مالک', 'نام و نام خانوادگی مالک را وارد کنید.'],
+        ['file', 'ownerPhone', 'اطلاعات مالک', 'شماره موبایل مالک را وارد کنید.'],
+    ])('%s blocks missing %s before review', (mode, key, heading, message) => {
+        render(<Form mode={mode as 'file' | 'request'} overrides={{[key]: '   '} as Partial<PropertyType>}/>)
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: heading, level: 2})).toBeVisible()
+        expect(screen.getByText(message)).toBeVisible()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: heading, level: 2})).toBeVisible()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+    })
+
+    test('validates each stage on Next, permits correction and preserves previous values', () => {
+        render(<Form mode="file" overrides={{area: undefined, totalPrice: undefined, ownerName: '', ownerPhone: ''}}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'اطلاعات مالی', level: 2})).toBeVisible()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        const area = screen.getByRole('textbox', {name: 'متراژ (الزامی)'})
+        expect(area).toHaveAttribute('aria-invalid', 'true')
+        expect(area).toHaveFocus()
+        fireEvent.change(area, {target: {value: '90'}})
+        fireEvent.change(screen.getByRole('textbox', {name: 'قیمت کل (الزامی)'}), {target: {value: '9000000'}})
+        expect(screen.queryByText('متراژ را وارد کنید.')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'اطلاعات مالک', level: 2})).toBeVisible()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByText('نام و نام خانوادگی مالک را وارد کنید.')).toBeVisible()
+        fireEvent.change(screen.getByRole('textbox', {name: 'نام و نام خانوادگی مالک (الزامی)'}), {target: {value: 'مالک نمونه'}})
+        fireEvent.change(screen.getByRole('textbox', {name: 'شماره موبایل (الزامی)'}), {target: {value: '09120000000'}})
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+        jump('اطلاعات مالی')
+        expect(screen.getByRole('textbox', {name: 'متراژ (الزامی)'})).toHaveValue('90')
+    })
+
+    test('owner draft save remains available before required fields are filled', async () => {
+        ;(api.post as jest.Mock).mockResolvedValue({data:{data:{id:51}}})
+        render(<OwnerForm overrides={{address: '', city: '', area: undefined, totalPrice: undefined}}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره پیش‌نویس', exact: true}))
+        await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/owner-submissions/', expect.objectContaining({publicationStatus: 'draft'})))
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مشخصات و موقعیت', level: 2})).toBeVisible()
+    })
+
+    test.each(['file', 'request'] as const)('uses configured required county in %s and focuses its input', mode => {
+        ;(usePanelSettings as jest.Mock).mockReturnValue({settings: {...SETTINGS_DEFAULTS,
+            recordForms: {config: {[mode]: {'*': {builtins: {county: {required: true}}}}}}}})
+        render(<Form mode={mode} overrides={{county: ''}}/>)
+        jump('مرور و ثبت')
+        expect(screen.getByText('شهرستان را انتخاب کنید.')).toBeVisible()
+        const county = screen.getByRole('combobox', {name: 'شهرستان'})
+        expect(county).toBeRequired()
+        expect(county).toHaveAttribute('aria-invalid', 'true')
+        expect(county).toHaveFocus()
+    })
+
+    test('changing to full deposit stops requiring the hidden monthly rent field', () => {
+        render(<Form mode="file" overrides={{contractType: 'رهن و اجاره', mortgagePrice: undefined, monthlyRent: undefined}}/>)
+        jump('مرور و ثبت')
+        expect(screen.getByText('قیمت رهن را وارد کنید.')).toBeVisible()
+        expect(screen.getByText('اجاره ماهانه را وارد کنید.')).toBeVisible()
+        fireEvent.mouseDown(screen.getByRole('combobox', {name: 'نوع وضعیت بودجه'}))
+        fireEvent.click(screen.getByRole('option', {name: 'رهن کامل'}))
+        expect(screen.queryByRole('textbox', {name: 'اجاره ماهانه'})).not.toBeInTheDocument()
+        fireEvent.change(screen.getByRole('textbox', {name: 'قیمت رهن'}), {target: {value: '1000000'}})
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+    })
+
+    test('per-floor pricing validates the technical step without blocking the financial step', () => {
+        render(<Form mode="file" overrides={{propertyType: 'ساختمان یکجا', totalPrice: undefined, totalFloor: 2,
+            technical: {priceMode: 'floor', floorPrices: [500, null]}}}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.queryByRole('textbox', {name: 'قیمت کل (الزامی)'})).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'اطلاعات مالک', level: 2})).toBeVisible()
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مشخصات فنی', level: 2})).toBeVisible()
+        expect(screen.getByText('قیمت همهٔ طبقات را وارد کنید.')).toBeVisible()
+        const prices = screen.getAllByRole('spinbutton', {name: /قیمت طبقه/})
+        expect(prices[1]).toHaveAttribute('aria-invalid', 'true')
+        fireEvent.change(prices[1], {target: {value: '700'}})
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+    })
+})
+
 
 test('review calculates valid per-floor totals and preserves zero and false custom values', async()=>{
  const zero={id:'field_0000000000000041',label:'مقدار صفر',type:'integer',section:'technical',options:[],hint:'',unit:''}
@@ -136,4 +229,88 @@ test('review calculates valid per-floor totals and preserves zero and false cust
  expect(screen.getByText((1200).toLocaleString('fa-IR'))).toBeVisible()
  expect(screen.getByText('۰')).toBeVisible()
  expect(screen.getByText('خیر')).toBeVisible()
+})
+
+describe('required base fields (BUG-06)', () => {
+    test.each([['agency', 'فروش'], ['agency', 'رهن و اجاره'], ['expert', 'فروش'], ['expert', 'رهن و اجاره']])('%s cannot advance or jump to review without a property type and address (%s)', (role, contractType) => {
+        render(<Form mode="file" role={role} overrides={{contractType, propertyType: '', address: '   '}}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'مشخصات و موقعیت', level: 2})).toBeVisible()
+        expect(screen.getByText('نوع ملک را انتخاب کنید.')).toBeVisible()
+        expect(screen.getByText('آدرس را وارد کنید.')).toBeVisible()
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مشخصات و موقعیت', level: 2})).toBeVisible()
+        expect(screen.queryByRole('button', {name: 'ثبت فایل', exact: true})).not.toBeInTheDocument()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+    })
+
+    test('correcting missing fields clears the errors and permits continuing with the entered values', async () => {
+        render(<Form mode="file" overrides={{propertyType: '', address: ''}}/>)
+        jump('مرور و ثبت')
+        fireEvent.mouseDown(screen.getByRole('combobox', {name: 'نوع ملک (الزامی)'}))
+        fireEvent.click(screen.getByRole('option', {name: 'آپارتمان'}))
+        expect(screen.queryByText('نوع ملک را انتخاب کنید.')).not.toBeInTheDocument()
+        const address = screen.getByRole('textbox', {name: 'آدرس (الزامی)'})
+        expect(address).toHaveAttribute('aria-invalid', 'true')
+        fireEvent.change(address, {target: {value: 'خیابان نمونه، پلاک ۱۲'}})
+        expect(address).toHaveAttribute('aria-invalid', 'false')
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByRole('heading', {name: 'اطلاعات مالی', level: 2})).toBeVisible()
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button', {name: 'ثبت فایل', exact: true}))
+        await waitFor(() => expect(DataProvider.post).toHaveBeenCalledWith('files/', {data: expect.objectContaining({propertyType: 'آپارتمان', address: 'خیابان نمونه، پلاک ۱۲'})}))
+    })
+
+    test('jumping directly from contract selection cannot bypass the base fields', () => {
+        render(<Form mode="file" overrides={{contractType: '', propertyType: '', address: ''}}/>)
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'نوع معامله', level: 2})).toBeVisible()
+        fireEvent.click(screen.getByRole('button', {name: 'فروش', exact: true}))
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مشخصات و موقعیت', level: 2})).toBeVisible()
+        expect(screen.getByText('آدرس را وارد کنید.')).toBeVisible()
+        jump('نوع معامله')
+        expect(screen.getByRole('heading', {name: 'نوع معامله', level: 2})).toBeVisible()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+    })
+
+    test('editing an existing file cannot clear its address and proceed to review', () => {
+        render(<Form mode="file" edit/>)
+        jump('مرور و ثبت')
+        jump('مشخصات و موقعیت')
+        fireEvent.change(screen.getByRole('textbox', {name: 'آدرس (الزامی)'}), {target: {value: '\n\t '}})
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مشخصات و موقعیت', level: 2})).toBeVisible()
+        expect(screen.getByText('آدرس را وارد کنید.')).toBeVisible()
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+    })
+
+    test.each([{required: false}, {hidden: true}])('respects administrator overrides: %j', override => {
+        ;(usePanelSettings as jest.Mock).mockReturnValue({settings: {...SETTINGS_DEFAULTS,
+            recordForms: {config: {file: {'*': {builtins: {propertyType: override, address: {...override, hint: 'راهنمای آدرس'}}}}}}}})
+        render(<Form mode="file" overrides={{propertyType: '', address: ''}}/>)
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+        expect(screen.queryByText('آدرس را وارد کنید.')).not.toBeInTheDocument()
+    })
+
+    test('a configured hint cannot hide the required-field error', () => {
+        ;(usePanelSettings as jest.Mock).mockReturnValue({settings: {...SETTINGS_DEFAULTS,
+            recordForms: {config: {file: {'آپارتمان': {builtins: {address: {hint: 'نشانی دقیق ملک'}}}}}}}})
+        render(<Form mode="file" overrides={{address: ''}}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByText('آدرس را وارد کنید.')).toBeVisible()
+        expect(screen.getByRole('textbox', {name: 'آدرس (الزامی)'})).toHaveFocus()
+    })
+
+    test('requests require their property type but do not require a file address', () => {
+        render(<Form mode="request" overrides={{propertyType: '', address: ''}}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'مرحلهٔ بعد'}))
+        expect(screen.getByText('نوع ملک را انتخاب کنید.')).toBeVisible()
+        expect(screen.queryByText('آدرس را وارد کنید.')).not.toBeInTheDocument()
+        fireEvent.mouseDown(screen.getByRole('combobox', {name: 'نوع ملک (الزامی)'}))
+        fireEvent.click(screen.getByRole('option', {name: 'آپارتمان'}))
+        jump('مرور و ثبت')
+        expect(screen.getByRole('heading', {name: 'مرور و ثبت', level: 2})).toBeVisible()
+    })
 })

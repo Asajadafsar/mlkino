@@ -184,11 +184,12 @@ export function FileTechnicalFields({property, setProperty, request = false, hid
             const configured = presentation.field(key)
             const unit = configured?.unit?.trim() || (configured?.input === 'currency' ? 'تومان' : '')
             const title = presentation.label(key, label)
-            return <TextField key={key} label={unit ? `${title} (${unit})` : title} fullWidth
+            return <TextField key={key} data-record-field={key} label={unit ? `${title} (${unit})` : title} fullWidth
+                required={presentation.required(key)} error={Boolean(presentation.error(key))}
                 value={choices ? String(value) : persian(value)}
                 select={Boolean(choices)}
                 inputProps={choices ? undefined : {inputMode: kind === 'number' ? 'decimal' : 'numeric'}}
-                helperText={presentation.hint(key, !choices && value !== '' ? numberToPersianWords(String(value)) : undefined)}
+                helperText={presentation.error(key) || presentation.hint(key, !choices && value !== '' ? numberToPersianWords(String(value)) : undefined)}
                 onChange={event => {
                     const input = choices ? event.target.value : integer(event.target.value)
                     const valid = kind === 'number' ? /^[0-9]{0,15}(?:[.٫][0-9]{0,4})?$/ : /^[0-9]{0,15}$/
@@ -232,13 +233,17 @@ export function FileTechnicalFields({property, setProperty, request = false, hid
             {visible('unitAreas') && <Button disabled={unitAreas.length >= 100} onClick={() => update('unitAreas', [...unitAreas, {area: 0, count: 1}])}>افزودن گروه متراژ واحدها</Button>}
             {visible('unitAreas') && presentation.hint('unitAreas') &&
                 <Typography variant="caption">{presentation.hint('unitAreas')}</Typography>}
-            {!request && visible('floorPrices') && (property.contractType !== 'فروش' ||
+            <Stack gap={2} data-record-field="floorPrices">{!request && visible('floorPrices') && (property.contractType !== 'فروش' ||
                 (visible('priceMode') && details.priceMode === 'floor')) && Array.from({length: floorCount}, (_, index) => <TextField key={index}
+                required={presentation.required('floorPrices')}
+                error={Boolean(presentation.error('floorPrices')) && !(Number(prices[index]) > 0)}
                 fullWidth label={`${presentation.label('floorPrices', 'قیمت طبقهٔ')} ${(index + 1).toLocaleString('fa-IR')} (${presentation.field('floorPrices')?.unit || 'تومان'})`}
                 helperText={presentation.hint('floorPrices')}
                 type="number" value={prices[index] ?? ''} inputProps={{min: 1, step: 1}}
                 onChange={event => update('floorPrices', Array.from({length: floorCount}, (_, floor) =>
                     floor === index ? (event.target.value === '' ? null : Number(event.target.value)) : prices[floor] ?? null))}/>)}
+                {presentation.error('floorPrices') && <Typography color="error" variant="caption">{presentation.error('floorPrices')}</Typography>}
+            </Stack>
         </>}
     </Stack>
 }

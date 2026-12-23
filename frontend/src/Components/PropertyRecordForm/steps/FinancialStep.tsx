@@ -108,6 +108,7 @@ export function FinancialStep({property, setProperty, resource, mode}: ModeStepP
     const showMortgagePrice = !isMortgageRentFile || budgetType !== 'اجاره کامل'
     const presentation = useRecordFields()
     const priceByFloor = presentation.visible('priceMode') && presentation.visible('floorPrices') && mode === 'file' && property.propertyType === 'ساختمان یکجا' && property.technical?.priceMode === 'floor'
+        && (presentation.visible('totalFloor') || Number(property.totalFloor) > 0)
     const showMonthlyRent = !isMortgageRentFile || budgetType !== 'رهن کامل'
 
     return (

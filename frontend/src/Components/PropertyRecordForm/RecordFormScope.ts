@@ -3,7 +3,9 @@ import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import type {BuiltinOverride, FormKind} from '../../Core/RecordFormTypes'
 import {FieldScope, fieldVisible} from './FieldScope'
 
-export const RecordFormScope = createContext<{kind: FormKind; builtins: Record<string, BuiltinOverride>} | null>(null)
+export const RecordFormScope = createContext<{
+    kind: FormKind; builtins: Record<string, BuiltinOverride>; requiredFields?: ReadonlySet<string>; errors?: Record<string, string>;
+} | null>(null)
 
 export function useRecordFields() {
     const form = useContext(RecordFormScope)
@@ -13,7 +15,8 @@ export function useRecordFields() {
     return {
         form,
         field,
-        required: (key: string, fallback = false) => field(key)?.hidden !== true && (field(key)?.required ?? fallback),
+        required: (key: string, fallback = false) => form?.requiredFields?.has(key) ?? (field(key)?.hidden !== true && (field(key)?.required ?? fallback)),
+        error: (key: string) => form?.errors?.[key],
         visible: (key: string) => {
             return !(field(key)?.hidden ?? !fieldVisible(settings.fields, legacyScope, key))
         },
