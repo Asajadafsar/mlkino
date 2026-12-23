@@ -29,6 +29,13 @@ DIRECTIONS = {'شمال': 'شمالی', 'جنوب': 'جنوبی'}
 def normalize(value):
     return str('' if value is None else value).translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك−','01234567890123456789یک-')).replace('\u200c',' ').strip().lower()
 
+def record_code_id(value):
+    match = re.fullmatch(r'(?:mlk\s*-\s*)?([0-9]+)', normalize(value))
+    if not match:
+        return None
+    # Keep a canonical string so even an excessively long input needs no int conversion.
+    return match.group(1).lstrip('0') or '0'
+
 def property_type(value):
     normalized = normalize(value)
     return LEGACY_TYPES.get(normalized, normalized)
@@ -394,7 +401,10 @@ class PropertyListView(APIView):
         if audience: rows=[r for r in rows if r.data.get('requesterType','customer')==audience]
         search=normalize(params.get('search'))
         if search:
+            code_id = record_code_id(search)
             def searchable(row):
+                if code_id == str(row.pk):
+                    return True
                 values = [str(value) for key, value in row.data.items()
                           if key not in PARTY_IDS | {'images', 'virtualTourLink', 'privateDocuments', 'technicalCustom'}]
                 values.extend(str(entry) for entry in row.data.get('technicalCustom', {}).values()
@@ -415,7 +425,8 @@ class PropertyListView(APIView):
         if params.get('office'):
             rows = [row for row in rows if str(row.office_id) == params['office']]
         if params.get('recordId'):
-            rows = [row for row in rows if str(row.pk) == normalize(params['recordId'])]
+            code_id = record_code_id(params['recordId'])
+            rows = [row for row in rows if str(row.pk) == code_id]
         if params.get('creatorRoles'):
             roles = params['creatorRoles'].split('|')
             rows = [row for row in rows if row.created_by.role in roles]
