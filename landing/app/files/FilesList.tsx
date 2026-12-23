@@ -11,6 +11,8 @@ import { usePublicFiles } from "../Core/usePublicFiles";
 import ResponsiveFilter from "../Components/Filter/ResponsiveFilter";
 import {catalogFilters, expandedPublicParams, clearPublicFilters, readPublicFilters, withPublicFilters, rangeError, type FilterState} from "../Core/publicFilters";
 
+import {readPublicOrdering, withPublicOrdering, type PublicOrdering} from "../Core/publicOrdering";
+
 const FILTER_CHANGE = "mlkino:public-filter-change";
 function subscribeToFilters(listener: () => void) {
   window.addEventListener("popstate", listener);
@@ -51,6 +53,10 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
     setDraft({source: target, value: next});
     navigateFilters(target);
   };
+  const changeOrdering = (ordering: PublicOrdering) => {
+    const next = withPublicOrdering(new URLSearchParams(window.location.search), ordering);
+    navigateFilters(`${pathname}?${next}`);
+  };
   const reset = () => {
     const params = clearPublicFilters(new URLSearchParams(window.location.search));
     const target = `${pathname}?${params}`;
@@ -70,7 +76,7 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
         columnSpacing={1}
       >
         {configuredTitle && <Grid size={12}><Typography component="h1" variant="h5">{configuredTitle}</Typography></Grid>}
-        <FileToolbar total={total} from={properties.length ? (page - 1) * pageSize + 1 : 0} to={properties.length ? (page - 1) * pageSize + properties.length : 0}/>
+        <FileToolbar sortValue={readPublicOrdering(params)} onSortChange={changeOrdering} total={total} from={properties.length ? (page - 1) * pageSize + 1 : 0} to={properties.length ? (page - 1) * pageSize + properties.length : 0}/>
         {error && <Grid size={12}><Typography role="alert" color="error">{error}</Typography></Grid>}
         {properties.map((item) => (
           <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }} key={item.id}>

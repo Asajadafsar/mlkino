@@ -1,3 +1,4 @@
+import {readPublicOrdering} from './publicOrdering.ts';
 import {readPublicDeal, withPublicDeal, type PublicDeal} from './publicDealFilters.ts';
 
 export const AREA_MIN = 30;
@@ -72,6 +73,7 @@ export function catalogFilters(params: URLSearchParams, featured = false) {
   if (params.get('landSubtype')) next.set('landUse', params.get('landSubtype')!);
   if (params.get('q') || params.get('search')) next.set('search', params.get('q') || params.get('search')!);
   if (!next.has('roomsFrom') && params.get('rooms')) next.set('roomsFrom', params.get('rooms')!);
+  next.set('ordering', readPublicOrdering(params));
   if (featured) next.set('featured', '1');
   return next;
 }
