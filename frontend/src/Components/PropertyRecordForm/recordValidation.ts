@@ -52,6 +52,12 @@ export function recordValidation(property: PropertyType, kind: FormKind, builtin
             errors[key] = `${label} باید بزرگ‌تر از صفر باشد.`
         }
     }
+    if (kind === 'file' && property.propertyType === 'آپارتمان' && visible('floor') && visible('totalFloor')
+        && !missing(property.floor) && !missing(property.totalFloor)
+        && Number.isFinite(amount(property.floor)) && Number.isFinite(amount(property.totalFloor))
+        && amount(property.floor) > amount(property.totalFloor)) {
+        errors.floor = 'شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.'
+    }
     if (kind === 'file' && visible('ownerPhone') && !missing(property.ownerPhone)) {
         // Match the server's accepted digit, separator and country-prefix formats.
         let phone = latinDigits(String(property.ownerPhone)).trim().replace(/[ -]/g, '')

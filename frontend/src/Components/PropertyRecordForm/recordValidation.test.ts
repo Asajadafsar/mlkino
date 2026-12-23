@@ -7,6 +7,24 @@ const complete = {contractType: 'فروش', propertyType: 'آپارتمان', pr
 const validate = (values: Partial<PropertyType> = {}, overrides: Record<string, BuiltinOverride> = {}, kind: 'file' | 'request' = 'file', fields = {}) =>
     recordValidation({...complete, ...values}, kind, overrides, fields)
 
+describe('BUG-09 floor bounds', () => {
+    test.each([{floor: 8, totalFloor: 3}, {floor: '۸', totalFloor: '۳'}])('rejects floor above total: %j', values => {
+        expect(validate(values as any).errors.floor).toBe('شماره طبقه نباید بیشتر از تعداد کل طبقات باشد.')
+    })
+    test.each([{floor: 3, totalFloor: 3}, {floor: 0, totalFloor: 3}, {floor: -1, totalFloor: 3},
+        {floor: 0, totalFloor: 0}, {floor: undefined, totalFloor: 3}, {floor: 8, totalFloor: undefined}])('preserves valid or optional floor values: %j', values => {
+        expect(validate(values).errors).toEqual({})
+    })
+    test('does not block hidden fields, requests, or property types without a floor input', () => {
+        const values = {floor: 8, totalFloor: 3}
+        expect(validate(values, {floor: {hidden: true}}).errors).toEqual({})
+        expect(validate(values, {totalFloor: {hidden: true}}).errors).toEqual({})
+        expect(validate(values, {}, 'file', {'file.sale.floor': false}).errors).toEqual({})
+        expect(validate(values, {}, 'request').errors).toEqual({})
+        expect(validate({...values, propertyType: 'زمین'}).errors).toEqual({})
+    })
+})
+
 test.each(['contractType', 'propertyType', 'province', 'county', 'city', 'address', 'area', 'totalPrice', 'ownerName', 'ownerPhone'])('requires missing %s in file registration', key => {
     for (const value of [undefined, null, '', ' \n\t ']) {
         expect(validate({[key]: value}).errors).toHaveProperty(key)
