@@ -27,7 +27,7 @@ class GeographyAdminTests(TestCase):
         d=self.client.get('/panel/locations/',{**self.parent,'level':'district'}).data['data'];self.assertEqual(d['results'][0]['name'],'منطقه ویژه')
         self.assertEqual(self.client.get('/panel/locations/manage/',self.parent).status_code,403)
         self.assertEqual(self.client.put('/panel/locations/manage/',payload,format='json').status_code,403)
-        r=self.client.post('/panel/requests/',{'province':'قم','city':'قم','district':['منطقه ویژه'],'neighborhood':['محله تست'],'contractType':'فروش','propertyType':'آپارتمان'},format='json');self.assertEqual(r.status_code,201,r.data)
+        r=self.client.post('/panel/requests/',{'province':'قم','county':'قم','city':'قم','district':['منطقه ویژه'],'neighborhood':['محله تست'],'contractType':'فروش','propertyType':'آپارتمان'},format='json');self.assertEqual(r.status_code,201,r.data)
     def test_invalid_hierarchy_dangling_region_and_duplicate_are_rejected(self):
         d=self.client.get('/panel/locations/manage/',self.parent).data['data'];base={**self.parent,'revision':d['revision'],'districts':['منطقه ۱']}
         for rows in [[{'name':'محله','district':'منطقه ۹','streets':[]}],[{'name':'محله','district':'منطقه ۱','streets':[]}]*2]:

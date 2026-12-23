@@ -65,7 +65,7 @@ class PropertyAndGeographyTests(TestCase):
     def test_file_filters_intersect_and_signed_floor_round_trips_without_party_identifiers(self):
         agency = get_user_model().objects.create_user('09128888004', role='agency')
         self.client.force_authenticate(agency)
-        data = {'contractType': 'فروش', 'propertyType': 'آپارتمان', 'province': 'تهران', 'city': 'تهران',
+        data = {'contractType': 'فروش', 'propertyType': 'آپارتمان', 'province': 'تهران', 'county': 'تهران', 'city': 'تهران',
                 'district': 'منطقه ۴', 'neighborhood': 'تهرانپارس', 'area': 82, 'roomCount': 2,
                 'floor': '−۱', 'totalFloor': 3, 'buildYear': 1400, 'totalPrice': 1000000,
                 'address': 'نشانی آزمایشی', 'ownerName': 'مالک آزمایشی', 'ownerPhone': '09000876543',

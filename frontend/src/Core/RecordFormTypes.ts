@@ -9,9 +9,9 @@ export type FormRules = {builtins?: Record<string, BuiltinOverride>; fields?: Fo
 export type RecordFormConfig = Partial<Record<FormKind, Record<string, FormRules>>>
 
 export const DEFAULT_REQUIRED_FIELDS: Record<FormKind, string[]> = {
-    file: ['contractType', 'propertyType', 'city', 'address',
+    file: ['contractType', 'propertyType', 'province', 'county', 'city', 'address',
         'area', 'ownerName', 'ownerPhone', 'totalPrice', 'mortgagePrice', 'monthlyRent'],
-    request: ['contractType', 'propertyType', 'city'],
+    request: ['contractType', 'propertyType', 'province', 'county', 'city'],
 }
 const TEXT_FIELDS = ['address', 'bathroom', 'documentTypeOther', 'description', 'internalNote',
     'ownerName', 'customerName', 'ownerJob', 'customerJob']

@@ -13,7 +13,7 @@ class TechnicalFieldSettingsTests(TestCase):
         self.expert = User.objects.create_user('09120004122', role=User.Role.EXPERT)
         self.client = APIClient()
         self.file = {
-            'propertyType': 'آپارتمان', 'contractType': 'فروش', 'city': 'قم',
+            'propertyType': 'آپارتمان', 'contractType': 'فروش', 'province': 'قم', 'county': 'قم', 'city': 'قم',
             'address': 'نشانی آزمایشی', 'area': 90, 'totalPrice': 9000000,
             'ownerName': 'مالک نمونه', 'ownerPhone': '09120004123',
         }

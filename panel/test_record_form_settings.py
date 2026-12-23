@@ -9,7 +9,7 @@ class RecordFormSettingsTests(TestCase):
     settings_url = '/api/panel/settings/'
     file_url = '/api/panel/files/'
     request_url = '/api/panel/requests/'
-    base = {'propertyType': 'آپارتمان', 'contractType': 'فروش', 'city': 'قم'}
+    base = {'propertyType': 'آپارتمان', 'contractType': 'فروش', 'province': 'قم', 'county': 'قم', 'city': 'قم'}
     complete = {'address': 'نشانی آزمایشی', 'area': 90, 'totalPrice': 9000000,
                 'ownerName': 'مالک نمونه', 'ownerPhone': '09120004623'}
 
@@ -54,6 +54,7 @@ class RecordFormSettingsTests(TestCase):
             'contractType': {'hidden': True, 'defaultValue': 'رهن و اجاره'},
             'ownerPhone': {'hidden': True}, 'ownerName': {'required': False},
             'area': {'required': False}, 'address': {'hidden': True}, 'city': {'hidden': True},
+            'province': {'hidden': True}, 'county': {'hidden': True},
             'mortgagePrice': {'required': False}, 'monthlyRent': {'required': False},
         }}}})
         response = self.client.post(self.file_url, {}, format='json')

@@ -59,7 +59,7 @@ class PlatformSettingsTests(TestCase):
                                                           paid_until=timezone.now() + timedelta(days=30))
         self.assertEqual(self.client.get('/api/panel/requests/').status_code, 200)
         self.assertTrue(self.client.get('/api/panel/appearance/').data['data']['features']['requests'])
-        payload = {'propertyType': 'آپارتمان', 'contractType': 'فروش', 'city': 'قم', 'address': 'نشانی',
+        payload = {'propertyType': 'آپارتمان', 'contractType': 'فروش', 'province': 'قم', 'county': 'قم', 'city': 'قم', 'address': 'نشانی',
                    'area': 90, 'totalPrice': 9000000, 'ownerName': 'مالک نمونه', 'ownerPhone': '09120007199'}
         self.assertEqual(self.client.post('/api/panel/files/', payload, format='json').status_code, 201)
         self.assertEqual(self.client.post('/api/panel/files/', payload, format='json').status_code, 403)

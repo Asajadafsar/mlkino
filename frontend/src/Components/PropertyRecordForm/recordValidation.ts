@@ -52,6 +52,13 @@ export function recordValidation(property: PropertyType, kind: FormKind, builtin
             errors[key] = `${label} باید بزرگ‌تر از صفر باشد.`
         }
     }
+    if (kind === 'file' && visible('ownerPhone') && !missing(property.ownerPhone)) {
+        // Match the server's accepted digit, separator and country-prefix formats.
+        let phone = latinDigits(String(property.ownerPhone)).trim().replace(/[ -]/g, '')
+        if (phone.startsWith('+98')) phone = '0' + phone.slice(3)
+        else if (phone.startsWith('98') && phone.length === 12) phone = '0' + phone.slice(2)
+        if (!/^09[0-9]{9}$/.test(phone)) errors.ownerPhone = 'شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.'
+    }
     // A rental can have zero deposit or zero rent, but not both when a price is required.
     const rentalPrices = ['mortgagePrice', 'monthlyRent'].filter(key => required.has(key))
     if (rent && kind === 'file' && rentalPrices.length && !rentalPrices.some(key => amount(property[key as keyof PropertyType]) > 0)
