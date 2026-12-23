@@ -28,6 +28,22 @@ class PublicLiveFilterTests(TestCase):
         self.assertEqual(self.ids(areaFrom='200', areaTo='300'), {self.medium.pk})
         self.assertEqual(self.ids(areaFrom='1200'), set())
 
+    def test_totals_match_filtered_catalogs_and_do_not_depend_on_page_size(self):
+        for filters, expected in (({}, 3), ({'featured': '1'}, 1), ({'kind': 'request'}, 1)):
+            with self.subTest(filters=filters):
+                first = self.client.get('/api/panel/public/catalog/', {**filters, 'page_size': 1})
+                self.assertEqual(first.status_code, 200, first.data)
+                self.assertEqual(first.data['data']['total_results'], expected)
+                self.assertEqual(len(first.data['data']['results']), 1)
+                beyond = self.client.get('/api/panel/public/catalog/', {**filters, 'page_size': 1, 'page': expected + 1})
+                self.assertEqual(beyond.status_code, 200, beyond.data)
+                self.assertEqual(beyond.data['data']['results'], [])
+                self.assertEqual(beyond.data['data']['total_results'], expected)
+                empty = self.client.get('/api/panel/public/catalog/', {**filters, 'areaFrom': '1000000'})
+                self.assertEqual(empty.status_code, 200, empty.data)
+                self.assertEqual(empty.data['data']['results'], [])
+                self.assertEqual(empty.data['data']['total_results'], 0)
+
     def test_bedroom_exact_and_minimum(self):
         self.assertEqual(self.ids(roomCount='3'), {self.medium.pk})
         self.assertEqual(self.ids(roomsFrom='4'), {self.large.pk})

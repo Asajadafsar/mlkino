@@ -43,9 +43,9 @@ export interface FileToolbarProps {
 const toPersianDigits = (n: number): string => n.toLocaleString("fa-IR");
 
 export default function FileToolbar({
-  total = 1240,
-  from = 1,
-  to = 6,
+  total,
+  from = 0,
+  to = 0,
   defaultSort = "newest",
   defaultView = "grid",
   sortValue,
@@ -162,7 +162,7 @@ export default function FileToolbar({
           alignItems: "center",
         }}
       >
-        <Typography
+        {total !== undefined && <Typography
           variant="body2"
           sx={{ color: "text.secondary", whiteSpace: "nowrap", display: {xs: "none", lg: "block"} }}
         >
@@ -179,7 +179,7 @@ export default function FileToolbar({
             {toPersianDigits(total)}
           </Box>{" "}
           فایل
-        </Typography>
+        </Typography>}
 
         <ToggleButtonGroup
           value={view}
