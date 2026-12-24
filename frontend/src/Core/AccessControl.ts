@@ -1,6 +1,16 @@
 import {UserRole} from '../redux/RoleSlice'
 
-export function canAccessUserRoute(role: UserRole | string | null, pathname: string, permissions?: {can_finance?: boolean}) {
+export type FileCreationPermissions = {can_finance?: boolean; can_manage_files?: boolean}
+
+export function canCreatePropertyFile(role: UserRole | string | null, permissions?: FileCreationPermissions, features?: Record<string, boolean>) {
+    // Ordinary users submit an owner record through the separate owner-submission API.
+    return [UserRole.AGENCY, UserRole.EXPERT, UserRole.USER].includes(role as UserRole)
+        && (role !== UserRole.EXPERT || permissions?.can_manage_files !== false)
+        && features?.files !== false && features?.fileCreation !== false
+}
+
+export function canAccessUserRoute(role: UserRole | string | null, pathname: string, permissions?: FileCreationPermissions) {
+    if (/^\/files\/create\/?$/.test(pathname)) return canCreatePropertyFile(role, permissions)
     if (role === UserRole.SUPERADMIN && /^\/(files|requests|owners-requests|customers-requests|contracts|customers|owners)\/create\/?$/.test(pathname)) return false
     // This destination exposes only the coming-soon placeholder.
     if (/^\/advertisements(?:\/|$)/.test(pathname)) return role === UserRole.USER || role === UserRole.EXPERT || role === UserRole.AGENCY || role === UserRole.SUPERADMIN

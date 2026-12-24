@@ -1,5 +1,6 @@
 "use client";
 import {useLandingAppearance, useLandingLabel} from "../../Core/Appearance";
+import {canShowPropertySubmission} from "../../Core/submissionAccess";
 import {useLandingSession} from "../../Core/Session";
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
 
@@ -37,7 +38,7 @@ export default function DesktopNavbar() {
   const brandName = appearance.brand_name || "ملکینو";
   const navLabel = (href: string, fallback: string) => labelFor(`nav.${href.startsWith("https") ? (href.endsWith("support") ? "support" : "profile") : href.slice(1) || "home"}`, fallback);
   const pathname = usePathname();
-  const {user}=useLandingSession();
+  const {user,loading}=useLandingSession();
   const [cityOpen, setCityOpen] = useState(false);
   const [location, setLocation] = useState<LocationValue>({allIran:false,cities:[],provinces:[]});
   const count = location.cities.length + location.provinces.length;
@@ -55,7 +56,7 @@ export default function DesktopNavbar() {
         <button type="button" className={styles.cityButton} onClick={() => setCityOpen(true)} aria-label="انتخاب شهر"><span>{cityLabel}</span><KeyboardArrowDownRounded /></button>
         <nav className={styles.desktopLinks} aria-label="منوی اصلی سایت">{links.map(({ href, label }) => <Link key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</Link>)}</nav>
         <div className={styles.actions}>
-          <button type="button" className={styles.submitDesktop} onClick={event => setSubmitAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><AddRounded />{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}</button>
+          {canShowPropertySubmission(user?.role, loading) && <button type="button" className={styles.submitDesktop} onClick={event => setSubmitAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><AddRounded />{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}</button>}
           <Link href="https://mlkino.com/panel/support" className={styles.iconLink} aria-label="چت و تماس"><ChatBubbleOutlineRounded /></Link>
           <a href={PANEL_REMINDERS_URL} className={styles.iconLink} aria-label="یادآوری‌ها"><NotificationsNoneRounded /><span className={styles.notificationDot} /></a>
           <Link href="https://mlkino.com/panel" className={styles.account} aria-label="ملکینوی من">{user?.avatar?<img src={user.avatar} alt="عکس پروفایل" width={38} height={38} style={{borderRadius:"50%",objectFit:"cover"}}/>:<PersonOutlineRounded />}<span><strong>{labelFor("nav.profile", "ملکینوی من")}</strong><small>{cityLabel}</small></span><KeyboardArrowDownRounded /></Link>

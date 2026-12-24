@@ -1,6 +1,6 @@
 "use client";
 import {createContext,useCallback,useContext,useEffect,useState,type ReactNode} from "react";
-export type LandingUser={id:number;full_name:string;avatar:string|null;role_display:string};
+export type LandingUser={id:number;full_name:string;avatar:string|null;role_display:string;role:"user"|"agency"|"expert"|"superadmin"};
 type Session={user:LandingUser|null;loading:boolean};
 const SessionContext=createContext<Session>({user:null,loading:true});
 export function apiOrigin(){

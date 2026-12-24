@@ -1,3 +1,4 @@
+import {canCreatePropertyFile, type FileCreationPermissions} from '../../Core/AccessControl'
 import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
@@ -41,7 +42,7 @@ const addOptions = [
     },
 ]
 
-const NewActivity = () => {
+const NewActivity = ({permissions}: {permissions?: FileCreationPermissions}) => {
     const role=useSelector(selectRole)
     const {settings} = usePanelSettings()
     const labels = settings.presentation?.labels || {}
@@ -138,7 +139,7 @@ const NewActivity = () => {
                 <Divider />
 
                 <Stack p={0.75}>
-                    {addOptions.filter(item=>item.link==='users/create'?role==='superadmin':['agency','expert'].includes(role||'') && (item.link==='files/create' ? settings.features.fileCreation!==false && settings.features.files!==false : settings.features.requests!==false)).map((item) => (
+                    {addOptions.filter(item=>item.link==='users/create'?role==='superadmin':['agency','expert'].includes(role||'') && (item.link==='files/create' ? canCreatePropertyFile(role, permissions, settings.features) : settings.features.requests!==false)).map((item) => (
                         <MenuItem
                             key={item.link}
                             onClick={() =>

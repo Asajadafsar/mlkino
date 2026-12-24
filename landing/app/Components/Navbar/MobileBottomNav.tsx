@@ -1,5 +1,6 @@
 "use client";
 import {useLandingLabel} from "../../Core/Appearance";
+import {canShowPropertySubmission} from "../../Core/submissionAccess";
 import {useLandingSession} from "../../Core/Session";
 
 import { useEffect, useState } from "react";
@@ -16,7 +17,7 @@ type SubmitAnchor = { element: HTMLElement; pathname: string };
 export default function MobileBottomNav() {
   const labelFor = useLandingLabel();
   const pathname = usePathname();
-  const {user}=useLandingSession();
+  const {user,loading}=useLandingSession();
   const [menu, setMenu] = useState<SubmitAnchor | null>(null);
   const anchorEl = menu?.pathname === pathname ? menu.element : null;
   const selected = NAV_ITEMS.find(item => item.key !== "submit" && isNavActive(pathname, item.href))?.key ?? false;
@@ -37,7 +38,7 @@ export default function MobileBottomNav() {
   return <>
     <nav className={`landing-config-bottom ${styles.bottom}`} aria-label="ناوبری پایین صفحه">
       <BottomNavigation className={styles.bar} showLabels value={selected}>
-        {NAV_ITEMS.map(({ key, href, label, icon: Icon, activeIcon: ActiveIcon }) => {
+        {NAV_ITEMS.filter(item => item.key !== "submit" || canShowPropertySubmission(user?.role, loading)).map(({ key, href, label, icon: Icon, activeIcon: ActiveIcon }) => {
           if (key === "submit") return <BottomNavigationAction
             key={key}
             value={key}

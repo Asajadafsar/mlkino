@@ -43,7 +43,7 @@ export default function Appbar({drawerOpen, setDrawerOpen, user, collapsed = fal
             <IconButton className="panel-header-icon panel-header-menu" aria-label={mobile?'باز کردن منو':collapsed?'باز کردن سایدبار':'جمع کردن سایدبار'} aria-expanded={mobile?drawerOpen:!collapsed} onClick={()=>mobile?setDrawerOpen(!drawerOpen):onToggleCollapse?.()}><MenuRoundedIcon/></IconButton>
             <div className="panel-header-search"><AppbarSearch/></div>
             <div className="panel-header-actions">
-                <NewActivity/>
+                <NewActivity permissions={user.permissions}/>
                 {settings.features.chats&&<Tooltip title="گفتگوها و تماس‌ها"><IconButton className="panel-header-icon" aria-label="گفتگوها و تماس‌ها" onClick={()=>navigate('/chats')}><Badge badgeContent={unread.toLocaleString('fa-IR')} invisible={!unread} color="error"><ChatBubbleOutlineRoundedIcon/></Badge></IconButton></Tooltip>}
                 <Tooltip title="یادآوری‌ها"><IconButton className="panel-header-icon" aria-label="یادآوری‌ها" onClick={()=>navigate('/reminders')}><Badge badgeContent={remindersDue.toLocaleString('fa-IR')} invisible={!remindersDue} color="error"><NotificationsNoneRoundedIcon/></Badge></IconButton></Tooltip>
                 <AppbarProfile user={user}/>
