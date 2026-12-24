@@ -25,7 +25,7 @@ const addOptions = [
     {
         title: 'کاربر جدید',
         description: 'ایجاد حساب کاربری',
-        link: 'users/create',
+        link: 'users/user/create',
         icon: <PersonAddAltRoundedIcon />,
     },
     {
@@ -139,7 +139,7 @@ const NewActivity = ({permissions}: {permissions?: FileCreationPermissions}) => 
                 <Divider />
 
                 <Stack p={0.75}>
-                    {addOptions.filter(item=>item.link==='users/create'?role==='superadmin':['agency','expert'].includes(role||'') && (item.link==='files/create' ? canCreatePropertyFile(role, permissions, settings.features) : settings.features.requests!==false)).map((item) => (
+                    {addOptions.filter(item=>item.link==='users/user/create'?role==='superadmin':['agency','expert'].includes(role||'') && (item.link==='files/create' ? canCreatePropertyFile(role, permissions, settings.features) : settings.features.requests!==false)).map((item) => (
                         <MenuItem
                             key={item.link}
                             onClick={() =>

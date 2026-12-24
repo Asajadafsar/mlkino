@@ -298,6 +298,7 @@ export function Home(props) {
                         <Route path="users/agencies" element={<AgencyList />} />
                         <Route path="users/agencies/:id" element={<AgencyEdit />} />
                         {/* ...........user.......... */}
+                        <Route path="users/create" element={<Navigate to={{pathname: '/users/user/create', search: location.search, hash: location.hash}} replace/>}/>
                         <Route
                             path="users/user/create"
                             element={<CreateFormRoute>{props => <UsersCreate {...props}/>}</CreateFormRoute>}
