@@ -39,7 +39,7 @@ export function FilteredReportCard({title,kind,initialMetric='files'}:{title:str
  const filterCount=Object.values(filters).filter(Boolean).length
  const selection = report&&['compare','trend'].includes(kind)&&<Autocomplete multiple size="small" options={report.groups} value={report.groups.filter(row=>selected.includes(row.key))} getOptionLabel={row=>[row.label,row.context].filter(Boolean).join(' / ')} isOptionEqualToValue={(a,b)=>a.key===b.key} onChange={(_,value)=>setSelected(value.map(row=>row.key))} renderInput={params=><TextField {...params} placeholder="انتخاب محدوده‌ها برای مقایسه" inputProps={{...params.inputProps,'aria-label':'انتخاب محدوده‌ها برای مقایسه'}} helperText="چند محدوده را انتخاب کنید؛ نمودار حداکثر شش محدوده را نشان می‌دهد."/>}/>
  return <DashboardPanel title={title} label={title} className={'dash-filtered-report kind-'+kind}
-  description={kind==='market'?'بر اساس فایل‌های معتبر در محدوده مجاز':n(days)+' روز گذشته'}
+  description={kind==='market'?'بر اساس فایل‌های معتبر در محدوده مجاز':n(days)+' روز گذشته'+(kind==='trend'&&['files','requests'].includes(metric)?' · بدون بایگانی':'')}
   icon={kind==='advisors'?<EmojiEventsOutlined/>:kind==='distribution'?<LayersOutlined/>:<TrendingUp/>}
   loading={busy} error={error} onRetry={()=>setRetry(value=>value+1)}
   action={<Button color="primary" className="dash-report-filter-button" aria-label={'فیلتر '+title} onClick={()=>setFilterOpen(true)} startIcon={<Badge badgeContent={filterCount} color="primary"><FilterAltOutlined fontSize="small"/></Badge>}>فیلتر</Button>}>

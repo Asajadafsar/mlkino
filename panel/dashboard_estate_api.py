@@ -147,7 +147,7 @@ class DashboardEstateView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
         user=request.user;today=timezone.localdate();start=today-timedelta(days=29);previous=start-timedelta(days=30)
-        records=list(scope(user).select_related('created_by','office__agency_profile'));activities=list(visible(user).select_related('created_by','property','property__office'));people=get_user_model().objects.filter(role__in=['agency','expert','user']).select_related('agency_profile')
+        records=list(scope(user).filter(archived_at__isnull=True).select_related('created_by','office__agency_profile'));activities=list(visible(user).select_related('created_by','property','property__office'));people=get_user_model().objects.filter(role__in=['agency','expert','user']).select_related('agency_profile')
         admin = is_superadmin(user)
         if not admin:
             ids={user.pk}
