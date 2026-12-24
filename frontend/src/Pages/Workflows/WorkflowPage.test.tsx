@@ -35,7 +35,7 @@ test('favorites use the shared file card with property identity and read-only ac
  expect(within(card).getByRole('button',{name:'علاقه‌مندی MLK-00031'})).toHaveAttribute('aria-pressed','true')
  expect(within(card).queryByRole('button',{name:/ویرایش|آرشیو/})).not.toBeInTheDocument()
  fireEvent.click(within(card).getByRole('button',{name:'مشاهده آپارتمان دلخواه'}))
- expect(screen.getByTestId('location')).toHaveTextContent('/files?demo=0&detail=31')
+ expect(screen.getByTestId('location')).toHaveTextContent('/files?detail=31')
 })
 test('removing a favorite refreshes the list only after successful removal',async()=>{
  (api.get as jest.Mock).mockResolvedValueOnce(response([favorite])).mockResolvedValue(response([]));show('favorites','user')
@@ -55,5 +55,5 @@ test('failed favorite removal keeps the card and displays the error',async()=>{
 test('favorite sharing provides the property link when clipboard is unavailable',async()=>{
  (api.get as jest.Mock).mockResolvedValue(response([favorite]));show('favorites','user')
  fireEvent.click(await screen.findByRole('button',{name:'اشتراک آپارتمان دلخواه'}))
- expect(await screen.findByRole('textbox',{name:'پیوند فایل'})).toHaveValue('آپارتمان دلخواه\nhttp://localhost/files?demo=0&detail=31')
+ expect(await screen.findByRole('textbox',{name:'پیوند فایل'})).toHaveValue('آپارتمان دلخواه\nhttp://localhost/files?detail=31')
 })

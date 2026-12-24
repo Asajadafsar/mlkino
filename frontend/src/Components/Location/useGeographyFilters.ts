@@ -15,11 +15,10 @@ export function geographyPatch(level:GeographyLevel,value:string){
     return {...Object.fromEntries(geographyLevels.slice(geographyLevels.indexOf(level)+1).map(key=>[key,''])),[level]:value}
 }
 
-export function useGeographyFilters(values:Record<string,string>, demo=false){
+export function useGeographyFilters(values:Record<string,string>){
     const scope=JSON.stringify(Object.fromEntries(geographyLevels.slice(0,-1).map(level=>[level,values[level]||''])))
     const [state,setState]=useState<{scope:string;options:Partial<Record<GeographyLevel,string[]>>;error:string}>()
     useEffect(()=>{
-        if(demo) return
         const controller=new AbortController()
         const parents:Record<string,string>=JSON.parse(scope)
         Promise.allSettled(geographyLevels.map(async(level,index)=>{
@@ -36,7 +35,6 @@ export function useGeographyFilters(values:Record<string,string>, demo=false){
             })
         })
         return ()=>controller.abort()
-    },[scope,demo])
-    if(demo) return {options:{province:['قم'],county:['قم'],city:['قم'],district:['منطقه ۳'],neighborhood:['امام خمینی']},error:''}
+    },[scope])
     return state?.scope===scope?state:{options:{province:state?.options.province||[]},error:''}
 }

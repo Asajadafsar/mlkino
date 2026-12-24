@@ -46,7 +46,7 @@ export function DashboardRecent({data,files=[],requests=[],hideSummary=false,loa
  const contracts=data?.recent_contracts||[],totalValue=contracts.reduce((sum,row)=>sum+Number(row.agreed_price||0),0)
  return <><section className="dashboard-recent-grid">
  <DashboardTableCard title="جدیدترین درخواست‌ها" icon={<AssignmentOutlined/>} to="/requests" rows={requests} loading={loading} error={errors?.requests} onRetry={onRetry} columns={[
-  {key:'property',title:'درخواست',render:row=><Link to={'/requests?demo=0&detail='+row.id}>{row.propertyType||'ملک'}</Link>},
+  {key:'property',title:'درخواست',render:row=><Link to={'/requests?detail='+row.id}>{row.propertyType||'ملک'}</Link>},
   {key:'transaction',title:'معامله',render:row=>row.contractType||'—'},
   {key:'requester',title:'متقاضی',render:row=>row.requesterName||'—'},
   {key:'date',title:'تاریخ',render:row=>estateDate(row.created_at)},
@@ -58,7 +58,7 @@ export function DashboardRecent({data,files=[],requests=[],hideSummary=false,loa
   {key:'date',title:'تاریخ',render:row=>estateDate(row.created_at)},
  ]}/>
  <DashboardTableCard title="جدیدترین املاک ثبت‌شده" icon={<HomeOutlined/>} to="/files" rows={files} loading={loading} error={errors?.files} onRetry={onRetry} columns={[
-  {key:'property',title:'ملک',render:row=><Link to={'/files?demo=0&detail='+row.id} title={fileTitle(row)}>{fileTitle(row)}</Link>},
+  {key:'property',title:'ملک',render:row=><Link to={'/files?detail='+row.id} title={fileTitle(row)}>{fileTitle(row)}</Link>},
   {key:'location',title:'محله',render:row=>row.neighborhood||row.city||'—'},
   {key:'price',title:'قیمت / رهن (تومان)',render:row=>row.totalPrice?n(Number(row.totalPrice)):row.mortgagePrice?n(Number(row.mortgagePrice)):'توافقی'},
   {key:'date',title:'تاریخ ثبت',render:row=>estateDate(row.created_at)},

@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {useEffect, useState} from 'react'
 import {Alert, Button, Checkbox, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography} from '@mui/material'
 import api from '../../Core/Request'
@@ -130,7 +131,7 @@ export default function SmsMonitoring() {
             {snapshot.history.length ? snapshot.history.map((event, index) =>
                 <Typography key={index}>{date(event.created_at)} · {names[event.provider]} · {outcomes[event.outcome]}
                     {event.test && ' · آزمایشی'}{event.reason && <> · <bdi>{event.reason}</bdi></>}</Typography>)
-                : <Typography>رویدادی ثبت نشده است.</Typography>}
+                : <ListEmptyState title="رویدادی ثبت نشده است." compact/>}
         </Paper>}
     </Stack>
 }

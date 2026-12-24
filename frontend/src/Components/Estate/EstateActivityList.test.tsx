@@ -142,7 +142,7 @@ test('follow-up details group notes and contact data and preserve protected atta
  expect(detail.getByText('اولویت فوری')).toBeVisible()
  for(const value of [row.result,row.statusDescription,row.notes])expect(detail.getByText(value)).toBeVisible()
  expect(detail.getByRole('link',{name:'تماس با مشتری'})).toHaveAttribute('href','tel:09120000001')
- expect(detail.getByRole('link',{name:'مشاهده ملک مرتبط'})).toHaveAttribute('href','/files?demo=0&detail=31')
+ expect(detail.getByRole('link',{name:'مشاهده ملک مرتبط'})).toHaveAttribute('href','/files?detail=31')
  expect(detail.getByRole('link',{name:'دریافت پیوست'}).getAttribute('href')).toContain('/workflows/activities/15/attachment/')
  fireEvent.click(detail.getByRole('button',{name:'اطلاعات ثبت و موارد تکمیلی'}))
  expect(detail.getByText('شناسه دفتر')).toBeVisible()

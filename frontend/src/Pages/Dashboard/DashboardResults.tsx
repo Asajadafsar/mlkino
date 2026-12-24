@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {propertyResultHref} from './propertyBrowse'
 import {Button, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography} from '@mui/material'
 import {Link} from 'react-router-dom'
@@ -8,14 +9,14 @@ export const layerLabels: Record<string, string> = {
     agencies: 'دفاتر املاک', experts: 'کارشناسان', users: 'کاربران',
 }
 
-export default function DashboardResults({rows, demo, total, onSelect}: {rows: CityPoint[]; demo: boolean; total: number; onSelect?: (point:CityPoint)=>void}) {
-    if (!rows.length) return <Typography sx={{p: 2}}>موردی با فیلترهای انتخاب‌شده پیدا نشد.</Typography>
+export default function DashboardResults({rows, total, onSelect}: {rows: CityPoint[]; total: number; onSelect?: (point:CityPoint)=>void}) {
+    if (!rows.length) return <ListEmptyState title="موردی با فیلترهای انتخاب‌شده پیدا نشد."/>
     return <Stack spacing={1}>
         <TableContainer>
             <Table size="small">
                 <TableHead><TableRow>{['عنوان', 'نوع', 'محدوده', 'دفتر', 'حضور', 'جزئیات'].map(label => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead>
                 <TableBody>{rows.map(row => {
-                    const route = demo ? undefined : propertyResultHref(row)
+                    const route = propertyResultHref(row)
                     return <TableRow key={row.kind + '-' + row.id}>
                         <TableCell>{route ? row.public ? <a href={route}>{row.title}</a> : <Link to={route}>{row.title}</Link> : row.title}</TableCell>
                         <TableCell>{layerLabels[row.kind || '']}</TableCell>

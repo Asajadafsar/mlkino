@@ -14,7 +14,7 @@ export type CityPoint = {
 
 const precisionLabels: Record<string, string> = {
     city: 'مرکز تقریبی شهر', district: 'محدوده تقریبی منطقه', neighborhood: 'محدوده تقریبی محله',
-    record: 'موقعیت ثبت‌شده', demo: 'موقعیت نمونه',
+    record: 'موقعیت ثبت‌شده',
 }
 const iran: L.LatLngExpression = [34.2, 51.5]
 
@@ -93,7 +93,7 @@ export default function DashboardMap({points, onSelect, matching, mapped, onExpa
                     status.textContent = point.online ? 'آنلاین' : 'آفلاین'
                     popup.append(status)
                 }
-                if (point.precision !== 'demo') {
+                {
                     const button = document.createElement('button')
                     button.textContent = point.id ? 'مشاهده جزئیات' : 'مشاهده فایل‌های این شهر'
                     button.addEventListener('click', () => select.current(point))

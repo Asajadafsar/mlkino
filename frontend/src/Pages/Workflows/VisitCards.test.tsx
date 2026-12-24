@@ -21,7 +21,7 @@ test('visit card displays Persian time, property link, phone and expandable orig
     show()
     const card = await screen.findByRole('article', {name: 'آپارتمان نمونه'})
     expect(within(card).getByText('۱۷:۰۰ تا ۱۷:۳۰')).toBeVisible()
-    expect(within(card).getByRole('link', {name: /مشاهدهٔ ملک/})).toHaveAttribute('href', '/files?demo=0&detail=12')
+    expect(within(card).getByRole('link', {name: /مشاهدهٔ ملک/})).toHaveAttribute('href', '/files?detail=12')
     expect(within(card).getByRole('link', {name: 'تماس با مشتری نمونه'})).toHaveAttribute('href', 'tel:09120000000')
     const details = within(card).getByRole('button', {name: 'جزئیات بازدید'})
     expect(details).toHaveAttribute('aria-expanded', 'false')

@@ -63,7 +63,7 @@ function VisitCard({row, professional, saving, onDecision, onCancel, onResult}: 
             <div className={styles.property}>
                 <span className={styles.propertyIcon}><ApartmentOutlined/></span>
                 <div><Typography component="h2" id={titleId} fontSize={17} fontWeight={900}>{property}</Typography>
-                    {row.property_id && <Button component={Link} to={`/files?demo=0&detail=${row.property_id}`} size="small" endIcon={<ArrowBackRounded/>} className={styles.propertyLink}>مشاهدهٔ ملک · MLK-{String(row.property_id).padStart(5, '0')}</Button>}
+                    {row.property_id && <Button component={Link} to={`/files?detail=${row.property_id}`} size="small" endIcon={<ArrowBackRounded/>} className={styles.propertyLink}>مشاهدهٔ ملک · MLK-{String(row.property_id).padStart(5, '0')}</Button>}
                 </div>
             </div>
             <div className={styles.schedule}>

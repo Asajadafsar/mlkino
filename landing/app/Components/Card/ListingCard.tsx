@@ -1,6 +1,6 @@
 "use client";
 
-import {responsiveImage} from "@/app/Core/responsiveImages";
+import ListingImage from "./ListingImage";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -26,7 +26,7 @@ export default function ListingCard({ data, variant = "featured", mode = "file" 
   const router = useRouter();
   const {saved: favorite, disabled: favoriteDisabled, toggle: toggleFavorite} = useFileFavorite(data.id);
   const [visitOpen, setVisitOpen] = useState(false);
-  const image = typeof data.images[0] === "string" ? data.images[0] : "/images/properties/apartment.webp";
+  const image = typeof data.images?.[0] === "string" ? data.images[0] : null;
   const isRequest = mode === "request";
   const href = isRequest ? `/requests/${data.id}` : `/property/${data.id}`;
   const isRent = data.contractType === "رهن و اجاره";
@@ -46,7 +46,7 @@ export default function ListingCard({ data, variant = "featured", mode = "file" 
     <article className={`${styles.card} ${styles[variant]}`} style={{cursor: "pointer"}}
       onClick={event => {if (isListingBodyClick(event.target)) router.push(href);}}>
       <div className={styles.cover}>
-        <Link href={href} aria-label={title}><img {...responsiveImage(image, "(max-width: 600px) 48vw, 320px", data.image_variants)} alt={title} loading="lazy" decoding="async" /></Link>
+        <Link href={href} aria-label={title}><ListingImage src={image} alt={title} sizes="(max-width: 600px) 48vw, 320px" variants={data.image_variants}/></Link>
         {variant !== "compact" && <>
           {(isRequest || data.featured) && <span className={`${styles.badge} ${isRequest ? styles.requestBadge : ""}`}>{isRequest ? <><AssignmentOutlined /> درخواست</> : <><WorkspacePremiumOutlined /> ویژه</>}</span>}
           {!isRequest && <button type="button" className={styles.favorite} disabled={favoriteDisabled} aria-label={favorite ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={favorite} onClick={() => void toggleFavorite()}>{favorite ? <FavoriteRounded /> : <FavoriteBorderRounded />}</button>}

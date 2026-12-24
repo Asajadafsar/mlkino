@@ -10,8 +10,8 @@ import {geographyEnabled, geographyLabels, geographyLevels, geographyPatch, useG
 import AdvancedPropertySearch from '../../Components/Estate/AdvancedPropertySearch'
 export type SearchValues=Record<string,string>
 const types=[{name:'آپارتمان',icon:<ApartmentRoundedIcon/>},{name:'ویلایی',icon:<HomeOutlinedIcon/>},{name:'تجاری',icon:<BusinessOutlinedIcon/>},{name:'اداری',icon:<BusinessOutlinedIcon/>},{name:'زمین',icon:<LandscapeOutlinedIcon/>}]
-function DashboardSearchToolbar({values,onChange,onSearch,toolbar=false,onApply,demo=false,hideActions=false}:{values:SearchValues;onChange:(x:SearchValues)=>void;onSearch:()=>void;toolbar?:boolean;onApply?:()=>void;demo?:boolean;hideActions?:boolean}){
- const {options, error} = useGeographyFilters(values, demo)
+function DashboardSearchToolbar({values,onChange,onSearch,toolbar=false,onApply,hideActions=false}:{values:SearchValues;onChange:(x:SearchValues)=>void;onSearch:()=>void;toolbar?:boolean;onApply?:()=>void;hideActions?:boolean}){
+ const {options, error} = useGeographyFilters(values)
  const digits=(s:string)=>s.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)-(c>='۰'?1776:1632))).replace(/[^0-9]/g,'')
  return <form className={toolbar?'dashboard-filter-form':'dashboard-search-form'} onSubmit={e=>{e.preventDefault();onSearch()}}>
  {!toolbar&&<div className="dashboard-search-mode"><span className="active"><SearchRoundedIcon/>جستجوی فرم / لیستی</span><a href="#dashboard-map">مشاهده روی نقشه <LandscapeOutlinedIcon/></a></div>}
@@ -28,6 +28,6 @@ function DashboardSearchToolbar({values,onChange,onSearch,toolbar=false,onApply,
  </form>
 }
 
-export default function DashboardSearch(props:Parameters<typeof DashboardSearchToolbar>[0]&{onRefresh:()=>void;refreshing?:boolean;count?:number;onMap?:()=>void;demo?:boolean;officeOptions?:{id:string;name:string}[]}){
- return <><FilterPanel onRefresh={props.onRefresh} refreshing={props.refreshing} onReset={()=>props.onChange({})}>{props.toolbar?<DashboardSearchToolbar {...props} hideActions/>:<AdvancedPropertySearch hideActions values={props.values} onChange={props.onChange} onSearch={props.onSearch} onMap={props.onMap} demo={props.demo} officeOptions={props.officeOptions}/>}</FilterPanel><Button variant="contained" onClick={props.toolbar?props.onApply:props.onSearch}>جستجوی ملک</Button></>
+export default function DashboardSearch(props:Parameters<typeof DashboardSearchToolbar>[0]&{onRefresh:()=>void;refreshing?:boolean;count?:number;onMap?:()=>void;officeOptions?:{id:string;name:string}[]}){
+ return <><FilterPanel onRefresh={props.onRefresh} refreshing={props.refreshing} onReset={()=>props.onChange({})}>{props.toolbar?<DashboardSearchToolbar {...props} hideActions/>:<AdvancedPropertySearch hideActions values={props.values} onChange={props.onChange} onSearch={props.onSearch} onMap={props.onMap} officeOptions={props.officeOptions}/>}</FilterPanel><Button variant="contained" onClick={props.toolbar?props.onApply:props.onSearch}>جستجوی ملک</Button></>
 }

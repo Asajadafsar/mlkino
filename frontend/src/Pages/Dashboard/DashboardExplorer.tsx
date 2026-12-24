@@ -150,7 +150,7 @@ export default function DashboardExplorer({
                 <div className="dash-explorer-display">
                     {view === 'map' ? <DashboardMap points={data.points || []} onSelect={open} matching={data.matching_items}
                         mapped={data.mapped_items} onExpand={() => setFull(true)}/>
-                        : view === 'list' ? <DashboardResults rows={data.rows || []} total={data.matching_items} demo={false} onSelect={open}/>
+                        : view === 'list' ? <DashboardResults rows={data.rows || []} total={data.matching_items} onSelect={open}/>
                         : <div className="dash-explorer-cards">{data.rows?.map(point =>
                             <button key={point.kind + '-' + point.id} onClick={() => open(point)}>
                                 <strong>{point.title || point.city}</strong><span>{layerLabels[point.kind || '']}</span>

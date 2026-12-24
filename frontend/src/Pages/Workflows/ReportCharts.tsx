@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {ReactNode} from 'react'
 import {BarChart} from '@mui/x-charts/BarChart'
 import {LineChart} from '@mui/x-charts/LineChart'
@@ -10,7 +11,7 @@ import {dateTime, persianNumber} from './workflowClient'
 import {ReportData, ReportGroup, reportLabel} from './reportPresentation'
 const palette = ['#3477ff', '#ffab35', '#9b6af3', '#b9c9fa', '#16af94', '#e77fb8']
 function ChartPanel({title, icon, children, empty}: {title: string; icon: ReactNode; children: ReactNode; empty: boolean}) {
-  return <section className="report-chart"><h3>{icon}{title}</h3>{empty ? <div className="report-chart-empty">داده‌ای برای این نمودار موجود نیست.</div> : children}</section>
+  return <section className="report-chart"><h3>{icon}{title}</h3>{empty ? <ListEmptyState title="داده‌ای برای این نمودار موجود نیست." compact/> : children}</section>
 }
 export default function ReportCharts({data, province, status, loading, fileData, contractData}: {data: ReportData; province: ReportGroup[]; status: ReportGroup[]; loading: boolean; fileData?: ReportData; contractData?: ReportData}) {
   const metricTrend = !!fileData && !!contractData

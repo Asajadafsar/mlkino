@@ -190,7 +190,7 @@ export default function CardFileHorizontal({
   const router = useRouter();
 
   const coverImage = React.useMemo(() => getCoverImage(data), [data]);
-  const hasImages = !!data.images && data.images.length > 0;
+  const hasImages = !!coverImage;
   const price = getPriceInfo(data);
   const personName = getPersonName(data);
 
@@ -206,7 +206,7 @@ export default function CardFileHorizontal({
 
   const handleDetails = () => {
     if (onDetailsClick) onDetailsClick(data);
-    else router.push(mode === "request" ? `/requests/${data.id ?? 202}` : `/property/${data.id ?? 1}`);
+    else router.push(mode === "request" ? `/requests/${data.id}` : `/property/${data.id}`);
   };
 
   const handleViewProperty = () => {
@@ -309,7 +309,7 @@ export default function CardFileHorizontal({
             <Box
               component="img"
               className="card-cover-img"
-              {...responsiveImage(coverImage ?? "/images/properties/hero.webp", "(max-width: 600px) 100vw, 360px", data.image_variants)}
+              {...responsiveImage(coverImage!, "(max-width: 600px) 100vw, 360px", data.image_variants)}
               alt={data.propertyType || "ملک"}
               loading="lazy"
               decoding="async"

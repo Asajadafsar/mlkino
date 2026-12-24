@@ -46,7 +46,7 @@ test('agency removes extra reports and invalid ranges do not navigate',async()=>
  expect(screen.queryByRole('heading',{name:'عملکرد دفتر و کارشناسان من'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'جستجوی پیشرفته ملک'}));expect(screen.queryByRole('combobox',{name:'استان'})).toBeNull();expect(screen.getByRole('combobox',{name:'منطقه'})).toBeTruthy();fireEvent.change(screen.getByLabelText('قیمت از (تومان)'),{target:{value:'500'}});fireEvent.change(screen.getByLabelText('قیمت تا (تومان)'),{target:{value:'100'}});fireEvent.click(screen.getByRole('button',{name:'جستجوی ملک'}));expect(await screen.findByText('حداکثر قیمت نباید کمتر از حداقل باشد.')).toBeTruthy();expect(screen.getByTestId('location').textContent).toBe('/')
 })
 
-test('selecting a map record reveals a detail form and then opens its live file',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'نقشه فایل‌ها'}, {timeout:5000}));expect(await screen.findByRole('region',{name:'جزئیات مورد انتخاب‌شده'})).toBeTruthy();fireEvent.click(screen.getByRole('link',{name:'باز کردن پرونده'}));expect(screen.getByTestId('location').textContent).toBe('/files?demo=0&detail=7')})
+test('selecting a map record reveals a detail form and then opens its live file',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'نقشه فایل‌ها'}, {timeout:5000}));expect(await screen.findByRole('region',{name:'جزئیات مورد انتخاب‌شده'})).toBeTruthy();fireEvent.click(screen.getByRole('link',{name:'باز کردن پرونده'}));expect(screen.getByTestId('location').textContent).toBe('/files?detail=7')})
 
 test('superadmin sees geographic aggregates instead of raw recent requests and contracts',async()=>{
  show()
@@ -93,7 +93,7 @@ test('office dashboard lists the promoted server records and uses live routes',a
  })
  show('agency')
  const links=await screen.findAllByRole('link',{name:'ملک ویژه واقعی'}, {timeout: 7000})
- expect(links[0].getAttribute('href')).toBe('/files?demo=0&detail=77')
+ expect(links[0].getAttribute('href')).toBe('/files?detail=77')
  expect(DataProvider.get).toHaveBeenCalledWith('files/',{page_size:5,stats:'0'})
  expect(screen.getByRole('heading',{name:'عملکرد مشاوران برتر'})).toBeTruthy()
 })

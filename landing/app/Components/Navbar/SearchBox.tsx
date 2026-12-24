@@ -37,42 +37,6 @@ type SearchBoxProps = {
   onFilterClick?: () => void;
 };
 
-const DEFAULT_TRENDING = [
-  "آپارتمان در تهران",
-  "آپارتمان سعادت آباد",
-  "خانه در شمال",
-  "ملک تجاری",
-  "آپارتمان نیاوران",
-];
-
-const DEFAULT_SUGGESTIONS: SearchSuggestion[] = [
-  {
-    id: 1,
-    title: "سعادت آباد",
-    subtitle: "تهران · منطقه ۲",
-  },
-  {
-    id: 2,
-    title: "نیاوران",
-    subtitle: "تهران · منطقه ۱",
-  },
-  {
-    id: 3,
-    title: "پونک",
-    subtitle: "تهران · منطقه ۵",
-  },
-  {
-    id: 4,
-    title: "آپارتمان در تهران",
-    subtitle: "املاک مسکونی",
-  },
-  {
-    id: 5,
-    title: "ملک تجاری در تهران",
-    subtitle: "املاک تجاری",
-  },
-];
-
 function readHistory(storageKey: string): string[] {
   if (typeof window === "undefined") {
     return [];
@@ -99,8 +63,8 @@ function readHistory(storageKey: string): string[] {
 
 export default function SearchBox({
   placeholder = "جستجوی ملک، منطقه یا محله...",
-  suggestions = DEFAULT_SUGGESTIONS,
-  trending = DEFAULT_TRENDING,
+  suggestions = [],
+  trending = [],
   maxHistory = 6,
   storageKey = "melkino-search-history",
   onSearch,

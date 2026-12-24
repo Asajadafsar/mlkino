@@ -1,10 +1,11 @@
+import {ListEmptyState} from '../../../Components/EmptyState/ListEmptyState'
 import {useEffect, useState} from 'react'
 import {Alert, Box, Button, Chip, Dialog, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography, useMediaQuery, useTheme} from '@mui/material'
 import AddRounded from '@mui/icons-material/AddRounded'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
-import ForumOutlined from '@mui/icons-material/ForumOutlined'
-import SearchOffRounded from '@mui/icons-material/SearchOffRounded'
+
+
 import PersonOutlineRounded from '@mui/icons-material/PersonOutlineRounded'
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded'
 import ChatBubbleOutlineRounded from '@mui/icons-material/ChatBubbleOutlineRounded'
@@ -99,12 +100,7 @@ export function TicketsList() {
             {invalid ? <Alert severity="warning" sx={{m: 2}}>تاریخ پایان باید پس از شروع باشد.</Alert>
                 : error ? <Alert severity="error" sx={{m: 2}} action={<Button onClick={refresh}>تلاش مجدد</Button>}>{error}</Alert>
                 : loading ? <Stack spacing={2} className={styles.loading} aria-label="در حال دریافت تیکت‌ها">{[1, 2, 3].map(id => <Skeleton variant="rounded" key={id} height={90}/>)}</Stack>
-                : !rows.length ? <div className={styles.empty}>
-                    <Box className={styles.emptyIcon} sx={{bgcolor: 'action.hover', color: 'primary.main'}}>{filtered ? <SearchOffRounded/> : <ForumOutlined/>}</Box>
-                    <Typography component="h3" fontSize={18} fontWeight={800}>{filtered ? 'تیکتی با این فیلترها پیدا نشد' : admin ? 'صندوق تیکت‌ها خالی است' : 'هنوز تیکتی ثبت نکرده‌اید'}</Typography>
-                    <Typography color="text.secondary" fontSize={13}>{filtered ? 'عبارت جستجو یا فیلترها را تغییر دهید تا درخواست موردنظر را پیدا کنید.' : admin ? 'درخواست‌های جدید کاربران برای بررسی و پاسخ‌گویی در این بخش نمایش داده می‌شوند.' : 'از دکمهٔ «ثبت تیکت جدید» بالای صفحه استفاده کنید؛ پاسخ‌ها و روند رسیدگی را همین‌جا دنبال کنید.'}</Typography>
-                    {filtered && <Button variant="outlined" onClick={reset}>نمایش همه تیکت‌ها</Button>}
-                </div>
+                : !rows.length ? <ListEmptyState title={filtered ? 'تیکتی با این فیلترها پیدا نشد' : admin ? 'صندوق تیکت‌ها خالی است' : 'هنوز تیکتی ثبت نکرده‌اید'} description={filtered ? 'عبارت جستجو یا فیلترها را تغییر دهید تا درخواست موردنظر را پیدا کنید.' : admin ? 'درخواست‌های جدید کاربران برای بررسی و پاسخ‌گویی در این بخش نمایش داده می‌شوند.' : 'از دکمهٔ «ثبت تیکت جدید» بالای صفحه استفاده کنید؛ پاسخ‌ها و روند رسیدگی را همین‌جا دنبال کنید.'} action={filtered ? <Button variant="outlined" onClick={reset}>نمایش همه تیکت‌ها</Button> : undefined}/>
                 : admin && desktop ? <TableContainer sx={{border: 0, borderTop: '1px solid', borderColor: 'divider', borderRadius: 0}}><Table aria-label="درخواست‌های پشتیبانی" className={styles.table} sx={{'& .MuiTableCell-root': {borderColor: 'divider'}, '& .MuiTableCell-head': {bgcolor: 'action.hover', color: 'text.secondary'}}}>
                     <TableHead><TableRow>{['موضوع درخواست', 'ثبت‌کننده', 'وضعیت رسیدگی', 'آخرین تغییر', ''].map((label, index) => <TableCell key={index} aria-label={label || 'عملیات'}>{label}</TableCell>)}</TableRow></TableHead>
                     <TableBody>{rows.map(ticket => <TableRow hover key={ticket.id}>

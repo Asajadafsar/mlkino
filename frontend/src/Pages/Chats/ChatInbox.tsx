@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {useId, useState} from 'react'
 import {alpha} from '@mui/material/styles'
 import {Avatar, Box, Button, Collapse, IconButton, InputAdornment, ListItemButton, Stack, Tab, Tabs, TextField, Typography} from '@mui/material'
@@ -5,8 +6,8 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
-import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded'
-import MarkChatReadOutlinedIcon from '@mui/icons-material/MarkChatReadOutlined'
+
+
 import HomeWorkOutlinedIcon from '@mui/icons-material/HomeWorkOutlined'
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded'
 import DoneRoundedIcon from '@mui/icons-material/DoneRounded'
@@ -119,11 +120,7 @@ export default function ChatInbox({conversations, selectedId, userId, onSelect, 
                     </ListItemButton>
                 </li>
             })}
-            {!visible.length && <li className={styles.empty}>
-                <span className={styles.emptyIcon}>{tab === 'unread' && !query ? <MarkChatReadOutlinedIcon/> : query ? <SearchRoundedIcon/> : <ChatBubbleOutlineRoundedIcon/>}</span>
-                <Typography component="h3">{emptyTitle}</Typography><Typography component="p">{emptyText}</Typography>
-                <Button variant={!conversations.length ? 'contained' : 'outlined'} onClick={!conversations.length ? onNew : reset}>{!conversations.length ? 'شروع اولین گفتگو' : 'نمایش همه گفتگوها'}</Button>
-            </li>}
+            {!visible.length && <li><ListEmptyState compact title={emptyTitle} description={emptyText} action={<Button variant={!conversations.length ? "contained" : "outlined"} onClick={!conversations.length ? onNew : reset}>{!conversations.length ? "شروع اولین گفتگو" : "نمایش همه گفتگوها"}</Button>}/></li>}
         </Box>
     </Stack>
 }

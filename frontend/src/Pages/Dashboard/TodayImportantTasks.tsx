@@ -1,5 +1,6 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {useCallback, useEffect, useRef, useState} from 'react'
-import AssignmentTurnedInRoundedIcon from '@mui/icons-material/AssignmentTurnedInRounded'
+
 import {Link} from 'react-router-dom'
 import {useSelector} from 'react-redux'
 import {selectRole, UserRole} from '../../redux/RoleSlice'
@@ -8,21 +9,7 @@ import {DataProvider} from '../../Core/DataProvider'
 import {formatDate} from '../../Core/FormatDate'
 import {setUtil} from '../../redux/UtilSlice'
 import {taskStatusOptions, type TasksType} from '../Tasks/Tasks'
-import {
-    Stack,
-    Checkbox,
-    CircularProgress,
-    LinearProgress,
-    Alert,
-    Button,
-    Chip,
-    List,
-    ListItem,
-    ListItemIcon,
-    ListItemText,
-    Paper,
-    Typography,
-} from '@mui/material'
+import {Box, Checkbox, CircularProgress, LinearProgress, Alert, Button, Chip, List, ListItem, ListItemIcon, ListItemText, Paper} from '@mui/material'
 
 export default function TodayImportantTasks({compact=false,onUpdated}:{compact?:boolean;onUpdated?:()=>void}) {
     const dispatch = useDispatch()
@@ -154,12 +141,7 @@ export default function TodayImportantTasks({compact=false,onUpdated}:{compact?:
                     </ListItem>
                 ))}
                 {!loading && !error && tasks.length === 0 && (
-                    <Stack alignItems="center" spacing={1} sx={{p: 3.5}}>
-                        <AssignmentTurnedInRoundedIcon sx={{fontSize: 70, color: '#58c79a', filter: 'drop-shadow(0 8px 10px #5ecaa030)'}} />
-                        <Typography fontWeight={700}>کار مهمی برای امروز ثبت نشده است.</Typography>
-                        <Typography variant="body2" color="text.secondary">برای شروع یک روز منظم، کارهای مهم و یادآوری‌های خود را ثبت کنید.</Typography>
-                        {[UserRole.SUPERADMIN, UserRole.AGENCY].includes(role!) && <Button component={Link} to="/tasks/create" variant="contained" size="small">+ افزودن وظیفه جدید</Button>}
-                    </Stack>
+                    <Box component="li" sx={{listStyle: 'none'}}><ListEmptyState title="کار مهمی برای امروز ثبت نشده است." description="برای شروع یک روز منظم، کارهای مهم و یادآوری‌های خود را ثبت کنید." action={[UserRole.SUPERADMIN, UserRole.AGENCY].includes(role!) ? <Button component={Link} to="/tasks/create" variant="contained" size="small">+ افزودن وظیفه جدید</Button> : undefined}/></Box>
                 )}
             </List>
         </Paper>
