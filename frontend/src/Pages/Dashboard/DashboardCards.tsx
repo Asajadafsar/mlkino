@@ -79,7 +79,7 @@ export function DashboardMetricCard({title, to, icon, tone = 'files', count, loa
     const maximum = Math.max(count?.recent || 0, count?.previous || 0, 1)
     return <Link className={'dashboard-stat-card tone-' + tone} to={to} aria-label={title} aria-busy={loading}>
         <div className="dash-stat-heading"><span className="dashboard-stat-icon">{icon}</span><span>{title}</span><ArrowBackRounded className="dash-stat-arrow"/></div>
-        <div className="dashboard-stat-copy"><strong>{count ? count.total.toLocaleString('fa-IR') : loading ? <Skeleton width={52}/> : '—'}</strong>
+        <div className="dashboard-stat-copy"><strong>{count ? count.total.toLocaleString('fa-IR') : loading ? <Skeleton width={52}/> : '—'}{count && <span className="dash-stat-total-label">کل</span>}</strong>
             {count && <span className="dash-stat-comparison" role="img" aria-label={`${count.recent.toLocaleString('fa-IR')} ثبت در ۳۰ روز اخیر، ${count.previous.toLocaleString('fa-IR')} ثبت در دوره قبل`}>
                 <i style={{width:count.recent / maximum * 100 + '%'}}/><i style={{width:count.previous / maximum * 100 + '%'}}/>
             </span>}

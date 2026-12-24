@@ -2,6 +2,8 @@ import {fireEvent,render,screen,waitFor,within} from '@testing-library/react'
 import {FilteredReportCard} from './DashboardReporting'
 import {DataProvider} from '../../Core/DataProvider'
 import api from '../../Core/Request'
+import {MemoryRouter} from 'react-router-dom'
+import {DashboardMetricCard} from './DashboardCards'
 jest.mock('../../Core/DataProvider',()=>({DataProvider:{get:jest.fn()}}))
 jest.mock('../../Core/Request',()=>({__esModule:true,default:{get:jest.fn()}}))
 jest.mock('@mui/x-charts/BarChart',()=>({BarChart:({xAxis}:any)=> <div>{JSON.stringify(xAxis[0].data)}</div>}))
@@ -9,6 +11,21 @@ jest.mock('@mui/x-charts/LineChart',()=>({LineChart:()=> <div>نمودار رو�
 jest.mock('@mui/x-charts/PieChart',()=>({PieChart:()=> <div>نمودار توزیع</div>}))
 const report={counts:{files:{total:5,recent:2,previous:1}},groups:[],timeline:[],distribution:[],offices:[{id:'4',name:'دفتر نمونه'}],experts:[{id:'8',name:'کارشناس نمونه'}],notes:[],market_index:{scope:'همه محدوده‌های مجاز',sample_size:5,price_per_meter:20000000,mean_listing_age_days:10,change_percent:null}}
 beforeEach(()=>{localStorage.clear();jest.clearAllMocks();(DataProvider.get as jest.Mock).mockResolvedValue({data:report});(api.get as jest.Mock).mockResolvedValue({data:{data:{results:[{name:'قم'}]}}})})
+test('overview distinguishes all-time total from the same thirty-day count shown by the trend',async()=>{
+ const count={total:4,recent:3,previous:1}
+ ;(DataProvider.get as jest.Mock).mockResolvedValue({data:{...report,counts:{files:count},timeline:[{date:'2026-12-23',files:1},{date:'2026-12-24',files:2}]}})
+ render(<MemoryRouter><DashboardMetricCard title="ملک ثبت‌شده" to="/files" count={count} icon={<span/>}/><FilteredReportCard title="روند ثبت فایل‌های جدید" kind="trend"/></MemoryRouter>)
+ const card=within(screen.getByRole('link',{name:'ملک ثبت‌شده'}))
+ expect(card.getByText('۴')).toBeTruthy()
+ expect(card.getByText('کل')).toBeTruthy()
+ expect(card.getByText('۳ ثبت در ۳۰ روز')).toBeTruthy()
+ const trend=within(screen.getByRole('article',{name:'روند ثبت فایل‌های جدید'}))
+ await waitFor(()=>expect(screen.getByRole('article',{name:'روند ثبت فایل‌های جدید'}).querySelector('.dash-report-headline strong')?.textContent).toBe('۳'))
+ expect(trend.getByText('۳۰ روز گذشته · بدون بایگانی')).toBeTruthy()
+ const chart=trend.getByRole('img',{name:'روند ثبت به تفکیک محدوده‌های انتخاب‌شده'})
+ const values=Array.from(chart.querySelectorAll('circle title')).map(title=>title.textContent?.split(' · ').slice(-1)[0])
+ expect(values).toEqual(['۱','۲'])
+})
 test('independent report filters carry property type, office, expert and ranges to the report API',async()=>{
  render(<FilteredReportCard title="گزارش مستقل" kind="compare"/>)
  await waitFor(()=>expect(DataProvider.get).toHaveBeenCalled())
