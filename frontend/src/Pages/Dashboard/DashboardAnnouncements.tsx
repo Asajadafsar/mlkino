@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {Alert, Box, Button, Chip, Grid, Paper, Skeleton, Stack, Typography} from '@mui/material'
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
@@ -63,10 +64,7 @@ export default function DashboardAnnouncements() {
             ) : error ? (
                 <Alert severity="error" action={<Button color="inherit" onClick={getAnnouncements}>تلاش مجدد</Button>}>{error}</Alert>
             ) : announcements.length === 0 ? (
-                <Paper variant="outlined" sx={{p: 3, borderRadius: 3, textAlign: 'center'}}>
-                    <CampaignOutlinedIcon color="disabled" sx={{fontSize: 32, mb: 1}} />
-                    <Typography variant="body2" color="text.secondary">اطلاعیه‌ای برای نمایش وجود ندارد.</Typography>
-                </Paper>
+                <ListEmptyState compact title="اطلاعیه‌ای برای نمایش وجود ندارد."/>
             ) : (
                 <Grid container spacing={2}>
                     {announcements.map((announcement) => {

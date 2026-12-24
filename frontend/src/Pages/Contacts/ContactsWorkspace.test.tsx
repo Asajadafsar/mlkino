@@ -51,7 +51,7 @@ test('selecting a contact loads its actual property and contract relationships',
     expect(within(dialog).getByRole('link', {name: /قرارداد ۹/})).toHaveAttribute('href', '/contracts/9')
     expect(api.get).toHaveBeenCalledWith('workflows/contacts/2/properties/', expect.objectContaining({params: {page: 1, page_size: 12}}))
     fireEvent.click(within(dialog).getByRole('button', {name: 'آپارتمان خریداری‌شده'}))
-    expect(screen.getByTestId('location')).toHaveTextContent('/files?demo=0&detail=8')
+    expect(screen.getByTestId('location')).toHaveTextContent('/files?detail=8')
 })
 
 test('closing a contact ignores a late property response', async () => {

@@ -64,6 +64,6 @@ export const reportLink = (row: WorkflowRow, report: ReportType) => {
   const url = String(row.record_url || '')
   if (isRemovedPanelSectionLink(url)) return ''
   const match = url.match(/^\/(files|requests)\/(\d+)$/)
-  return match ? `/${match[1]}?demo=0&detail=${match[2]}` : url.startsWith('/') && !url.startsWith('//') ? url : ''
+  return match ? `/${match[1]}?detail=${match[2]}` : url.startsWith('/') && !url.startsWith('//') ? url : ''
 }
 export const numericReportInput = (value: string) => digits(value)

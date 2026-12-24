@@ -1,10 +1,10 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {CSSProperties, ReactNode, useId} from 'react'
 import {Alert, Button, LinearProgress, Skeleton, useTheme} from '@mui/material'
 import {alpha, lighten} from '@mui/material/styles'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded'
 import TrendingDownRounded from '@mui/icons-material/TrendingDownRounded'
-import InboxOutlined from '@mui/icons-material/InboxOutlined'
 import {Link} from 'react-router-dom'
 import type {Count} from './DashboardInsights'
 
@@ -29,7 +29,7 @@ export function useDashboardTheme(): CSSProperties {
 }
 
 export function DashboardEmpty({children, action}: {children: ReactNode; action?: ReactNode}) {
-    return <div className="dash-empty-state"><InboxOutlined aria-hidden="true"/><p>{children}</p>{action}</div>
+    return <ListEmptyState compact title={children} action={action}/>
 }
 
 export function DashboardPanel({title, description, icon, action, children, className = '', loading = false, error, onRetry, id, label, component: Component = 'article'}: {

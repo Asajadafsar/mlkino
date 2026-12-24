@@ -22,8 +22,8 @@ export function validatePropertySearch(values:PropertySearchValues){
  for(const [prefix,label] of [['price','قیمت'],['area','متراژ']])if(values[prefix+'From']&&values[prefix+'To']&&Number(values[prefix+'From'])>Number(values[prefix+'To']))return `حداکثر ${label} نباید کمتر از حداقل باشد.`
  return ''
 }
-export default function AdvancedPropertySearch({values,onChange,onSearch,count,officeOptions,demo=false,mapHref='#dashboard-map',onMap,hideActions=false}:{values:PropertySearchValues;onChange:(v:PropertySearchValues)=>void;onSearch:()=>void;count?:number;officeOptions?:{id:string;name:string}[];demo?:boolean;mapHref?:string;onMap?:()=>void;hideActions?:boolean}){
- const {options,error}=useGeographyFilters(values,demo)
+export default function AdvancedPropertySearch({values,onChange,onSearch,count,officeOptions,mapHref='#dashboard-map',onMap,hideActions=false}:{values:PropertySearchValues;onChange:(v:PropertySearchValues)=>void;onSearch:()=>void;count?:number;officeOptions?:{id:string;name:string}[];mapHref?:string;onMap?:()=>void;hideActions?:boolean}){
+ const {options,error}=useGeographyFilters(values)
  const set=(key:string,value:string)=>onChange({...values,[key]:value})
  const digits=(s:string)=>s.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)-(c>='۰'?1776:1632))).replace(/[^0-9]/g,'')
  const integer=(key:string,label:string,signed=false)=><TextField fullWidth size="small" value={values[key]||''} onChange={e=>set(key,(signed&&/^[-−]/.test(e.target.value)?'-':'')+digits(e.target.value))} inputProps={{'aria-label':label,inputMode:signed?'text':'numeric',maxLength:8}}/>

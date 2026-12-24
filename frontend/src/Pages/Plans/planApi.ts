@@ -1,7 +1,7 @@
 import api from '../../Core/Request'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
 
-export const PlanDemoStore = {
+export const PlanApi = {
     async get<T>(resource: string) {
         return api.get<T>(ACCOUNTS_URL + '/' + resource)
     },

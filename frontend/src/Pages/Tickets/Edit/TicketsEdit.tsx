@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../../Components/EmptyState/ListEmptyState'
 import {useCallback, useContext, useEffect, useRef, useState} from 'react'
 import {alpha} from '@mui/material/styles'
 import {Accordion, AccordionDetails, AccordionSummary, Alert, Avatar, Box, Button, Chip, IconButton, LinearProgress, MenuItem, Paper, Skeleton, Stack, Typography, useMediaQuery, useTheme} from '@mui/material'
@@ -109,7 +110,7 @@ export function TicketConversation({ticketId, onChanged, assignees = [], embedde
                             {message.body && <Typography fontSize={14} lineHeight={2.1} sx={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{message.body}</Typography>}
                             {message.attachment && <Box sx={{mt: message.body ? 2 : 0}}><TicketAttachment attachment={message.attachment}/></Box>}
                         </div>
-                    </Box>) : <Typography color="text.secondary" fontSize={13} sx={{p: 3}}>هنوز پیامی در این گفتگو ثبت نشده است.</Typography>}
+                    </Box>) : <ListEmptyState title="هنوز پیامی در این گفتگو ثبت نشده است." compact/>}
                 </Paper>
                 {current.status === 'closed' ? <Paper variant="outlined" className={styles.closed}>
                     <Box sx={{color: 'text.secondary'}}><LockOutlined/></Box><Typography fontWeight={800}>این تیکت بسته شده است</Typography><Typography fontSize={12} color="text.secondary">{isAdmin ? 'برای ادامهٔ گفتگو، وضعیت تیکت را از بخش اطلاعات تغییر دهید.' : 'برای ارسال پیام جدید، ابتدا تیکت را بازگشایی کنید.'}</Typography>

@@ -1,4 +1,10 @@
-jest.mock('../../Pages/Plans/planApi', () => require('../../Pages/Plans/planDemoStore'))
+jest.mock('../../Pages/Plans/planApi', () => ({PlanApi: {
+    get: async(resource: string) => ({data: resource.startsWith('plans/') ? {
+        results: [{id: 7, name: 'پلن دریافتی از API', monthly_price: 100000, annual_price: 1000000,
+            is_active: true, recommended: false, color: '#1976ff', icon: 'home', accesses: [], description: ''}],
+        total_results: 1, stats: {total: 1, active: 1},
+    } : {results: [], total_results: 0, stats: {}}}),
+}}))
 import '@testing-library/jest-dom'
 import {fireEvent, render, screen} from '@testing-library/react'
 import {configureStore} from '@reduxjs/toolkit'

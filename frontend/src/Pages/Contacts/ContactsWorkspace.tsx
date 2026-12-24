@@ -1,3 +1,4 @@
+import {ListEmptyState as EmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {useEffect, useState} from 'react'
 import {Link, Navigate, useNavigate, useParams, useSearchParams} from 'react-router-dom'
@@ -48,8 +49,8 @@ function ContactProperties({id, onClose}: {id: number; onClose: () => void}) {
         return () => {active = false; controller.abort()}
     }, [id, page, attempt])
     const handlers: FileHandlers = {
-        canManage: false, onView: file => navigate(`/files?demo=0&detail=${file.id}`), onEdit: () => {}, onArchive: () => {}, onError: setError,
-        onShare: async files => {try {await navigator.clipboard.writeText(files.map(file => new URL(`/files?demo=0&detail=${file.id}`, window.location.origin).href).join('\n'))} catch {setError('کپی پیوند انجام نشد؛ دوباره تلاش کنید.')}},
+        canManage: false, onView: file => navigate(`/files?detail=${file.id}`), onEdit: () => {}, onArchive: () => {}, onError: setError,
+        onShare: async files => {try {await navigator.clipboard.writeText(files.map(file => new URL(`/files?detail=${file.id}`, window.location.origin).href).join('\n'))} catch {setError('کپی پیوند انجام نشد؛ دوباره تلاش کنید.')}},
     }
     return <Dialog open onClose={onClose} fullWidth maxWidth="lg" fullScreen={mobile} aria-labelledby="contact-properties-title" PaperProps={{sx: {borderRadius: {xs: 0, sm: 4}}}}>
         <DialogTitle component="div" sx={{borderBottom: '1px solid', borderColor: 'divider', pr: 7}}>
@@ -101,14 +102,6 @@ function ContactProperties({id, onClose}: {id: number; onClose: () => void}) {
             </>}
         </DialogContent>
     </Dialog>
-}
-
-function EmptyState({title, description}: {title: string; description: string}) {
-    return <Stack alignItems="center" textAlign="center" spacing={1.5} sx={{p: {xs: 3, sm: 6}}}>
-        <Avatar sx={{width: 64, height: 64, bgcolor: 'action.hover', color: 'primary.main'}}><PeopleOutlineRounded fontSize="large"/></Avatar>
-        <Typography component="h2" fontSize={18} fontWeight={800}>{title}</Typography>
-        <Typography color="text.secondary" sx={{maxWidth: 430, lineHeight: 2}}>{description}</Typography>
-    </Stack>
 }
 
 export default function ContactsWorkspace() {

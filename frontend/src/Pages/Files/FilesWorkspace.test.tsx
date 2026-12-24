@@ -9,6 +9,7 @@ import type {FileRecord} from './filePresentation'
 jest.mock('../../Core/DataProvider',()=>({DataProvider:{get:jest.fn(),post:jest.fn(),patch:jest.fn(),delete:jest.fn()}}))
 jest.mock('../../Core/FavoritesContext',()=>({useFavorites:()=>({ids:new Set(),loading:false,toggle:jest.fn().mockResolvedValue(undefined)})}))
 jest.mock('./PropertyCard/ImageGallery',()=>({ImageGallery:()=>null}))
+jest.mock('../../Core/Request',()=>({__esModule:true,default:{get:async(path:string)=>({data:{data:path.endsWith('/documents/')?[]:{results:[]}}})}}))
 jest.setTimeout(20000)
 const first:FileRecord={id:1,title:'واحد نمونه',propertyType:'آپارتمان',contractType:'فروش',city:'قم',status:'فعال',area:112,totalPrice:5000000000,roomCount:2,floor:4,images:['/front.jpg','/room.jpg'],amenities:['پارکینگ','آسانسور'],created_at:'2026-11-01T10:00:00Z',updated_at:'2026-11-10T10:00:00Z',ownerName:'مالک نمونه'}
 const second:FileRecord={id:2,title:'زمین نمونه',propertyType:'زمین',contractType:'فروش',city:'تهران',status:'در انتظار بررسی',area:200,images:[]}
@@ -64,4 +65,15 @@ test('pagination and page-size reset preserve the existing location filters in t
  await waitFor(()=>expect(DataProvider.get).toHaveBeenCalledWith('files/',expect.objectContaining({page:'1',page_size:'24',city:'قم'})))
  expect(screen.getByTestId('location')).toHaveTextContent('page_size=24')
  expect(screen.getByTestId('location')).not.toHaveTextContent('page=3')
+})
+
+test.each([false,true])('legacy demo URL ignores stored samples when backend is empty or fails (%s)',async(fails)=>{
+ localStorage.setItem('mlkino:file-design:v1',JSON.stringify([{id:900001,title:'فایل ساختگی قدیمی'}]))
+ ;(DataProvider.get as jest.Mock).mockImplementation((resource:string)=>resource==='files/'&&fails?Promise.reject(Error('خطای دریافت فایل')):Promise.resolve({data:{results:[],total_results:0}}))
+ show('/files?demo=1')
+ await screen.findByText(fails?'خطای دریافت فایل':'فایلی با این جستجو پیدا نشد.')
+ expect(DataProvider.get).toHaveBeenCalledWith('files/',expect.any(Object))
+ expect(screen.queryAllByRole('article')).toHaveLength(0)
+ expect(screen.queryByText('فایل ساختگی قدیمی')).toBeNull()
+ expect(screen.queryByRole('button',{name:/داده.*نمونه/})).toBeNull()
 })

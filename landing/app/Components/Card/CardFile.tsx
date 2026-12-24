@@ -1,6 +1,8 @@
 "use client";
 
 import {responsiveImage} from "@/app/Core/responsiveImages";
+import ListingImage from "./ListingImage";
+import Avatar from "@mui/material/Avatar";
 import { useState } from "react";
 import FavoriteBorderRoundedIcon from "@mui/icons-material/FavoriteBorderRounded";
 import FavoriteRoundedIcon from "@mui/icons-material/FavoriteRounded";
@@ -141,7 +143,7 @@ export default function CardFile({
   const router = useRouter();
 
   const coverImage = React.useMemo(() => getCoverImage(data), [data]);
-  const hasImages = !!data.images && data.images.length > 0;
+  const hasImages = !!coverImage;
   const price = getPriceInfo(data);
   const personName = getPersonName(data);
 
@@ -157,14 +159,14 @@ export default function CardFile({
 
   const handleDetails = () => {
     if (onDetailsClick) onDetailsClick(data);
-    else router.push(mode === "request" ? `/requests/${data.id ?? 202}` : `/property/${data.id ?? 1}`);
+    else router.push(mode === "request" ? `/requests/${data.id}` : `/property/${data.id}`);
   };
 
   // const handleViewProperty = () => {
   //   if (virtualTourUrl) {
   //     window.open(virtualTourUrl, "_blank", "noopener,noreferrer");
   //   } else {
-  //     router.push(mode === "request" ? `/requests/${data.id ?? 202}` : `/property/${data.id ?? 1}`);
+  //     router.push(mode === "request" ? `/requests/${data.id}` : `/property/${data.id}`);
   //   }
   // };
 
@@ -179,7 +181,7 @@ export default function CardFile({
       <div className={showcase.cover}>
         <button type="button" className={showcase.imageLink} onClick={handleDetails} aria-label={`جزئیات ${data.propertyType} در ${Array.isArray(data.neighborhood) ? data.neighborhood.join("، ") : data.neighborhood}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img {...responsiveImage(coverImage ?? "/images/properties/hero.webp", "(max-width: 600px) 100vw, 360px", data.image_variants)} alt={`${data.propertyType} در ${data.city}`} loading="lazy" decoding="async" />
+          <ListingImage src={coverImage} alt={`${data.propertyType} در ${data.city}`} sizes="(max-width: 600px) 100vw, 360px" variants={data.image_variants}/>
         </button>
         <span className={`${showcase.badge} ${data.contractType === "پیش‌فروش" ? showcase.presale : data.contractType === "رهن و اجاره" ? showcase.rent : ""}`}>{data.contractType === "رهن و اجاره" ? "اجاره" : data.contractType}</span>
         <button type="button" className={showcase.favorite} disabled={favoriteDisabled || mode === "request"} onClick={handleBookmarkClick} aria-label={bookmarked ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"} aria-pressed={bookmarked}>{bookmarked ? <FavoriteRoundedIcon /> : <FavoriteBorderRoundedIcon />}</button>
@@ -192,7 +194,7 @@ export default function CardFile({
           <button type="button" onClick={handleDetails} className={showcase.price}>{price.value} <span>تومان</span>{data.monthlyRent > 0 && <small> / {formatNumber(data.monthlyRent)} ماهانه</small>}</button>
           <div className={showcase.advisor}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/profile.webp" alt={personName} title={personName} loading="lazy" decoding="async" />
+            <Avatar src={data.advisorAvatar || undefined} alt={personName} sx={{width:28,height:28,fontSize:12}}>{personName.trim().charAt(0)}</Avatar>
             <details className={showcase.more}><summary aria-label="عملیات ملک"><MoreHorizRoundedIcon /></summary><div className={showcase.menu}><button type="button" onClick={handleDetails}>مشاهده جزئیات</button>{hasTour && <button type="button" onClick={handleViewProperty}>تور مجازی ملک</button>}<button type="button" onClick={handleVisitRequest}>ثبت درخواست بازدید</button></div></details>
           </div>
         </div>
@@ -247,7 +249,7 @@ export default function CardFile({
           {hasImages ? (
             <Box
               component="img"
-              {...responsiveImage(coverImage ?? "/images/properties/hero.webp", "(max-width: 600px) 100vw, 360px", data.image_variants)}
+              {...responsiveImage(coverImage!, "(max-width: 600px) 100vw, 360px", data.image_variants)}
               alt={data.propertyType || "ملک"}
               loading="lazy"
               decoding="async"

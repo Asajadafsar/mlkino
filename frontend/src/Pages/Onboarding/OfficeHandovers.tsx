@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import FileInput from '../Files/FileInput'
 import {useEffect, useState} from 'react'
 import {Alert, Avatar, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Skeleton, Stack, Typography} from '@mui/material'
@@ -39,7 +40,7 @@ export default function OfficeHandovers({refresh}: {refresh?: string}) {
             <Typography component="h2" fontSize={17} fontWeight={800}>کارشناسان و پرونده‌های دفتر</Typography>
             <Typography fontSize={13} color="text.secondary">دسترسی کارشناسان را مدیریت کنید و پرونده‌های بایگانی‌شده را به کارشناس جایگزین بسپارید.</Typography>
             {!state && !error && <Skeleton variant="rounded" height={160} aria-label="دریافت کارشناسان و پرونده‌ها"/>}
-            {state && !state.experts.length && !state.handovers.length && <Alert severity="info">هنوز کارشناس یا پرونده‌ای برای مدیریت وجود ندارد. درخواست‌های همکاری را از بخش درخواست‌ها بررسی کنید.</Alert>}
+            {state && !state.experts.length && !state.handovers.length && <ListEmptyState title="هنوز کارشناس یا پرونده‌ای برای مدیریت وجود ندارد. درخواست‌های همکاری را از بخش درخواست‌ها بررسی کنید." compact/>}
             {notice && <Alert severity="success">{notice}</Alert>}
             {!!state?.experts.length && <Stack spacing={1}>
                 <Typography fontWeight={700}>کارشناسان فعال دفتر</Typography>

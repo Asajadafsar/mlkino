@@ -11,7 +11,7 @@ const payload = {results:[{id:7,key:'file:7',title:'آپارتمان تست',typ
 beforeEach(() => {jest.clearAllMocks();(api.get as jest.Mock).mockImplementation(async (url,config) => ({data:{data:url === 'workflows/reports/' ? {...payload,comparison:config.params.group_by === 'status' ? [{label:'active',current:1,previous:0}] : payload.comparison} : {results:[]}}}));(api.post as jest.Mock).mockResolvedValue({data:{data:{}}})})
 function show(role='superadmin'){return render(<CurrentUserContext.Provider value={{user:{role} as any,setUser:jest.fn()}}><MemoryRouter><Reports/></MemoryRouter></CurrentUserContext.Provider>)}
 test('reports retain real API data, scoped chart queries and read-only detail links', async () => {
- show();expect(await screen.findByText('آپارتمان تست')).toBeInTheDocument();expect(screen.getByRole('link',{name:'مشاهده آپارتمان تست'})).toHaveAttribute('href','/files?demo=0&detail=7')
+ show();expect(await screen.findByText('آپارتمان تست')).toBeInTheDocument();expect(screen.getByRole('link',{name:'مشاهده آپارتمان تست'})).toHaveAttribute('href','/files?detail=7')
  await waitFor(() => expect(api.get).toHaveBeenCalledWith('workflows/reports/',expect.objectContaining({params:expect.objectContaining({group_by:'province',page_size:1})})))
  expect(within(screen.getByRole('region',{name:'جدول گزارش'})).getByText('فعال')).toBeInTheDocument()
  expect(api.post).not.toHaveBeenCalled()

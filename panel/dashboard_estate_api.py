@@ -340,9 +340,6 @@ class DashboardEstateView(APIView):
             'mapped_files': sum(row.get('files', 0) for row in points), 'offices': office_options,
             'page_size': page_size, 'page': page, 'has_more': matching > (offset + page_size if paginated else 500),
         }
-        if q.get('demo') == '1' and not browsing:
-            from .dashboard_demo import dashboard_demo
-            map_data = dashboard_demo(q, layers, matches, presence)
         recent_requests=[serialize(r) for r in records if r.kind=='request'][:3]
         recent_contracts=[{**r.data,'id':r.pk,'created_at':r.created_at.isoformat()} for r in activities if r.kind=='contracts'][:3]
         market_city=q.get('city') or 'تهران'

@@ -99,7 +99,7 @@ export type PropertyType = {
     agencyPhone: string
     agencyAddress:string
 
-    // پشتیبانی از هر دو حالت: فایل آپلودی (File) یا مسیر/URL تصویر (string) برای دیتای نمونه یا تصاویر از سرور
+    // پشتیبانی از هر دو حالت: فایل آپلودی (File) یا مسیر/URL تصویر (string) برای تصاویر دریافت‌شده از سرور
     images: (string | File)[]
 
     description: string

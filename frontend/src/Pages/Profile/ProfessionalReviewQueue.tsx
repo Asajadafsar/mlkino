@@ -1,3 +1,4 @@
+import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {PanelPagination} from '../../Components/Pagination/PanelPagination'
 import {useContext, useEffect, useState} from 'react'
@@ -144,7 +145,7 @@ export default function ProfessionalReviewQueue() {
                                 </Box>
                                 <Chip size="small" label={states[row.status] || row.status} variant="outlined"/>
                             </ListItemButton>)}
-                        </List> : !listError && <Typography color="text.secondary" sx={{p: 2}}>درخواستی با این مشخصات پیدا نشد.</Typography>}
+                        </List> : !listError && <ListEmptyState title="درخواستی با این مشخصات پیدا نشد." compact/>}
                     {(page > 1 || queue?.has_next) && <PanelPagination page={page} hasNext={!!queue?.has_next}
                         summary="درخواست‌های بررسی پروفایل" disabled={listLoading} onChange={(_, value) => setPage(value)}/>}
                 </Stack>
