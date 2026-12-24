@@ -1,5 +1,7 @@
 "use client";
 
+import {useLandingSession} from "../../Core/Session";
+import {canShowPropertySubmission} from "../../Core/submissionAccess";
 import Link from "next/link";
 import { Box, Menu, MenuItem, Typography } from "@mui/material";
 import HomeWorkRounded from "@mui/icons-material/HomeWorkRounded";
@@ -13,6 +15,8 @@ export default function SubmitMenu({ anchorEl, onClose, id, triggerId, placement
   triggerId?: string;
   placement?: "top" | "bottom";
 }) {
+  const {user, loading} = useLandingSession();
+  if (!canShowPropertySubmission(user?.role, loading)) return null;
   return (
     <Menu
       id={id}
