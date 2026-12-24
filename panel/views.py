@@ -292,6 +292,7 @@ def _task_response_data(task, viewer, *, refresh=True):
     if refresh:
         task = ImportantTask.objects.select_related("created_by").prefetch_related("assignments__assignee").get(pk=task.pk)
     data = TaskReadSerializer(task).data
+    data["can_delete"] = task.created_by_id == viewer.pk and _can_assign_tasks(viewer)
     assignments = list(task.assignments.all())
     can_manage = _is_superadmin(viewer) or (
         task.created_by_id == viewer.pk and _can_assign_tasks(viewer)
@@ -1446,6 +1447,7 @@ class ImportantTaskDetailView(APIView):
                             target_label=task.title, description="کار مهم ویرایش شد.")
         return success_response(message="تسک ویرایش شد.", data=_task_response_data(task, request.user))
 
+    @transaction.atomic
     def delete(self, request, task_id):
         task = get_object_or_404(
             ImportantTask,
@@ -1463,7 +1465,7 @@ class ImportantTaskDetailView(APIView):
 
         task.delete()
 
-        record_activity(request, event="task.delete", target_type="task", target_id=task.pk, target_label=task.title, description="کار مهم حذف شد.")
+        record_activity(request, event="task.delete", target_type="task", target_id=task_id, target_label=task.title, description="کار مهم حذف شد.")
 
         return success_response(
             message="تسک حذف شد.",

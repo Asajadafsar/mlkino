@@ -34,3 +34,13 @@ test('a failed toggle leaves the saved status unchanged and reports the error', 
     await waitFor(() => expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(false))
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
 })
+
+test.each([false,true])('a date-only deadline does not show 03:30 in the dashboard (compact=%s)', async compact => {
+    localStorage.setItem('mlkino:date-settings',JSON.stringify({timezone:'Asia/Tehran'}))
+    ;(DataProvider.get as jest.Mock).mockResolvedValue({data:{total_results:1,results:[task]}})
+    render(<TodayImportantTasks compact={compact}/>)
+    await screen.findByText(task.title)
+    const expected=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}).format(new Date(task.due_date+'T00:00:00Z'))
+    expect(screen.getByText(expected)).toBeTruthy()
+    expect(screen.queryByText(/۰۳:۳۰|03:30/)).toBeNull()
+})

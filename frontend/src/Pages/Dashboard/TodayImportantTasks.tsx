@@ -6,7 +6,7 @@ import {useSelector} from 'react-redux'
 import {selectRole, UserRole} from '../../redux/RoleSlice'
 import {useDispatch} from 'react-redux'
 import {DataProvider} from '../../Core/DataProvider'
-import {formatDate} from '../../Core/FormatDate'
+import {formatDateOnly} from '../../Core/FormatDate'
 import {setUtil} from '../../redux/UtilSlice'
 import {taskStatusOptions, type TasksType} from '../Tasks/Tasks'
 import {Box, Checkbox, CircularProgress, LinearProgress, Alert, Button, Chip, List, ListItem, ListItemIcon, ListItemText, Paper} from '@mui/material'
@@ -130,7 +130,7 @@ export default function TodayImportantTasks({compact=false,onUpdated}:{compact?:
                         </ListItemIcon>
                         <ListItemText
                             primary={task.title}
-                            secondary={task.due_date ? formatDate(task.due_date) : undefined}
+                            secondary={task.due_date ? formatDateOnly(task.due_date) : undefined}
                             primaryTypographyProps={{
                                 sx: {
                                     textDecoration:

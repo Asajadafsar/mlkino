@@ -13,6 +13,7 @@ export type TasksType = {
     due_date: string
     created_by: string
     created_by_id?: number
+    can_delete?: boolean
     created_at: string
     updated_at: string
     assignments: {id:number; assignee:number; full_name:string; status:'pending'|'in_progress'|'done';completed_at:string|null}[]

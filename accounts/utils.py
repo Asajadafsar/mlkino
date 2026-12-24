@@ -1,5 +1,6 @@
 from rest_framework import status
 from rest_framework.response import Response
+from .client_ip import get_client_ip
 
 
 def success_response(message="", data=None, status_code=status.HTTP_200_OK):
@@ -45,47 +46,6 @@ import uuid
 from django.http import JsonResponse
 
 _audit_logger = logging.getLogger("mlkino.audit")
-
-
-
-
-def get_client_ip(request):
-    """Trust forwarding only from explicitly configured reverse proxies."""
-    import os
-    import ipaddress
-    def parse(value):
-        try:
-            return ipaddress.ip_address(str(value).strip())
-        except (ValueError, TypeError):
-            return None
-    remote = parse(request.META.get("REMOTE_ADDR"))
-    # Some WSGI servers using Unix sockets omit REMOTE_ADDR. Only trust
-    # forwarded headers in that case when explicitly opted in AND the app
-    # is reachable solely through a trusted reverse proxy.
-    if remote is None:
-        if os.environ.get("MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE") != "1":
-            return None
-        real = parse(request.META.get("HTTP_X_REAL_IP"))
-        return str(real) if real is not None else None
-    networks = []
-    for value in os.environ.get("MLKINO_TRUSTED_PROXIES", "").split(","):
-        try:
-            if value.strip():
-                networks.append(ipaddress.ip_network(value.strip(), strict=False))
-        except ValueError:
-            pass
-    trusted = lambda ip: any(ip in network for network in networks)
-    if not trusted(remote):
-        return str(remote)
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    hops = [parse(part) for part in forwarded.split(",")] if forwarded else []
-    if not hops or any(ip is None for ip in hops):
-        return str(remote)
-    for ip in reversed(hops):
-        if not trusted(ip):
-            return str(ip)
-    return str(hops[0])
-
 class ActivityAuditMiddleware:
     """Logs HTTP requests without recording credentials, request bodies, cookies or query strings."""
     def __init__(self, get_response):
