@@ -41,8 +41,6 @@ import ExpertContact from "../ExpertContact";
 import {useFileFavorite} from "@/app/Core/Favorites";
 import styles from "./detail.module.css";
 
-const PANEL_CHAT_URL = "https://mlkino.com/panel/chats";
-
 const technicalLabels: Record<string, string> = {
   landArea: "متراژ زمین", buildingArea: "متراژ سازه مسکونی", buildingAge: "قدمت بنا",
   waterHours: "سهم آب (ساعت)", waterMinutes: "سهم آب (دقیقه)", utilities: "انشعابات",
@@ -118,6 +116,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
   const neighborhood = Array.isArray(data.neighborhood) ? data.neighborhood.join("، ") : data.neighborhood;
   const district = Array.isArray(data.district) ? data.district.join("، ") : data.district;
   const title = isRequest ? data.title || `درخواست ${data.contractType} ${data.propertyType}` : propertyTitle(data);
+  const panelChatUrl = `${(process.env.NEXT_PUBLIC_PANEL_URL || "https://mlkino.com/panel").replace(/\/$/, "")}/chats?${new URLSearchParams({property: String(data.id)})}`;
   const chatEnabled = isRequest || data.allowOnlineChat !== false;
   const name = data.advisorName || "مسئول پرونده";
   const catalog = usePublicFiles(new URLSearchParams({propertyType: data.propertyType, page_size: "5"}).toString());
@@ -288,7 +287,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
           <div className={styles.advisorOffice}><ApartmentOutlined /><div><span>{data.advisorRole === "agency" ? "نام املاک" : "املاک محل فعالیت"}</span><strong>{data.agencyName || "نام املاک ثبت نشده است"}</strong></div></div>
           <div className={styles.advisorMeta}><span>کد {isRequest ? "درخواست" : "فایل"}</span><span>{formatNumber(data.id)}</span></div>
           <div className={styles.advisorActions}><ExpertContact propertyId={data.id} label={isRequest ? "تماس با مسئول پرونده" : "تماس با کارشناس"} className={styles.blueButton} /></div>
-          {chatEnabled && <a className={styles.softButton} href={PANEL_CHAT_URL}><ChatOutlined />گفتگو در ملکینو</a>}
+          {chatEnabled && <a className={styles.softButton} href={panelChatUrl}><ChatOutlined />گفتگو در ملکینو</a>}
           {!isRequest && data.advisorId && <a className={styles.profileLink} href={`${process.env.NEXT_PUBLIC_PANEL_URL || "https://mlkino.com/panel"}/expert-profile/${data.advisorId}`}>مشاهده پروفایل کارشناس<ChevronLeftRounded /></a>}
         </section>
         <div className={styles.helpCard}><InfoOutlined /><p>{isRequest ? "ملکی متناسب با این درخواست دارید؟ مشخصات آن را با مسئول پرونده در میان بگذارید." : "پیش از بازدید، زمان مناسب را انتخاب کنید تا هماهنگی با کارشناس انجام شود."}</p></div>
@@ -305,7 +304,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
     </section>}
     <VisitRequestModal key={visitOpen ? "open" : "closed"} open={visitOpen} onClose={() => setVisitOpen(false)} property={data} />
     <VirtualTourModal open={tourOpen} onClose={() => setTourOpen(false)} links={tourLinks} />
-    <Dialog open={isRequest && messageOpen} onClose={() => setMessageOpen(false)} fullWidth maxWidth="sm" slotProps={{paper:{sx:{borderRadius:5}}}}><div className={styles.messageDialog}><div><h2>معرفی ملک به مسئول پرونده</h2><IconButton aria-label="بستن گفتگو" onClick={() => setMessageOpen(false)}><CloseRounded /></IconButton></div><p>{title}</p><TextField className={styles.dialogField} id="detail-message" label="متن پیام" fullWidth multiline minRows={4} maxRows={8} value={message} onChange={event => setMessage(event.target.value)} placeholder="مشخصات ملک مناسب را بنویسید…" helperText={`${message.length.toLocaleString("fa-IR")} / ۱۰۰۰`} slotProps={{inputLabel:{shrink:true},htmlInput:{maxLength:1000}}} /><button type="button" className={styles.softButton} disabled={!message.trim()} onClick={() => copy(message)}><ContentCopyOutlined />کپی متن پیام</button><a className={styles.blueButton} href={PANEL_CHAT_URL}><ChatOutlined />ادامه گفتگو در پنل ملکینو</a></div></Dialog>
+    <Dialog open={isRequest && messageOpen} onClose={() => setMessageOpen(false)} fullWidth maxWidth="sm" slotProps={{paper:{sx:{borderRadius:5}}}}><div className={styles.messageDialog}><div><h2>معرفی ملک به مسئول پرونده</h2><IconButton aria-label="بستن گفتگو" onClick={() => setMessageOpen(false)}><CloseRounded /></IconButton></div><p>{title}</p><TextField className={styles.dialogField} id="detail-message" label="متن پیام" fullWidth multiline minRows={4} maxRows={8} value={message} onChange={event => setMessage(event.target.value)} placeholder="مشخصات ملک مناسب را بنویسید…" helperText={`${message.length.toLocaleString("fa-IR")} / ۱۰۰۰`} slotProps={{inputLabel:{shrink:true},htmlInput:{maxLength:1000}}} /><button type="button" className={styles.softButton} disabled={!message.trim()} onClick={() => copy(message)}><ContentCopyOutlined />کپی متن پیام</button><a className={styles.blueButton} href={panelChatUrl}><ChatOutlined />ادامه گفتگو در پنل ملکینو</a></div></Dialog>
     <Dialog open={Boolean(copyFallback)} onClose={() => setCopyFallback("")} maxWidth="sm" fullWidth slotProps={{paper:{sx:{borderRadius:5}}}}><div className={styles.messageDialog}><div><h2>کپی اطلاعات</h2><IconButton aria-label="بستن اشتراک‌گذاری" onClick={() => setCopyFallback("")}><CloseRounded /></IconButton></div><TextField className={styles.dialogField} label="اطلاعات قابل کپی" fullWidth value={copyFallback} onFocus={event => {if (event.target instanceof HTMLInputElement) event.target.select();}} slotProps={{input:{readOnly:true},htmlInput:{"aria-label":"اطلاعات قابل کپی",dir:"auto"}}} /></div></Dialog>
     <Snackbar open={Boolean(notice)} autoHideDuration={2500} onClose={() => setNotice("")} message={notice} />
   </div>;
