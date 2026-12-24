@@ -1289,13 +1289,14 @@ class RecordActivityEventView(APIView):
 
     def post(self, request):
         from accounts.models import ActivityLog
+        from accounts.client_ip import get_client_ip
         event = request.data.get("event")
         if event not in self.ALLOWED_EVENTS:
             return error_response("رویداد نامعتبر است.", status_code=400)
         ActivityLog.objects.create(
             actor=request.user, event=event, category="business",
             method="EVENT", path=request.path[:500], status_code=200,
-            ip_address=request.META.get("REMOTE_ADDR") or None,
+            ip_address=get_client_ip(request),
             user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
             metadata={},
         )

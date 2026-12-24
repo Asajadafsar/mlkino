@@ -41,6 +41,14 @@ CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS.copy()
 MLKINO_WS_ALLOWED_ORIGINS = ["https://mlkino.com"]
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# The single-domain Nginx forwards to Daphne on loopback. Never trust a
+# forwarded address from an arbitrary public peer; preserve explicit overrides.
+MLKINO_TRUSTED_PROXIES = [value.strip() for value in os.environ.get(
+    "MLKINO_TRUSTED_PROXIES", "127.0.0.1/32,::1/128"
+).split(",") if value.strip()]
+MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE = os.environ.get(
+    "MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE", "0"
+) == "1"
 SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
