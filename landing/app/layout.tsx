@@ -66,7 +66,7 @@ export default async function RootLayout({
             <LandingSessionProvider>
             <LandingFavoritesProvider>
             <OperationFeedback/>
-            <PwaInstall/>
+            <PwaInstall>
             <Box
               sx={{
                 display: "flex",
@@ -81,6 +81,7 @@ export default async function RootLayout({
               </Box>
 
             </Box>
+            </PwaInstall>
             </LandingFavoritesProvider>
             </LandingSessionProvider>
           </LandingAppearanceProvider>

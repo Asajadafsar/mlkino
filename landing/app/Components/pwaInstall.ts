@@ -12,7 +12,7 @@ export function installGuide(device: InstallDevice) {
     title: "نصب روی آیفون و آیپد",
     steps: [
       {title: "صفحه را در Safari باز کنید", description: "اگر در مرورگر دیگری هستید، نشانی همین صفحه را در Safari باز کنید."},
-      {title: "اشتراک‌گذاری را بزنید", description: "از منوی مرورگر، دکمهٔ اشتراک‌گذاری (Share) را انتخاب کنید."},
+      {title: "اشتراک‌گذاری را بزنید", description: "در Safari، منوی صفحه یا دکمهٔ اشتراک‌گذاری (Share، مربع با فلش رو به بالا) را بزنید."},
       {title: "به صفحهٔ اصلی اضافه کنید", description: "گزینهٔ افزودن به صفحهٔ اصلی (Add to Home Screen) را بزنید؛ اگر آن را نمی‌بینید، بخش Edit Actions را بررسی کنید."},
       {title: "افزودن را تأیید کنید", description: "اگر Open as Web App نمایش داده شد آن را روشن کنید، سپس افزودن (Add) را بزنید."},
     ],

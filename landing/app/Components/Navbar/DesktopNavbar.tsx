@@ -4,7 +4,9 @@ import {canShowPropertySubmission} from "../../Core/submissionAccess";
 import {useLandingSession} from "../../Core/Session";
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
+import DownloadRounded from "@mui/icons-material/DownloadRounded";
+import {PwaInstallContext} from "../PwaInstallContext";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Drawer, IconButton } from "@mui/material";
@@ -31,6 +33,7 @@ const links = [
 ];
 
 export default function DesktopNavbar() {
+  const install = useContext(PwaInstallContext);
   const appearance = useLandingAppearance();
   const labelFor = useLandingLabel();
   const desktopLogo = appearance.branding?.landingLogo || appearance.branding?.logo || "/images/melkino.webp";
@@ -56,6 +59,7 @@ export default function DesktopNavbar() {
         <button type="button" className={styles.cityButton} onClick={() => setCityOpen(true)} aria-label="انتخاب شهر"><span>{cityLabel}</span><KeyboardArrowDownRounded /></button>
         <nav className={styles.desktopLinks} aria-label="منوی اصلی سایت">{links.map(({ href, label }) => <Link key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</Link>)}</nav>
         <div className={styles.actions}>
+          {install.available && <button type="button" className={`${styles.iconLink} ${styles.installButton}`} aria-label="نصب برنامه" title="نصب برنامه" onClick={install.show}><DownloadRounded /></button>}
           {canShowPropertySubmission(user?.role, loading) && <button type="button" className={styles.submitDesktop} onClick={event => setSubmitAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><AddRounded />{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}</button>}
           <Link href="https://mlkino.com/panel/support" className={styles.iconLink} aria-label="چت و تماس"><ChatBubbleOutlineRounded /></Link>
           <a href={PANEL_REMINDERS_URL} className={styles.iconLink} aria-label="یادآوری‌ها"><NotificationsNoneRounded /><span className={styles.notificationDot} /></a>
@@ -67,6 +71,7 @@ export default function DesktopNavbar() {
       <div id="main-navigation-drawer" className={`landing-config-drawer ${styles.drawer}`}>
         <div className={styles.drawerTitle}><strong>{labelFor("nav.drawer", "منوی ملکینو")}</strong><IconButton aria-label="بستن منو" onClick={() => setDrawerOpen(false)}><CloseRounded /></IconButton></div>
         <nav aria-label="منوی اصلی موبایل">{[...links, {href:"https://mlkino.com/panel/support",label:"چت و تماس"}, {href:"https://mlkino.com/panel",label:"ملکینوی من"}].map(({ href, label }) => <Link key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} onClick={() => setDrawerOpen(false)} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</Link>)}</nav>
+        {install.available && <button type="button" className={styles.installMenuButton} onClick={() => {setDrawerOpen(false); install.show();}}><DownloadRounded />نصب برنامه</button>}
       </div>
     </Drawer>
     <LocationPickerModal open={cityOpen} onClose={() => setCityOpen(false)} value={location} onApply={setLocation} />
