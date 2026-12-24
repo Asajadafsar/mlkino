@@ -27,12 +27,12 @@ import {AnnouncementCreate} from '../Announcement/Create/AnnouncementCreate'
 import {AnnouncementList} from '../Announcement/List/AnnouncementList'
 import {AnnouncementEdit} from '../Announcement/Edit/AnnouncementEdit'
 import PanelSettings from '../Settings/PanelSettings'
-import {FilesCreate} from '../Files/Create/FilesCreate'
+import {RecordCreateRoute} from './RecordCreateRoute'
+import {CreateFormRoute} from './CreateFormRoute'
 import {RecordList} from '../Files/RecordList'
 import {RecordEdit} from '../Files/RecordEdit'
 import {FilesList} from '../Files/List/FilesList'
 import {FilesEdit} from '../Files/Edit/FilesEdit'
-import {RequestCreate} from '../Request/Create/RequestCreate'
 import {RequestEdit} from '../Request/Edit/RequestEdit'
 import {RequestList} from '../Request/List/RequestList'
 import {ReminderCreate} from '../Reminder/Create/ReminderCreate'
@@ -66,7 +66,6 @@ import {TicketsEdit} from '../Tickets/Edit/TicketsEdit'
 import {TicketsCreate} from '../Tickets/Create/TicketsCreate'
 import {Alert, Button, Stack} from '@mui/material'
 import PanelLoading from '../../Components/PanelLoading'
-import {OwnersRequestCreate} from '../OwnersRequest/Create/OwnersRequestCreate'
 import {OwnersRequestList} from '../OwnersRequest/List/OwnersRequestList'
 import {OwnersRequestEdit} from '../OwnersRequest/Edit/OwnersRequestEdit'
 import {CustomersRequestList} from '../CustomersRequest/List/CustomersRequestList'
@@ -118,12 +117,10 @@ export function Home(props) {
     const reduxStore = useStore<RootState>()
     const navigate = useNavigate()
     const location = useLocation()
-    const [data, setData] = useState({})
     const dispatch = useDispatch()
     const [authStatus, setAuthStatus] = useState<'loading' | 'auth' | 'unauth' | 'error'>('loading')
     const [user, setUser] = useState<UsersType>({} as UsersType)
     const [attempt, setAttempt] = useState(0)
-    useEffect(() => {if (location.pathname.endsWith('/create')) setData({})}, [location.pathname])
 
     useEffect(() => {
         let active = true
@@ -254,7 +251,7 @@ export function Home(props) {
                     {user.role === UserRole.EXPERT && user.office_paused &&
                         !['/role-applications', '/users/expert/collaboration', '/my-announcements', '/profile'].includes(location.pathname)
                         ? <Button sx={{mt: 2}} component={Link} to="/role-applications?request=expert">درخواست همکاری با دفتر جدید</Button>
-                        : <Suspense fallback={<PanelLoading label="در حال بارگذاری صفحه"/>}><Routes>
+                        : <Suspense fallback={<PanelLoading label="در حال بارگذاری صفحه"/>}><Routes key={location.pathname}>
                         <Route path="my-announcements" element={<Navigate to="/profile?tab=notifications" replace/>}/>
                         <Route path="profile-review" element={<ProfessionalReviewQueue/>}/>
                         <Route path="role-applications" element={<Onboarding/>}/>
@@ -289,21 +286,21 @@ export function Home(props) {
                         {/* ...........super users.......... */}
                         <Route
                             path="users/super-users/create"
-                            element={<SuperUsersCreate data={data} setData={setData} />}
+                            element={<CreateFormRoute>{props => <SuperUsersCreate {...props}/>}</CreateFormRoute>}
                         />
                         <Route path="users/super-users" element={<SuperUsersList />} />
                         <Route path="users/super-users/:id" element={<SuperUsersEdit />} />
                         {/* ...........agencies.......... */}
                         <Route
                             path="users/agencies/create"
-                            element={<AgencyCreate data={data} setData={setData} />}
+                            element={<CreateFormRoute>{props => <AgencyCreate {...props}/>}</CreateFormRoute>}
                         />
                         <Route path="users/agencies" element={<AgencyList />} />
                         <Route path="users/agencies/:id" element={<AgencyEdit />} />
                         {/* ...........user.......... */}
                         <Route
                             path="users/user/create"
-                            element={<UsersCreate data={data} setData={setData} />}
+                            element={<CreateFormRoute>{props => <UsersCreate {...props}/>}</CreateFormRoute>}
                         />
                         <Route path="users/user" element={<UsersList />} />
                         <Route path="users/user/:id" element={<UsersEdit />} />
@@ -311,11 +308,7 @@ export function Home(props) {
                         <Route
                             path="users/expert/create"
                             element={
-                                <ExpertCreate
-                                    title="افزودن کارشناس"
-                                    data={data}
-                                    setData={setData}
-                                />
+                                <CreateFormRoute>{props => <ExpertCreate title="افزودن کارشناس" {...props}/>}</CreateFormRoute>
                             }
                         />
                         <Route
@@ -341,7 +334,7 @@ export function Home(props) {
                         {/* ...........Announcemen.......... */}
                         <Route
                             path="announcements/create"
-                            element={<AnnouncementCreate data={data} setData={setData} />}
+                            element={<CreateFormRoute>{props => <AnnouncementCreate {...props}/>}</CreateFormRoute>}
                         />
                         <Route path="announcements" element={<AnnouncementList />} />
                         <Route path="announcements/:id" element={<AnnouncementEdit />} />
@@ -350,21 +343,21 @@ export function Home(props) {
                         {/* ...........files.......... */}
                         <Route
                             path="files/create"
-                            element={<FilesCreate data={data} setData={setData} />}
+                            element={<RecordCreateRoute kind="file" />}
                         />
                         <Route path="files" element={<FilesList />} />
                         <Route path="files/:id" element={<FilesEdit />} />
                         {/* ...........requests.......... */}
                         <Route
                             path="requests/create"
-                            element={<RequestCreate data={data} setData={setData} />}
+                            element={<RecordCreateRoute kind="request" />}
                         />
                         <Route path="requests" element={<RequestList />} />
                         <Route path="requests/:id" element={<RequestEdit />} />
                         {/* ...........Reminders.......... */}
                         <Route
                             path="reminders/create"
-                            element={<ReminderCreate data={data} setData={setData} />}
+                            element={<ReminderCreate />}
                         />
                         <Route path="reminders" element={<ReminderList />} />
                         <Route path="reminders/:id" element={<ReminderEdit />} />
@@ -403,12 +396,12 @@ export function Home(props) {
                         <Route path="tickets/:id" element={<TicketsEdit />} />
                         <Route
                             path="tickets/create"
-                            element={<TicketsCreate data={data} setData={setData} />}
+                            element={<CreateFormRoute>{props => <TicketsCreate {...props}/>}</CreateFormRoute>}
                         />
                         {/* ...........owners-requests.......... */}
                         <Route
                             path="owners-requests/create"
-                            element={<OwnersRequestCreate data={data} setData={setData} />}
+                            element={<RecordCreateRoute kind="owner" />}
                         />
                         <Route path="owners-requests" element={<RecordList mode="request" requesterType="owner"/>} />
                         <Route path="owners-requests/:id" element={<RecordEdit mode="request"/>} />
@@ -436,7 +429,7 @@ export function Home(props) {
                         {/* ...........Tasks.......... */}
                         <Route
                             path="tasks/create"
-                            element={<TasksCreate data={data} setData={setData} />}
+                            element={<TasksCreate />}
                         />
                         <Route path="tasks" element={<TasksList />} />
                         <Route path="tasks/:id" element={<TasksEdit />} />
