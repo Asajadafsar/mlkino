@@ -1,3 +1,4 @@
+import {HeroActions} from '../../Components/Workspace/HeroActions'
 import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import NewConversationDialog from './NewConversationDialog'
 import ChatInbox from './ChatInbox'
@@ -172,7 +173,7 @@ export default function ChatPage() {
     const archiveSelected=async()=>{if(!selectedId||sending)return;setSending(true);try{await DataProvider.post('workflows/archive/',{data:{entity_type:'conversation',id:selectedId,archived:true}});await reload();setParams({});setNotice('گفتگو بایگانی شد.')}catch(e:any){setError(e.message||'بایگانی گفتگو انجام نشد.')}finally{setSending(false)}}
     const unreadCount=conversations.reduce((sum,chat)=>sum+chat.unread_count,0)
     return <Stack spacing={2} className="chat-workspace">
-        <header className="chat-hero" style={{'--chat-image':"url('/assets/estate-hero-v1.webp')"} as React.CSSProperties}><div className="chat-hero-title"><span><ChatBubbleOutlineRoundedIcon/></span><div><h1>چت و تماس</h1><p>گفتگوهای شما، ارتباط با مشتریان و پیگیری‌های مرتبط با املاک در یک مکان</p></div></div><div className="chat-hero-actions"><Button variant="contained" startIcon={<AddRoundedIcon/>} onClick={()=>{setNewCall(false);setNewOpen(true)}}>گفتگوی جدید</Button><Button variant="outlined" startIcon={<CallOutlinedIcon/>} disabled={!connected} onClick={()=>{setNewCall(true);setNewOpen(true)}}>تماس جدید</Button><div className="chat-unread-stat"><strong>{unreadCount.toLocaleString('fa-IR')}</strong><span>پیام خوانده‌نشده</span></div></div></header>
+        <header className="chat-hero" style={{'--chat-image':"url('/assets/estate-hero-v1.webp')"} as React.CSSProperties}><div className="chat-hero-title"><span><ChatBubbleOutlineRoundedIcon/></span><div><h1>چت و تماس</h1><p>گفتگوهای شما، ارتباط با مشتریان و پیگیری‌های مرتبط با املاک در یک مکان</p></div></div><HeroActions className="chat-hero-actions"><Button variant="contained" startIcon={<AddRoundedIcon/>} onClick={()=>{setNewCall(false);setNewOpen(true)}}>گفتگوی جدید</Button><Button variant="outlined" startIcon={<CallOutlinedIcon/>} disabled={!connected} onClick={()=>{setNewCall(true);setNewOpen(true)}}>تماس جدید</Button><div className="chat-unread-stat"><strong>{unreadCount.toLocaleString('fa-IR')}</strong><span>پیام خوانده‌نشده</span></div></HeroActions></header>
         {notice&&<Alert severity="success" onClose={()=>setNotice('')} action={<Button component={Link} to="/archives">مشاهده بایگانی</Button>}>{notice}</Alert>}
         {(error || inboxError) && <Alert severity="error" onClose={() => setError('')}>{error || inboxError}</Alert>}
         {!connected && <Alert severity="info">اتصال لحظه‌ای برقرار نیست. برای دریافت پیام‌های جدید، اتصال سرور را بررسی کنید. پیام‌های شما محفوظ‌اند.</Alert>}

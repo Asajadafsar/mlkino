@@ -1,0 +1,53 @@
+.panel-hero-actions[data-panel-hero-actions]:not(.report-hero-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Action props often contain a presentational MUI Stack. Let its controls
+   participate in the same layout instead of keeping a nested no-wrap row. */
+[data-panel-hero-actions] > .MuiStack-root { display: contents; }
+[data-panel-hero-actions] > .MuiStack-root > :not(style) { margin: 0; }
+
+.panel-hero-actions[data-panel-hero-actions] :is(button, a).MuiButton-root,
+.panel-hero-actions[data-panel-hero-actions] > a:not(.MuiButton-root) {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  gap: 6px;
+}
+[data-panel-hero-actions] .MuiButton-startIcon,
+[data-panel-hero-actions] .MuiButton-endIcon {
+  margin: 0;
+  flex-shrink: 0;
+}
+[data-panel-hero-actions] > a > svg { flex-shrink: 0; }
+.page-hero-actions { margin-top: 16px; }
+.hero-actions-below { margin-top: 14px; }
+
+:is(.audit-hero, .management-hero, .office-hero) > div,
+:is(.files-hero-title, .op-hero-title, .archive-hero-title, .chat-hero-title),
+:is(.files-hero-title, .op-hero-title, .archive-hero-title, .chat-hero-title) > div,
+.finance-hero > div > section { min-width: 0; }
+
+@media (max-width: 600px) {
+  .panel-hero-actions[data-panel-hero-actions]:not(.report-hero-actions) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    width: 100%;
+    flex: 0 0 100%;
+    align-items: stretch;
+  }
+  .panel-hero-actions[data-panel-hero-actions] :is(button, a).MuiButton-root,
+  .panel-hero-actions[data-panel-hero-actions] > a:not(.MuiButton-root) {
+    width: 100%;
+    min-height: 44px;
+  }
+  .chat-hero-actions[data-panel-hero-actions] .chat-unread-stat { grid-column: 1 / -1; }
+}
