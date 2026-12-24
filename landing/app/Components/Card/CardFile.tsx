@@ -9,6 +9,7 @@ import SquareFootRoundedIcon from "@mui/icons-material/SquareFootRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
 import showcase from "./showcase.module.css";
 import VirtualTourModal from "./VirtualTourModal";
+import {virtualTourLinks} from "@/app/Core/virtualTours";
 import * as React from "react";
 import {
   Box,
@@ -131,9 +132,11 @@ export default function CardFile({
   const {saved: bookmarked, disabled: favoriteDisabled, toggle: toggleFavorite} = useFileFavorite(data.id);
   const [visitModalOpen, setVisitModalOpen] = React.useState(false);
   const [virtualTourModalOpen, setVirtualTourModalOpen] = useState(false);
+  const tourLinks = virtualTourLinks(data);
+  const hasTour = mode === "file" && Object.keys(tourLinks).length > 0;
 
   const handleViewProperty = () => {
-    setVirtualTourModalOpen(true);
+    if (hasTour) setVirtualTourModalOpen(true);
   };
   const router = useRouter();
 
@@ -190,13 +193,13 @@ export default function CardFile({
           <div className={showcase.advisor}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/profile.webp" alt={personName} title={personName} loading="lazy" decoding="async" />
-            <details className={showcase.more}><summary aria-label="عملیات ملک"><MoreHorizRoundedIcon /></summary><div className={showcase.menu}><button type="button" onClick={handleDetails}>مشاهده جزئیات</button><button type="button" onClick={handleViewProperty}>تور مجازی ملک</button><button type="button" onClick={handleVisitRequest}>ثبت درخواست بازدید</button></div></details>
+            <details className={showcase.more}><summary aria-label="عملیات ملک"><MoreHorizRoundedIcon /></summary><div className={showcase.menu}><button type="button" onClick={handleDetails}>مشاهده جزئیات</button>{hasTour && <button type="button" onClick={handleViewProperty}>تور مجازی ملک</button>}<button type="button" onClick={handleVisitRequest}>ثبت درخواست بازدید</button></div></details>
           </div>
         </div>
       </div>
     </article>
     <VisitRequestModal key={visitModalOpen ? "open" : "closed"} open={visitModalOpen} onClose={() => setVisitModalOpen(false)} property={data} />
-    <VirtualTourModal open={virtualTourModalOpen} onClose={() => setVirtualTourModalOpen(false)} links={data.virtualTourUrl} />
+    <VirtualTourModal open={virtualTourModalOpen} onClose={() => setVirtualTourModalOpen(false)} links={tourLinks} />
   </>;
 
   return (
@@ -595,7 +598,7 @@ export default function CardFile({
             <Stack direction="row" spacing={1}>
               {mode === "file" ? (
                 <>
-                  <Button
+                  {hasTour && <Button
                     fullWidth
                     onClick={handleViewProperty}
                     variant="outlined"
@@ -613,8 +616,8 @@ export default function CardFile({
                       },
                     }}
                   >
-                    مشاهده ملک
-                  </Button>
+                    تور مجازی
+                  </Button>}
                   <Button
                     fullWidth
                     onClick={handleVisitRequest}
@@ -677,7 +680,7 @@ export default function CardFile({
       <VirtualTourModal
         open={virtualTourModalOpen}
         onClose={() => setVirtualTourModalOpen(false)}
-        links={data.virtualTourUrl}
+        links={tourLinks}
       />
     </>
   );
