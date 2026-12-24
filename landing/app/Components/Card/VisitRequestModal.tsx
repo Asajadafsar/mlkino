@@ -6,6 +6,7 @@ import CloseRounded from "@mui/icons-material/CloseRounded";
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
 import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import RefreshRounded from "@mui/icons-material/RefreshRounded";
 import {reportOperation} from "@/app/Core/OperationFeedback";
 import {apiOrigin, useLandingSession} from "@/app/Core/Session";
 import {propertyTitle} from "@/app/Core/listings";
@@ -127,7 +128,7 @@ function VisitRequestForm({onClose, property}: Omit<Props, "open">) {
           {loading ? <div className={styles.days} role="status" aria-label="دریافت زمان‌های بازدید">{days.map(date => <Skeleton variant="rounded" key={date.key} height={64}/>)}</div> : <div className={styles.days} role="group" aria-label="روز بازدید">{days.map(date => <Button key={date.key} type="button" className={`${styles.day} ${date.friday ? styles.friday : ""}`} aria-label={date.label} aria-pressed={day === date.key && slots.some(slot => dayKey(slot.starts_at) === day)} disabled={submitting || !slots.some(slot => dayKey(slot.starts_at) === date.key)} onClick={() => {setDay(date.key); setSelectedId(undefined); setSubmitError("");}}><small>{date.weekday}</small><strong>{date.day}</strong><span>{date.month}</span></Button>)}</div>}
           <div className={styles.timeHeading}><span>ساعت</span><small>به وقت تهران</small></div>
           <div className={styles.times} role="group" aria-label="ساعت بازدید">{times.map(choice => <Button type="button" key={choice.key} className={styles.time} aria-pressed={Boolean(choice.slot && selectedId === choice.slot.id)} aria-label={choice.slot ? slotLabel(choice.slot) : `${choice.label}، قابل رزرو نیست`} disabled={loading || submitting || !choice.slot} onClick={() => {setSelectedId(choice.slot?.id); setSubmitError("");}}>{choice.label}</Button>)}</div>
-          {loadError ? <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>تلاش مجدد</Button>}>{loadError}</Alert> : !loading && !slots.length && <Alert severity="info" action={<Button onClick={() => setReload(value => value + 1)}>بازخوانی</Button>}>زمان آزادی برای بازدید این ملک ثبت نشده است.</Alert>}
+          {loadError ? <Alert severity="error" action={<Button onClick={() => setReload(value => value + 1)}>تلاش مجدد</Button>}>{loadError}</Alert> : !loading && !slots.length && <Alert severity="info" action={<IconButton type="button" size="small" color="inherit" aria-label="بازخوانی زمان‌های بازدید" title="بازخوانی زمان‌های بازدید" onClick={() => setReload(value => value + 1)}><RefreshRounded fontSize="small"/></IconButton>}>زمان آزادی برای بازدید این ملک ثبت نشده است.</Alert>}
         </section>
         {user && <p className={styles.profileNote}>درخواست با نام و شماره تماس پروفایل شما ثبت می‌شود.</p>}
         {submitError && <Alert severity="error">{submitError}</Alert>}
