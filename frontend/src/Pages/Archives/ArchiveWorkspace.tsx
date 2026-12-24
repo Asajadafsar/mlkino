@@ -1,3 +1,4 @@
+import {HeroActions} from '../../Components/Workspace/HeroActions'
 import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {useViewPreference} from '../../Core/useViewPreference'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
@@ -70,7 +71,7 @@ export function Archives() {
         setBusy(false);
     } };
     const options = (field: 'reason' | 'archived_by' | 'status') => Array.from(new Set(rows.map(r => String(r[field] || '')).filter(Boolean)));
-    return <main className="archives-workspace" dir="rtl"><header className="archive-hero" style={{ '--archive-image': "url('/assets/estate-hero-v1.webp')" } as React.CSSProperties}><div className="archive-hero-title"><span><Inventory2Outlined /></span><div><h1>بایگانی</h1><p>مدیریت رکوردهای بایگانی‌شده در بخش‌های ملکینو، جستجو و بازیابی امن اطلاعات آرشیوی</p></div></div><div className="archive-hero-actions"><Button variant="contained" startIcon={<Add />} onClick={() => setCreator(true)}>بایگانی رکورد</Button><Button variant="outlined" startIcon={<PeopleOutline />} disabled={!selection.length || busy} onClick={() => setConfirm({ kind: 'restore', rows: selection })}>بازیابی گروهی</Button><Button variant="outlined" startIcon={<EventOutlined />} onClick={() => setInfo('زمان‌بندی پاکسازی')}>پاکسازی زمان‌بندی‌شده</Button></div></header>
+    return <main className="archives-workspace" dir="rtl"><header className="archive-hero" style={{ '--archive-image': "url('/assets/estate-hero-v1.webp')" } as React.CSSProperties}><div className="archive-hero-title"><span><Inventory2Outlined /></span><div><h1>بایگانی</h1><p>مدیریت رکوردهای بایگانی‌شده در بخش‌های ملکینو، جستجو و بازیابی امن اطلاعات آرشیوی</p></div></div><HeroActions className="archive-hero-actions"><Button variant="contained" startIcon={<Add />} onClick={() => setCreator(true)}>بایگانی رکورد</Button><Button variant="outlined" startIcon={<PeopleOutline />} disabled={!selection.length || busy} onClick={() => setConfirm({ kind: 'restore', rows: selection })}>بازیابی گروهی</Button><Button variant="outlined" startIcon={<EventOutlined />} onClick={() => setInfo('زمان‌بندی پاکسازی')}>پاکسازی زمان‌بندی‌شده</Button></HeroActions></header>
 
 
  <nav className="archive-tabs" aria-label="دسته‌بندی بایگانی">{categories.map(c => <button key={c.key} aria-pressed={filters.category === c.key} onClick={() => change('category', filters.category === c.key ? '' : c.key)}>{c.icon}<strong>{c.title}</strong><span>{persianNumber(rows.filter(r => archiveCategory(r) === c.key).length)}</span></button>)}</nav>

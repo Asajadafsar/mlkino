@@ -6,3 +6,49 @@
 .report-geography{display:flex;align-items:center;gap:10px;min-height:225px}.report-iran-map{width:40%;max-width:140px;flex-shrink:0;filter:drop-shadow(0 5px 6px #7da0ee12)}.report-geography .report-provinces{flex:1;min-width:0;gap:17px}.report-geography .report-province-row{grid-template-columns:1fr 30px;gap:7px;font-size:11px}.report-geography .report-province-row>span{grid-column:1/-1}.report-geography .report-province-row strong{font-size:10px}@media(max-width:600px){.report-geography{padding-inline:7px}.report-iran-map{max-width:140px}.report-geography .report-province-row{grid-template-columns:1fr 35px;font-size:12px}}
 .report-geography{height:235px;min-height:0;flex-direction:row-reverse}.report-geography .report-provinces{gap:17px;padding:15px 0}.report-geography .report-province-row{grid-template-columns:minmax(45px,1fr) minmax(20px,.9fr) 28px;gap:5px;font-size:10px}.report-geography .report-province-row>span{grid-column:auto}.report-geography .report-iran-map{width:35%}.report-print-caption{display:none}@media(max-width:600px){.report-hero{background-image:linear-gradient(to left,#e3e6fffa 0%,#eceeffed 60%,#edf0ffa0 100%),var(--report-hero-image)}.report-geography .report-province-row{font-size:12px}.report-geography .report-provinces{gap:20px}}@media print{.report-print-caption{display:block;font-size:11px}}
 .report-advanced-dialog{direction:rtl;border-radius:20px!important}.report-advanced-dialog .MuiDialogContent-root{padding-top:16px}.report-advanced-dialog .MuiInputLabel-root{position:static;transform:none!important;max-width:100%;font-size:13px;color:#647397;margin-bottom:8px;line-height:22px}.report-advanced-dialog .MuiOutlinedInput-notchedOutline{top:0}.report-advanced-dialog legend{display:none}
+
+/* Keep report-header labels and icons inside their controls at every width. */
+.report-hero-title,
+.report-hero-title > div { min-width: 0; }
+.report-hero h1,
+.report-hero p { overflow-wrap: anywhere; }
+.reports-workspace .report-hero-actions {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  max-width: 100%;
+  align-items: stretch;
+}
+.reports-workspace .report-hero-actions .MuiButton-root {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  gap: 6px;
+}
+.reports-workspace .report-hero-actions .MuiButton-startIcon {
+  margin: 0;
+  flex-shrink: 0;
+}
+.reports-workspace .report-hero-actions > .MuiButton-root:first-child:nth-last-child(odd) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 1270px) {
+  .reports-workspace .report-hero-actions {
+    width: 290px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .reports-workspace .report-hero-actions {
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .reports-workspace .report-hero-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .reports-workspace .report-hero-actions .MuiButton-root { min-height: 44px; }
+}

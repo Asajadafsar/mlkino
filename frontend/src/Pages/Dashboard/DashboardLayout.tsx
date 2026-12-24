@@ -1,3 +1,4 @@
+import {HeroActions} from '../../Components/Workspace/HeroActions'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import SearchRounded from '@mui/icons-material/SearchRounded'
 import DashboardExplorer from './DashboardExplorer'
@@ -99,7 +100,7 @@ export default function DashboardLayout(){
    <h1>{display(labels['panel.dashboard.title'] || labels['panel.heading.dashboard'] || 'سلام {نام} عزیز')}</h1>
    <p>{display(labels['panel.dashboard.welcome'] || 'امروز کسب‌وکارتان را یک قدم جلو ببرید.')}</p>
    <small>{labels['panel.dashboard.summary'] || labels['panel.description.dashboard'] || 'از وضعیت فایل‌ها و درخواست‌ها تا قراردادها و برنامه امروز؛ همه در یک نگاه.'}</small>
-   <div className="dash-hero-links"><Link to="/files"><HomeOutlined/>فایل‌های ملکی<ArrowBackRounded/></Link><Link to="/requests"><AssignmentOutlinedIcon/>درخواست‌ها<ArrowBackRounded/></Link><Link to="/follow-ups"><NotificationsNoneRoundedIcon/>پیگیری‌ها<ArrowBackRounded/></Link></div>
+   <HeroActions className="dash-hero-links"><Link to="/files"><HomeOutlined/>فایل‌های ملکی<ArrowBackRounded/></Link><Link to="/requests"><AssignmentOutlinedIcon/>درخواست‌ها<ArrowBackRounded/></Link><Link to="/follow-ups"><NotificationsNoneRoundedIcon/>پیگیری‌ها<ArrowBackRounded/></Link></HeroActions>
   </div>
   <div className="dash-welcome-visual"><img className="dash-welcome-image" src={welcomeImage} alt=""/>
    {user.role==='agency'&&<Button className="dash-office-access" startIcon={<BusinessOutlined/>} onClick={()=>setOfficeOpen(true)}>کد و وضعیت دفتر<ArrowBackRounded fontSize="small"/></Button>}
