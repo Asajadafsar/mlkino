@@ -14,12 +14,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import TelegramIcon from '@mui/icons-material/Telegram';
 import InstagramIcon from '@mui/icons-material/Instagram';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
-
-type VirtualTourLinks = {
-  telegram?: string;
-  instagram?: string;
-  eitaa?: string;
-};
+import TourRoundedIcon from '@mui/icons-material/TourRounded';
+import {tourUrl, type VirtualTourLinks} from '@/app/Core/virtualTours';
 
 interface VirtualTourModalProps {
   open: boolean;
@@ -44,6 +40,14 @@ const EitaaIcon = (props: React.SVGProps<SVGSVGElement>) => (
 );
 
 const platforms = [
+  {
+    key: 'virtualTour',
+    title: 'تور مجازی',
+    description: 'مشاهده تور مجازی ملک',
+    icon: <TourRoundedIcon />,
+    color: '#2159C4',
+    background: '#E9F0FC',
+  },
   {
     key: 'eitaa',
     title: 'ایتا',
@@ -70,25 +74,18 @@ const platforms = [
   },
 ] as const;
 
-function normalizeUrl(url: string): string {
-  const trimmedUrl = url.trim();
-
-  if (/^https?:\/\//i.test(trimmedUrl)) {
-    return trimmedUrl;
-  }
-
-  return `https://${trimmedUrl}`;
-}
-
 export default function VirtualTourModal({
   open,
   onClose,
   links,
 }: VirtualTourModalProps) {
+  const availablePlatforms = platforms.filter(platform => tourUrl(links?.[platform.key]));
+  if (!availablePlatforms.length) return null;
   const handleOpenLink = (url?: string) => {
-    if (!url?.trim()) return;
+    const target = tourUrl(url);
+    if (!target) return;
 
-    window.open(normalizeUrl(url), '_blank', 'noopener,noreferrer');
+    window.open(target, '_blank', 'noopener,noreferrer');
     onClose();
   };
 
@@ -153,7 +150,7 @@ export default function VirtualTourModal({
               fontWeight: 800,
             }}
           >
-            مشاهده ملک
+            تور مجازی ملک
           </Typography>
 
           <Typography
@@ -170,7 +167,7 @@ export default function VirtualTourModal({
 
         {/* فهرست پلتفرم‌ها */}
         <Stack spacing={1.25} sx={{ p: 2.5 }}>
-          {platforms.map((platform) => {
+          {availablePlatforms.map((platform) => {
             const url = links?.[platform.key];
             const isDisabled = !url?.trim();
 

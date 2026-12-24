@@ -93,8 +93,17 @@ def public_serialize(row, request=None):
     } if expert else None
     office=row.office or (expert if expert and expert.role == 'agency' else None)
     result['office']={'id':office.pk,'name':getattr(getattr(office,'agency_profile',None),'agency_name',office.full_name)} if office else None
-    links=row.data.get('external_links') or row.data.get('virtualTourLink') or {}
-    result['external_links']=links if isinstance(links,dict) else {'virtual_tour':links} if isinstance(links,str) and links.startswith(('https://','http://')) else {}
+    legacy=row.data.get('virtualTourLink')
+    links=dict(legacy) if isinstance(legacy,dict) else {}
+    if isinstance(legacy,str) and legacy.startswith(('https://','http://')):
+        links['virtual_tour']=legacy
+    for source,target in (('virtualTourUrl','virtual_tour'),('otherLink','other')):
+        value=row.data.get(source)
+        if isinstance(value,str) and value.strip():links[target]=value
+    external=row.data.get('external_links')
+    if isinstance(external,dict):links.update(external)
+    result['external_links']={key:value for key,value in links.items()
+        if key in ('telegram','instagram','eitaa','virtual_tour','other') and isinstance(value,str) and value.strip()}
     return result
 
 def numeric(value,key):

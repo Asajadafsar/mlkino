@@ -34,6 +34,8 @@ import {isListingBodyClick} from "@/app/Core/listings";
 import { getPropertyTypeIcon } from "./PropertyTypeIcon";
 import VisitRequestModal from "./VisitRequestModal";
 import type { CardFileProps } from "./CardFile";
+import VirtualTourModal from "./VirtualTourModal";
+import {virtualTourLinks} from "@/app/Core/virtualTours";
 import {
   formatNumber,
   getCoverImage,
@@ -184,6 +186,7 @@ export default function CardFileHorizontal({
 }: CardFileProps) {
   const {saved: bookmarked, disabled: favoriteDisabled, toggle: toggleFavorite} = useFileFavorite(data.id);
   const [visitModalOpen, setVisitModalOpen] = React.useState(false);
+  const [tourOpen, setTourOpen] = React.useState(false);
   const router = useRouter();
 
   const coverImage = React.useMemo(() => getCoverImage(data), [data]);
@@ -191,8 +194,8 @@ export default function CardFileHorizontal({
   const price = getPriceInfo(data);
   const personName = getPersonName(data);
 
-  const virtualTourUrl: string | undefined =
-    (data as any).virtualTourUrl || (data as any).tourUrl;
+  const tourLinks = virtualTourLinks(data);
+  const hasTour = mode === "file" && Object.keys(tourLinks).length > 0;
 
   const handleBookmarkClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -207,11 +210,7 @@ export default function CardFileHorizontal({
   };
 
   const handleViewProperty = () => {
-    if (virtualTourUrl) {
-      window.open(virtualTourUrl, "_blank", "noopener,noreferrer");
-    } else {
-      router.push(mode === "request" ? `/requests/${data.id ?? 202}` : `/property/${data.id ?? 1}`);
-    }
+    if (hasTour) setTourOpen(true);
   };
 
   const handleVisitRequest = () => {
@@ -693,11 +692,11 @@ export default function CardFileHorizontal({
             >
               {mode === "file" ? (
                 <>
-                  <Button
+                  {hasTour && <Button
                     onClick={handleViewProperty}
                     variant="outlined"
                     size="small"
-                    aria-label="مشاهده ملک"
+                    aria-label="تور مجازی"
                     startIcon={<TourRoundedIcon />}
                     sx={(theme) => ({
                       ...actionButtonSx(theme),
@@ -709,8 +708,8 @@ export default function CardFileHorizontal({
                       },
                     })}
                   >
-                    <BtnLabel>مشاهده ملک</BtnLabel>
-                  </Button>
+                    <BtnLabel>تور مجازی</BtnLabel>
+                  </Button>}
 
                   <Button
                     onClick={handleVisitRequest}
@@ -778,6 +777,7 @@ export default function CardFileHorizontal({
         onClose={() => setVisitModalOpen(false)}
         property={data}
       />
+      <VirtualTourModal open={tourOpen} onClose={() => setTourOpen(false)} links={tourLinks} />
     </>
   );
 }

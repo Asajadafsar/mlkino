@@ -33,6 +33,7 @@ import { formatNumber, getDisplayArea } from "../Card/cardFileUtils";
 import ListingCard from "../Card/ListingCard";
 import VisitRequestModal from "../Card/VisitRequestModal";
 import VirtualTourModal from "../Card/VirtualTourModal";
+import {virtualTourLinks, tourUrl} from "@/app/Core/virtualTours";
 import PublicMap, {type MapPoint} from "../PublicMap";
 import {apiOrigin} from "@/app/Core/Session";
 import PropertyGallery from "./PropertyGallery";
@@ -149,7 +150,9 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
   const filePrice = isRental ? data.mortgagePrice || data.rent : data.totalPrice;
   const price = isRequest ? (isRental ? range(data.mortgagePriceFrom, data.mortgagePriceTo, "تومان") : range(data.totalPriceFrom, data.totalPriceTo, "تومان")) : filePrice > 0 || isRental && data.monthlyRent > 0 ? `${formatNumber(filePrice)} تومان` : "تعیین نشده";
   const monthlyPrice = isRequest ? (data.monthlyRentFrom != null || data.monthlyRentTo != null ? range(data.monthlyRentFrom, data.monthlyRentTo, "تومان") : "") : (data.monthlyRent > 0 ? `${formatNumber(data.monthlyRent)} تومان` : "");
-  const hasTour = !isRequest && Object.values(data.virtualTourUrl || {}).some(value => value?.trim());
+  const tourLinks = virtualTourLinks(data);
+  const hasTour = !isRequest && Object.keys(tourLinks).length > 0;
+  const otherMedia = tourUrl(data.externalLinks?.other);
 
   async function copy(text: string) {
     try { await navigator.clipboard.writeText(text); setNotice("کپی شد"); } catch { setCopyFallback(text); }
@@ -269,12 +272,11 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
             })}</div> : <p className={styles.emptyText}>{isRequest ? "امکانات خاصی برای این درخواست تعیین نشده است." : "امکانات دیگری ثبت نشده است."}</p>}
           </DetailSection>
           <DetailSection {...sectionOptions} id="address" label={isRequest ? "محدوده درخواستی" : "موقعیت ملک"} icon={<LocationOnOutlined />}>{addressView(desktop || expanded.includes("address"))}</DetailSection>
-          {!isRequest && (hasTour || data.externalLinks?.virtualTour || data.externalLinks?.other) && <section className={styles.mediaSection} aria-label="تور مجازی و رسانه‌های ملک">
+          {!isRequest && (hasTour || otherMedia) && <section className={styles.mediaSection} aria-label="تور مجازی و رسانه‌های ملک">
             <div><h2><ThreeSixtyRounded />ملک را بیشتر ببینید</h2><p>تصاویر و اطلاعات بیشتر در پیوندهای ثبت‌شده این ملک</p></div>
             <div className={styles.mediaActions}>
-              {hasTour && <button type="button" className={styles.softButton} onClick={() => setTourOpen(true)}>رسانه‌های ملک<ChevronLeftRounded /></button>}
-              {data.externalLinks?.virtualTour && <a className={styles.softButton} href={data.externalLinks.virtualTour} target="_blank" rel="noreferrer">تور مجازی<ChevronLeftRounded /></a>}
-              {data.externalLinks?.other && <a className={styles.softButton} href={data.externalLinks.other} target="_blank" rel="noreferrer">پیوند تکمیلی<ChevronLeftRounded /></a>}
+              {hasTour && <button type="button" className={styles.softButton} onClick={() => setTourOpen(true)}>تور مجازی و رسانه‌ها<ChevronLeftRounded /></button>}
+              {otherMedia && <a className={styles.softButton} href={otherMedia} target="_blank" rel="noreferrer">پیوند تکمیلی<ChevronLeftRounded /></a>}
             </div>
           </section>}
         </div>
@@ -302,7 +304,7 @@ export default function DetailExperience({ data, mode = "file" }: { data: Proper
       <div className={styles.relatedDots}>{related.map((item,index) => <button key={item.id} type="button" aria-label={`نمایش ملک مشابه ${index+1}`} aria-pressed={relatedIndex === index} onClick={() => {const container=relatedRef.current;if(container){const width=container.firstElementChild?.getBoundingClientRect().width || container.clientWidth;container.scrollTo({left:-index*(width+16),behavior:"smooth"});}}} />)}</div>
     </section>}
     <VisitRequestModal key={visitOpen ? "open" : "closed"} open={visitOpen} onClose={() => setVisitOpen(false)} property={data} />
-    <VirtualTourModal open={tourOpen} onClose={() => setTourOpen(false)} links={data.virtualTourUrl} />
+    <VirtualTourModal open={tourOpen} onClose={() => setTourOpen(false)} links={tourLinks} />
     <Dialog open={isRequest && messageOpen} onClose={() => setMessageOpen(false)} fullWidth maxWidth="sm" slotProps={{paper:{sx:{borderRadius:5}}}}><div className={styles.messageDialog}><div><h2>معرفی ملک به مسئول پرونده</h2><IconButton aria-label="بستن گفتگو" onClick={() => setMessageOpen(false)}><CloseRounded /></IconButton></div><p>{title}</p><TextField className={styles.dialogField} id="detail-message" label="متن پیام" fullWidth multiline minRows={4} maxRows={8} value={message} onChange={event => setMessage(event.target.value)} placeholder="مشخصات ملک مناسب را بنویسید…" helperText={`${message.length.toLocaleString("fa-IR")} / ۱۰۰۰`} slotProps={{inputLabel:{shrink:true},htmlInput:{maxLength:1000}}} /><button type="button" className={styles.softButton} disabled={!message.trim()} onClick={() => copy(message)}><ContentCopyOutlined />کپی متن پیام</button><a className={styles.blueButton} href={PANEL_CHAT_URL}><ChatOutlined />ادامه گفتگو در پنل ملکینو</a></div></Dialog>
     <Dialog open={Boolean(copyFallback)} onClose={() => setCopyFallback("")} maxWidth="sm" fullWidth slotProps={{paper:{sx:{borderRadius:5}}}}><div className={styles.messageDialog}><div><h2>کپی اطلاعات</h2><IconButton aria-label="بستن اشتراک‌گذاری" onClick={() => setCopyFallback("")}><CloseRounded /></IconButton></div><TextField className={styles.dialogField} label="اطلاعات قابل کپی" fullWidth value={copyFallback} onFocus={event => {if (event.target instanceof HTMLInputElement) event.target.select();}} slotProps={{input:{readOnly:true},htmlInput:{"aria-label":"اطلاعات قابل کپی",dir:"auto"}}} /></div></Dialog>
     <Snackbar open={Boolean(notice)} autoHideDuration={2500} onClose={() => setNotice("")} message={notice} />
