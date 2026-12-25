@@ -106,7 +106,7 @@
     "archives": true,
     "tasks": true,
     "chats": true,
-    "advertisements": false,
+    "advertisements": true,
     "profile": true,
     "logs": true,
     "tickets": true,

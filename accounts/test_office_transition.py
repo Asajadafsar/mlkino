@@ -186,6 +186,34 @@ class ZibalPaymentTest(TestCase):
         self.assertEqual(self.client.put(self.settings_url, {**self.options, 'provider': 'manual'}, format='json').data['provider'], 'manual')
         self.assertTrue(self.client.put(self.settings_url, self.options, format='json').data['merchant_configured'])
 
+    def test_new_configuration_defaults_to_zibal_without_overwriting_saved_provider(self):
+        from .zibal import gateway_configuration
+        PaymentGatewayConfiguration.objects.all().delete()
+        self.assertEqual(gateway_configuration().provider, 'zibal')
+        self.assertFalse(PaymentGatewayConfiguration.objects.exists())
+        PaymentGatewayConfiguration.objects.create(pk=1, provider='manual')
+        self.assertEqual(gateway_configuration().provider, 'manual')
+
+    def test_merchant_can_be_corrected_and_blank_preserves_the_saved_code(self):
+        from .zibal import configured_merchant, gateway_configuration
+        self.configure('first-fixture-merchant')
+        self.client.force_authenticate(self.admin)
+        changed = self.client.put(self.settings_url, {**self.options, 'merchant': 'second-fixture-merchant'}, format='json')
+        self.assertEqual(changed.status_code, 200)
+        self.assertEqual(configured_merchant(gateway_configuration()), 'second-fixture-merchant')
+        kept = self.client.put(self.settings_url, {**self.options, 'merchant': ''}, format='json')
+        self.assertEqual(kept.status_code, 200)
+        self.assertEqual(configured_merchant(gateway_configuration()), 'second-fixture-merchant')
+        self.assertNotIn('second-fixture-merchant', str(kept.data))
+
+    def test_first_save_uses_zibal_when_provider_is_omitted(self):
+        PaymentGatewayConfiguration.objects.all().delete()
+        self.client.force_authenticate(self.admin)
+        values = {key: value for key, value in self.options.items() if key != 'provider'}
+        response = self.client.put(self.settings_url, {**values, 'merchant': 'fixture-first-merchant'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['provider'], 'zibal')
+
     def start(self, post):
         post.return_value.status_code = 200
         post.return_value.json.return_value = {'result': 100, 'trackId': 10442}

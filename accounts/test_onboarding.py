@@ -12,7 +12,7 @@ from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
 
-from accounts.models import AccountNotification, AgencyExpert, AgencyProfile, OfficePayment, OfficeSubscription, RoleApplication, User
+from accounts.models import AccountNotification, AgencyExpert, AgencyProfile, OfficePayment, OfficeSubscription, PaymentGatewayConfiguration, RoleApplication, User
 from panel.models import AgencyExpertLink, PropertyRecord
 from panel.public_api import public_rows
 
@@ -310,6 +310,7 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.user.office_subscription.active_tier, 'free')
 
     def test_paid_upgrade_requires_unique_confirmation_and_expires(self):
+        PaymentGatewayConfiguration.objects.create(pk=1, provider='manual')
         self.as_user(self.office)
         response = self.client.post(self.url, {'kind': 'upgrade', 'tier': 'pro', 'accept_terms': True}, format='json')
         application = response.data['id']
@@ -343,7 +344,7 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.office.role, 'agency')
 
     def test_demo_gateway_is_configurable_only_by_admin_and_cannot_activate_subscription(self):
-        options = {'enabled': True, 'title': 'درگاه نمونه', 'default_result': 'failure'}
+        options = {'enabled': True, 'title': 'درگاه نمونه', 'default_result': 'failure', 'provider': 'manual'}
         config = '/accounts/gateway-settings/'
         checkout = '/accounts/demo-checkout/'
         self.as_user(self.office)
@@ -385,6 +386,7 @@ class OfficeOnboardingTests(TestCase):
         self.assertIn(reason, str(self.client.get('/accounts/notifications/').data))
 
     def test_paid_office_role_and_code_activate_before_paid_entitlements(self):
+        PaymentGatewayConfiguration.objects.create(pk=1, provider='manual')
         session = self.applicant_session()
         profile = AgencyProfile.objects.create(manager=self.user, agency_name='دفتر اشتراکی', occupancy_type='owner', office_address='قم')
         row = RoleApplication.objects.create(applicant=self.user, kind='office', tier='diamond', details={'monthly_price': 999_000})

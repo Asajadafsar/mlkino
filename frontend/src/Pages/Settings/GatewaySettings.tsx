@@ -1,8 +1,9 @@
 import {useEffect, useState} from 'react'
-import {Alert, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography} from '@mui/material'
+import {Alert, Button, Chip, Divider, FormControlLabel, MenuItem, Stack, Switch, Typography} from '@mui/material'
 import {ACCOUNTS_URL} from '../../Core/APP_URL'
 import api from '../../Core/Request'
 import {apiErrorMessage} from '../../Core/ApiError'
+import FileInput from '../Files/FileInput'
 
 export type GatewayOptions = {enabled: boolean; title: string; default_result: Result; payment_instructions?: string; provider?: 'manual' | 'zibal'; merchant_configured?: boolean}
 export type Result = 'success' | 'failure' | 'cancelled'
@@ -28,7 +29,11 @@ export default function GatewaySettings() {
         setError('')
         setMessage('')
         try {
-            setValue((await api.put<GatewayOptions>(url, {...value, merchant: merchant.trim()})).data)
+            setValue((await api.put<GatewayOptions>(url, {
+                enabled: value.enabled, title: value.title, default_result: value.default_result,
+                payment_instructions: value.payment_instructions || '', provider: value.provider || 'zibal',
+                merchant: merchant.trim(),
+            })).data)
             setMerchant('')
             setMessage('تنظیمات درگاه ذخیره شد.')
         } catch (error) {
@@ -42,23 +47,25 @@ export default function GatewaySettings() {
         {error && <Alert severity="error">{error}</Alert>}
         {message && <Alert severity="success">{message}</Alert>}
         {value && <>
-            <TextField select label="روش پرداخت اشتراک" value={value.provider || 'manual'} onChange={event =>
+            <Alert severity="info">درگاه واقعی ملکینو از تنظیمات محیط آزمایشی مستقل است. هزینهٔ انتشار دیوار در خود دیوار پرداخت می‌شود.</Alert>
+            <FileInput select disabled={busy} label="روش پرداخت اشتراک" value={value.provider || 'zibal'} onChange={event =>
                 setValue({...value, provider: event.target.value as GatewayOptions['provider']})}>
                 <MenuItem value="manual">ثبت دستی شناسهٔ پرداخت</MenuItem>
                 <MenuItem value="zibal">درگاه زیبال</MenuItem>
-            </TextField>
-            {value.provider === 'zibal' && <TextField label="کد مرچنت زیبال" type="password" autoComplete="new-password"
+            </FileInput>
+            {(value.provider || 'zibal') === 'zibal' && <><Chip sx={{alignSelf:'flex-start'}} color={value.merchant_configured ? 'success' : 'warning'} label={value.merchant_configured ? 'مرچنت ثبت شده' : 'نیازمند ثبت مرچنت'}/><FileInput disabled={busy} label="کد مرچنت زیبال" type="password" autoComplete="new-password"
                 value={merchant} onChange={event => setMerchant(event.target.value)} inputProps={{maxLength: 128}}
                 required={!value.merchant_configured}
-                helperText={value.merchant_configured ? 'کد مرچنت ثبت شده است. برای جایگزینی، کد جدید را وارد کنید.' : 'کد مرچنت حساب زیبال را وارد کنید.'}/>}
+                helperText={value.merchant_configured ? 'برای اصلاح، مرچنت جدید را وارد کنید. خالی گذاشتن این فیلد، کد قبلی را حفظ می‌کند.' : 'کد مرچنت واقعی حساب زیبال را از پنل پذیرندگی وارد کنید.'}/></>}
+            <Divider/>
             <Typography variant="subtitle1">محیط آزمایشی</Typography>
-            <Alert severity="info">درگاه آزمایشی است و مبلغی از حساب‌ها کسر نمی‌کند.</Alert>
+            <Alert severity="info">فقط پرداخت‌های محیط آزمایشی این بخش شبیه‌سازی می‌شوند؛ پرداخت از درگاه زیبال واقعی است.</Alert>
             <FormControlLabel label="فعال‌سازی درگاه آزمایشی" control={<Switch checked={value.enabled} onChange={(_, enabled) => setValue({...value, enabled})}/>}/>
-            <TextField label="عنوان درگاه" value={value.title} required inputProps={{maxLength: 60}} onChange={event => setValue({...value, title: event.target.value})}/>
-            <TextField select label="نتیجهٔ پیش‌فرض پرداخت آزمایشی" value={value.default_result} onChange={event => setValue({...value, default_result: event.target.value as Result})}>
+            <FileInput disabled={busy} label="عنوان درگاه آزمایشی" value={value.title} required inputProps={{maxLength: 60}} onChange={event => setValue({...value, title: event.target.value})}/>
+            <FileInput disabled={busy} select label="نتیجهٔ پیش‌فرض پرداخت آزمایشی" value={value.default_result} onChange={event => setValue({...value, default_result: event.target.value as Result})}>
                 {Object.entries(gatewayResults).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
-            </TextField>
-            <TextField label="راهنمای پرداخت اشتراک" helperText="پس از تأیید درخواست به متقاضی نشان داده می‌شود." value={value.payment_instructions || ''} multiline minRows={2} inputProps={{maxLength: 500}} onChange={event => setValue({...value, payment_instructions: event.target.value})}/>
+            </FileInput>
+            <FileInput disabled={busy} label="راهنمای پرداخت اشتراک" helperText="پس از تأیید درخواست به متقاضی نشان داده می‌شود." value={value.payment_instructions || ''} multiline minRows={2} inputProps={{maxLength: 500}} onChange={event => setValue({...value, payment_instructions: event.target.value})}/>
             <Button variant="contained" type="submit" disabled={busy}>ذخیرهٔ تنظیمات درگاه</Button>
         </>}
     </Stack>

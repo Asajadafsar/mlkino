@@ -39,6 +39,7 @@ FACT_FIELDS = {
     'propertyType': 'نوع ملک', 'contractType': 'نوع معامله', 'province': 'استان', 'city': 'شهر',
     'district': 'منطقه', 'neighborhood': 'محله', 'area': 'متراژ', 'roomCount': 'تعداد خواب',
     'buildYear': 'سال ساخت', 'floor': 'طبقه', 'totalPrice': 'قیمت فروش (تومان)',
+    'amenities': 'امکانات',
     'mortgagePrice': 'ودیعه (تومان)', 'monthlyRent': 'اجاره (تومان)',
 }
 REQUEST_RANGES = {
@@ -95,6 +96,8 @@ def connect_token(user):
 def can_use(user, record, *, submit=False):
     if not scope(user).filter(pk=record.pk, archived_at=None).exists():
         raise PermissionDenied('این پرونده در دسترس شما نیست.')
+    if record.data.get('status') == 'کنسل شد' or record.data.get('requestStatus') == 'کنسل شد':
+        raise PermissionDenied('پروندهٔ کنسل‌شده قابل ارسال به دیوار نیست.')
     key = 'files' if record.kind == 'file' else 'requests'
     feature(key, user)
     if user.role in (User.Role.EXPERT, User.Role.AGENCY):
@@ -124,7 +127,10 @@ def facts(record):
     return data
 
 
-def suggested_copy(record):
+TONES = {'professional': 'رسمی و حرفه‌ای', 'friendly': 'صمیمی و روشن', 'concise': 'کوتاه و مستقیم'}
+
+
+def suggested_copy(record, tone='professional'):
     values = facts(record)
     title = ' '.join(str(value) for value in [
         'درخواست' if record.kind == 'request' else '',
@@ -134,6 +140,11 @@ def suggested_copy(record):
     labels = {**FACT_FIELDS, **REQUEST_RANGES}
     description = '\n'.join(f'{labels[key]}: {", ".join(map(str, value)) if isinstance(value, list) else value}'
                             for key, value in values.items() if value not in (None, '', []))
+    opening = ('به‌دنبال ملکی با مشخصات زیر هستم.' if record.kind == 'request' else 'این ملک با مشخصات زیر ارائه می‌شود.')
+    if tone == 'friendly':
+        opening = 'اگر ملکی با این مشخصات دارید، خوشحال می‌شوم گفتگو کنیم.' if record.kind == 'request' else 'برای آشنایی با این ملک، مشخصاتش را اینجا ببینید.'
+    if tone != 'concise':
+        description = opening + '\n\n' + description
     return {'title': title or 'آگهی ملک', 'description': description[:4000] or 'مشخصات ملک را تکمیل کنید.'}
 
 
@@ -144,7 +155,19 @@ def dto(row):
         'post_token': row.post_token or None,
         'url': 'https://divar.ir/v/' + row.post_token if row.status in ('published', 'edit_rejected') and row.post_token else None,
         'checked_at': row.checked_at, 'photos': photos(row.record), 'facts': facts(row.record),
+        'payment_url': user_payment_url() if row.post_token and row.status == 'payment_due' else None,
     }
+
+
+def payment_mode():
+    # Existing app-wallet publishing is an explicit operator opt-in, never the default.
+    return 'provider' if os.environ.get('DIVAR_PAYMENT_MODE') == 'provider' else 'user'
+
+
+def user_payment_url():
+    # Kenar returns a post token, not the private manage token used by Divar's
+    # payment URL. Do not invent a payment URL by substituting the public token.
+    return 'https://divar.ir/my-divar/my-posts'
 
 
 def update_status(row, payload):
@@ -161,6 +184,7 @@ def update_status(row, payload):
 
 
 class DraftSerializer(serializers.Serializer):
+    tone = serializers.ChoiceField(choices=list(TONES), required=False, default='professional')
     title = serializers.CharField(max_length=100)
     description = serializers.CharField(max_length=4000)
     category = serializers.RegexField(kenar.SLUG.pattern + r'\Z', allow_blank=True, required=False, default='')
@@ -270,7 +294,7 @@ class DivarView(APIView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         require_original(request)
-        if system_settings().get('features', {}).get('advertisements') is not True:
+        if system_settings().get('features', {}).get('advertisements', True) is not True:
             raise PermissionDenied('دیوارکوب توسط مدیر سامانه فعال نشده است.')
         if is_superadmin(request.user) or office_operations_paused(request.user):
             raise PermissionDenied('دیوارکوب در حساب فعال کاربر یا دفتر در دسترس است.')
@@ -348,6 +372,7 @@ class DivarListingView(DivarView):
             connected = False
         rows = DivarListing.objects.filter(owner=request.user, record_id__in=scope(request.user).values('pk')).select_related('record')
         return Response({'configured': kenar.configured(), 'connected': connected,
+                         'payment_mode': payment_mode(),
                          'ai_allowed': ai_allowed(request.user),
                          'ai_configured': bool(os.environ.get('OPENAI_API_KEY') and os.environ.get('MLKINO_AD_COPY_MODEL')),
                          'results': [dto(row) for row in rows[:100]]}, headers={'Cache-Control': 'private, no-store'})
@@ -357,7 +382,7 @@ class DivarListingView(DivarView):
         record = get_object_or_404(scope(request.user), pk=record_id)
         can_use(request.user, record)
         row, created = DivarListing.objects.get_or_create(owner=request.user, record=record, defaults={
-            'draft': {**suggested_copy(record), 'images': photos(record)[:10], 'fields': {}, 'hide_phone': False, 'chat_enabled': True},
+            'draft': {**suggested_copy(record), 'tone': 'professional', 'images': photos(record)[:10], 'fields': {}, 'hide_phone': False, 'chat_enabled': True},
         })
         return Response(dto(row), status=201 if created else 200)
 
@@ -370,11 +395,18 @@ class DivarCopyThrottle(UserRateThrottle):
 class DivarCopyView(DivarView):
     throttle_classes = [DivarCopyThrottle]
 
+    def get_throttles(self):
+        return [DivarThrottle()] if self.request.data.get('use_ai') is False else super().get_throttles()
+
     def post(self, request, pk):
         row = get_object_or_404(DivarListing.objects.select_related('record'), pk=pk, owner=request.user)
         can_use(request.user, row.record)
         if row.status != 'draft':
             raise ValidationError('ویرایش متن فقط برای پیش‌نویس در دسترس است.')
+        tone = serializers.ChoiceField(choices=list(TONES)).run_validation(request.data.get('tone', row.draft.get('tone', 'professional')))
+        use_ai = serializers.BooleanField().run_validation(request.data.get('use_ai', True))
+        if not use_ai:
+            return Response({**suggested_copy(row.record, tone), 'tone': tone, 'source': 'record'})
         if not ai_allowed(request.user):
             raise PermissionDenied('پیشنهاد متن با هوش مصنوعی در پلن فعال دفتر در دسترس نیست.')
         key, model = os.environ.get('OPENAI_API_KEY'), os.environ.get('MLKINO_AD_COPY_MODEL')
@@ -385,7 +417,7 @@ class DivarCopyView(DivarView):
                 'model': model, 'max_completion_tokens': 750, 'response_format': {'type': 'json_object'},
                 'messages': [
                     {'role': 'system', 'content': 'متن فارسی حرفه‌ای آگهی املاک برای دیوار بنویس. فقط داده‌های ورودی را استفاده کن. هزینه، امکانات، هویت یا ادعای جدید نساز. شماره، لینک و آدرس دقیق ننویس. فقط JSON با title حداکثر ۱۰۰ نویسه و description برگردان. برای درخواست، روشن بنویس که متقاضی ملک است.'},
-                    {'role': 'user', 'content': json.dumps({'kind': row.record.kind, 'facts': facts(row.record)}, ensure_ascii=False)},
+                    {'role': 'user', 'content': json.dumps({'kind': row.record.kind, 'tone': TONES[tone], 'facts': facts(row.record)}, ensure_ascii=False)},
                 ],
             })
         try:
@@ -416,11 +448,11 @@ class DivarListingDetailView(DivarView):
 class DivarOperationView(DivarView):
     def post(self, request, pk, action):
         row = get_object_or_404(DivarListing.objects.select_related('record'), pk=pk, owner=request.user)
-        can_use(request.user, row.record, submit=action in ('submit', 'pay'))
+        can_use(request.user, row.record, submit=action in ('submit', 'pay', 'checkout'))
         token = connect_token(request.user)
         if row.account_phone and row.account_phone != request.user.phone:
             raise PermissionDenied('این آگهی از حساب دیوار دیگری ثبت شده است.')
-        handler = {'submit': self.submit, 'quote': self.quote, 'pay': self.pay,
+        handler = {'submit': self.submit, 'quote': self.quote, 'pay': self.pay, 'checkout': self.checkout,
                    'status': self.refresh, 'recover': self.recover}.get(action)
         if not handler:
             raise ValidationError('عملیات دیوار معتبر نیست.')
@@ -499,9 +531,27 @@ class DivarOperationView(DivarView):
         if not row.post_token or row.status != 'payment_due':
             raise ValidationError('آگهی در انتظار پرداخت نیست.')
         amount = price_quote(row, token)
-        return Response({'cost_rials': amount, 'allowed': amount <= payment_cap()})
+        return Response({'cost_rials': amount, 'allowed': payment_mode() == 'user' or amount <= payment_cap(),
+                         'payment_mode': payment_mode()})
+
+    def checkout(self, request, row, token):
+        if request.data.get('confirmed') is not True:
+            raise ValidationError('ادامهٔ انتشار و پرداخت در دیوار را تأیید کنید.')
+        if row.status != 'payment_due' or not row.post_token:
+            raise ValidationError('آگهی در انتظار تکمیل انتشار نیست.')
+        # Re-read with the user's own OAuth token; redirecting is not proof of payment.
+        payload = kenar.api('GET', ROOT + 'user-post/' + row.post_token, token=token)
+        with transaction.atomic():
+            locked = DivarListing.objects.select_for_update().get(pk=row.pk)
+            can_use(request.user, locked.record, submit=True)
+            if locked.status != 'payment_due':
+                raise ValidationError('وضعیت آگهی تغییر کرده است؛ دوباره بررسی کنید.')
+            update_status(locked, payload)
+        return Response({'url': user_payment_url(), 'listing': dto(locked), 'payment_mode': 'user'})
 
     def pay(self, request, row, token):
+        if payment_mode() == 'user':
+            return self.checkout(request, row, token)
         quoted = request.data.get('cost_rials')
         if request.data.get('confirmed') is not True or type(quoted) is not int or quoted < 0:
             raise ValidationError('هزینهٔ انتشار را تأیید کنید.')

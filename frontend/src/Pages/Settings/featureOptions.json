@@ -111,7 +111,7 @@
     "key": "advertisements",
     "link": "advertisements",
     "label": "دیوارکوب",
-    "default": false
+    "default": true
   },
   {
     "key": "profile",

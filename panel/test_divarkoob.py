@@ -40,6 +40,7 @@ class DivarkoobTests(TestCase):
         environment = patch.dict('os.environ', {
             'DIVAR_APP_SLUG': 'mlkino-fixture', 'DIVAR_CLIENT_SECRET': 'test-client-secret', 'DIVAR_API_KEY': 'fixture-api-key',
             'DIVAR_PUBLISH_MAX_RIALS': str(PRICE), 'OPENAI_API_KEY': 'fixture-ai-key', 'MLKINO_AD_COPY_MODEL': 'fixture-ai-model',
+            'DIVAR_PAYMENT_MODE': 'provider',
         })
         environment.start()
         self.addCleanup(environment.stop)
@@ -180,6 +181,58 @@ class DivarkoobTests(TestCase):
         cache.clear()
         self.assertEqual(self.client.get(BASE).status_code, 403)
 
+    def test_new_user_flow_redirects_to_divar_without_spending_app_wallet(self):
+        self.connect()
+        row = self.ready_draft()
+        self.action(row, 'submit', confirmed=True)
+        with patch.dict('os.environ', {'DIVAR_PAYMENT_MODE': '', 'DIVAR_PUBLISH_MAX_RIALS': '0'}):
+            quote = self.action(row, 'quote')
+            self.assertEqual(quote['payment_mode'], 'user')
+            self.assertTrue(quote['allowed'])
+            self.action(row, 'checkout', expected=400)
+            destination = self.action(row, 'checkout', confirmed=True)
+            self.assertEqual(destination['url'], 'https://divar.ir/my-divar/my-posts')
+            self.assertEqual(destination['listing']['status'], 'payment_due')
+            self.action(row, 'pay', confirmed=True, cost_rials=PRICE)
+        self.assertFalse(any(call.args[1].endswith('/publish') for call in self.remote.call_args_list))
+        self.assertEqual(DivarListing.objects.get(pk=row['id']).status, 'payment_due')
+
+    def test_external_payment_is_confirmed_only_from_divar_state(self):
+        self.connect()
+        row = self.ready_draft()
+        self.action(row, 'submit', confirmed=True)
+        self.divar_state = 'POST_STATE_PUBLISHED'
+        with patch.dict('os.environ', {'DIVAR_PAYMENT_MODE': ''}):
+            destination = self.action(row, 'checkout', confirmed=True)
+        self.assertEqual(destination['listing']['status'], 'published')
+        self.assertEqual(destination['listing']['url'], 'https://divar.ir/v/' + TOKEN)
+        self.assertIsNone(DivarListing.objects.get(pk=row['id']).confirmed_cost)
+
+    def test_tone_generation_works_from_real_record_without_ai_or_private_fields(self):
+        row = self.draft()
+        copies = []
+        with patch.dict('os.environ', {'OPENAI_API_KEY': '', 'MLKINO_AD_COPY_MODEL': ''}), patch('panel.divar_client.call') as ai:
+            for tone in ('professional', 'friendly', 'concise'):
+                result = self.action(row, 'copy', tone=tone, use_ai=False)
+                self.assertEqual(result['tone'], tone)
+                self.assertEqual(result['source'], 'record')
+                self.assertIn('۱۱۰' if '۱۱۰' in result['description'] else '110', result['description'])
+                self.assertNotIn('09120000555', str(result))
+                self.assertNotIn('نشانی دقیق آزمایشی', str(result))
+                copies.append(result['description'])
+            self.assertEqual(len(set(copies)), 3)
+            ai.assert_not_called()
+        self.action(row, 'copy', expected=400, tone='invalid', use_ai=False)
+
+    def test_cancelled_and_archived_records_cannot_be_submitted(self):
+        self.file.data['status'] = 'کنسل شد'
+        self.file.save()
+        self.assertEqual(self.client.post(BASE, {'record_id': self.file.pk}, format='json').status_code, 403)
+        self.file.data['status'] = 'فعال'
+        self.file.archived_at = timezone.now()
+        self.file.save()
+        self.assertEqual(self.client.post(BASE, {'record_id': self.file.pk}, format='json').status_code, 403)
+
     def test_request_ai_copy_uses_whitelisted_fields_and_keeps_draft(self):
         request = PropertyRecord.objects.create(kind='request', created_by=self.user, data={
             'selfServiceRequest': True, 'contractType': 'فروش', 'propertyType': 'آپارتمان', 'city': 'قم',
@@ -226,7 +279,7 @@ class DivarkoobTests(TestCase):
         self.assertEqual(sent['category_fields'], {'size': 110, 'parking': False})
         self.assertEqual(sent['general_data']['city'], 'qom')
         self.assertNotIn('ownerPhone', str(sent))
-        self.assertEqual(self.action(row, 'quote'), {'cost_rials': PRICE, 'allowed': True})
+        self.assertEqual(self.action(row, 'quote'), {'cost_rials': PRICE, 'allowed': True, 'payment_mode': 'provider'})
         self.price = PRICE + 1
         self.assertEqual(self.action(row, 'quote')['allowed'], False)
         self.action(row, 'pay', 400, confirmed=True, cost_rials=PRICE)
