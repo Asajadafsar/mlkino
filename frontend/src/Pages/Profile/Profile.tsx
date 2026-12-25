@@ -38,7 +38,7 @@ export default function Profile(){
  const readonly=Boolean(session?.active)
  const professional = ['agency', 'expert', 'superadmin'].includes(user.role)
  const profileSections = professional ? [sections[0], {
-  id: 'professional', label: user.role === 'superadmin' ? 'درخواست‌های ویرایش پروفایل' : user.role === 'agency' ? 'پروفایل دفتر املاک' : 'پروفایل کارشناسی',
+  id: 'professional', label: user.role === 'superadmin' ? 'درخواست‌های ویرایش' : user.role === 'agency' ? 'پروفایل دفتر املاک' : 'پروفایل کارشناسی',
   icon: <PersonOutlineRoundedIcon/>,
  }, ...sections.slice(1)] : sections
  const [params,setParams]=useSearchParams(),tab=profileSections.some(section=>section.id===params.get('tab'))?params.get('tab')!:'profile'
