@@ -5,6 +5,7 @@ import {useFavorites} from '../Core/FavoritesContext'
 import {CurrentUserContext} from '../Core/CurrentUser'
 import Appbar from './Appbar/Appbar'
 import {AppDrawer, drawerWidth} from './Drawer/AppDrawer'
+import {RouteScrollReset} from './RouteScrollReset'
 
 const MainLayout = ({children}: {children: React.ReactNode}) => {
     const [selectedTitle, setSelectedTitle] = useState<string>('')
@@ -17,6 +18,7 @@ const MainLayout = ({children}: {children: React.ReactNode}) => {
 
     return (
         <Stack direction="row" bgcolor="background.default" minHeight="100vh" position={'relative'} sx={{'--panel-header-height':{xs:'132px',sm:'84px'}}}>
+            <RouteScrollReset/>
             <AppDrawer
                 collapsed={collapsed}
                 user={user}

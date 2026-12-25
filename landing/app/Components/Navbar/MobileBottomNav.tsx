@@ -38,14 +38,16 @@ export default function MobileBottomNav() {
   return <>
     <nav className={`landing-config-bottom ${styles.bottom}`} aria-label="ناوبری پایین صفحه">
       <BottomNavigation className={styles.bar} showLabels value={selected}>
-        {NAV_ITEMS.filter(item => item.key !== "submit" || canShowPropertySubmission(user?.role, loading)).map(({ key, href, label, icon: Icon, activeIcon: ActiveIcon }) => {
+        {NAV_ITEMS.map(({ key, href, label, icon: Icon, activeIcon: ActiveIcon }) => {
           if (key === "submit") return <BottomNavigationAction
             key={key}
             value={key}
             id="bottom-submit-trigger"
-            className={`${styles.action} ${styles.submitAction}`}
-            label={labelFor("nav.submit", "ثبت")}
-            icon={<span className={styles.submitIcon}><AddRounded /></span>}
+            disabled={!canShowPropertySubmission(user?.role, loading)}
+            title={user?.role === "superadmin" ? "ثبت ملک و درخواست با حساب مالک، متقاضی یا دفتر املاک در دسترس است." : undefined}
+            className={styles.action}
+            label={labelFor("nav.submit", "ایجاد")}
+            icon={<span className={styles.icon}><AddRounded /></span>}
             aria-label="ثبت ملک یا درخواست ملک"
             aria-haspopup="menu"
             aria-expanded={Boolean(anchorEl)}
