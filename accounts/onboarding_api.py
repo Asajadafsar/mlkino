@@ -779,7 +779,7 @@ class GatewaySettings(APIView):
         serializer.is_valid(raise_exception=True)
         obj, _ = PanelSettings.objects.select_for_update().get_or_create(pk=1)
         values = dict(serializer.validated_data)
-        config, _ = PaymentGatewayConfiguration.objects.select_for_update().get_or_create(pk=1)
+        config, _ = PaymentGatewayConfiguration.objects.select_for_update().get_or_create(pk=1, defaults={'provider': 'zibal'})
         provider = values.pop('provider', config.provider)
         merchant = values.pop('merchant', '')
         if merchant and not valid_merchant(merchant):

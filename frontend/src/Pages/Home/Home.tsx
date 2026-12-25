@@ -94,7 +94,7 @@ const CapabilitiesList=lazy(()=>import('../Plans/CapabilitiesList'))
 const Archives=lazy(()=>import('../Archives/ArchiveWorkspace').then(m=>({default:m.Archives})))
 const Reports=lazy(()=>import('../Workflows/Reports').then(m=>({default:m.Reports})))
 const WorkflowPage=lazy(()=>import('../Workflows/WorkflowPage').then(m=>({default:m.WorkflowPage})))
-const Divarkoob=lazy(()=>import('../Advertisements/DivarkoobComingSoon'))
+const Divarkoob=lazy(()=>import('../Advertisements/Divarkoob'))
 const WorkflowOverview=lazy(()=>import('../Workflows/WorkflowOverview').then(m=>({default:m.WorkflowOverview})))
 const SmsMonitoring=lazy(()=>import("../Settings/SmsMonitoring"))
 const FinancialSettings=lazy(()=>import('../Workflows/FinancialSettings').then(m=>({default:m.FinancialSettings})))
@@ -108,8 +108,7 @@ function FeatureRouteGuard({children}:{children:React.ReactNode}){
  if(key === 'crm' && (settings.features.crm === false || (['owners','customers'].includes(contactGroup) && settings.features[contactGroup] === false)))return <Alert severity="info">این بخش توسط مدیر سامانه غیرفعال شده است.</Alert>
  if(location.pathname === '/users/expert/collaboration' && settings.features['role-applications'] === false)
   return <Alert severity="info">درخواست همکاری موقتاً غیرفعال است.</Alert>
- // Divarkoob currently renders only its coming-soon page, even while the service is disabled.
- if(key!=='settings'&&key!=='advertisements'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
+ if(key!=='settings'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
  return <>{children}</>
 }
 

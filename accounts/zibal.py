@@ -56,7 +56,8 @@ def valid_merchant(value):
 
 
 def gateway_configuration():
-    return PaymentGatewayConfiguration.objects.filter(pk=1).first() or PaymentGatewayConfiguration()
+    # Keep an explicitly saved provider; new installations start with Zibal.
+    return PaymentGatewayConfiguration.objects.filter(pk=1).first() or PaymentGatewayConfiguration(provider='zibal')
 
 
 def configured_merchant(config):
