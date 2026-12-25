@@ -3,7 +3,7 @@ import DatePicker, {DateObject} from 'react-multi-date-picker'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
 import TimePicker from 'react-multi-date-picker/plugins/time_picker'
 
-import {Box, TextField, InputAdornment, IconButton} from '@mui/material'
+import {Box, TextField, InputAdornment, IconButton, useMediaQuery} from '@mui/material'
 
 import persian from 'react-date-object/calendars/persian'
 import persian_fa from 'react-date-object/locales/persian_fa'
@@ -89,6 +89,7 @@ const parsePersianDate = (value: string | null | undefined, format: string): Dat
 
 export default function DatePickerFilter(props: DatePickerFilterProps) {
     const {item, withTime = false} = props
+    const compactCalendar = useMediaQuery('(max-width: 600px)')
 
     const format = withTime ? DATE_TIME_FORMAT : DATE_FORMAT
 
@@ -192,12 +193,12 @@ export default function DatePickerFilter(props: DatePickerFilterProps) {
                 onOpenPickNewDate={false}
                 onOpen={() => {setFocused(true);setCalendarOpen(true)}}
                 onClose={() => {setFocused(false);setCalendarOpen(false)}}
-                className="blue"
+                className="blue mlkino-date-picker"
                 calendarPosition="bottom-right"
                 containerStyle={{
                     width: '100%',
                 }}
-                plugins={withTime ? [<TimePicker key="time-picker" hideSeconds />] : []}
+                plugins={withTime ? [<TimePicker key="time-picker" hideSeconds style={compactCalendar ? {minWidth: 64} : undefined} />] : []}
                 render={(_, openCalendar) => (
                     <DateInput
                         fullWidth
