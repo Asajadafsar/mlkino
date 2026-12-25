@@ -5,6 +5,23 @@
   color: #BCBCBC;
 }
 
+@media (max-height: 600px) {
+  .mlkino-date-picker .rmdp-day-picker .rmdp-day,
+  .mlkino-date-picker .rmdp-week-day {
+    width: 28px;
+    height: 28px;
+  }
+
+  .mlkino-date-picker .rmdp-day-picker .rmdp-day span {
+    font-size: 12px;
+  }
+
+  .mlkino-date-picker .rmdp-header {
+    padding: 3px 0 0;
+    font-size: 12px;
+  }
+}
+
 .rmdp-wrapper .rmdp-day span,
 .rmdp-arrow,
 .rmdp-action-button {
