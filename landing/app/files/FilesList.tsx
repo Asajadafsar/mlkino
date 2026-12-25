@@ -1,14 +1,15 @@
 "use client";
 
-import {useState, useSyncExternalStore} from "react";
-import LoadingView from "../LoadingView";
-import { Grid, Pagination, Paper, Typography } from "@mui/material";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {Box, Button, Grid, Paper, Stack, Typography} from "@mui/material";
+import RefreshRounded from "@mui/icons-material/RefreshRounded";
+import {usePathname, useSearchParams} from "next/navigation";
 import FileToolbar from "../Components/Sort/Sort";
 import CardFileView from "../Components/Card/CardFileView";
+import CatalogSkeletons from "../Components/Card/CatalogSkeletons";
 import {useCatalogViewPreference} from "../Core/useCatalogViewPreference";
 import {useLandingAppearance} from "../Core/Appearance";
-import { usePublicFiles } from "../Core/usePublicFiles";
+import {useInfinitePublicFiles} from "../Core/useInfinitePublicFiles";
 import ResponsiveFilter from "../Components/Filter/ResponsiveFilter";
 import {catalogFilters, expandedPublicParams, clearPublicFilters, readPublicFilters, withPublicFilters, rangeError, type FilterState} from "../Core/publicFilters";
 
@@ -27,7 +28,7 @@ function navigateFilters(target: string) {
 }
 
 export default function FilesList({featured = false, kind = "file"}: {featured?: boolean; kind?: "file" | "request"}) {
-  const router = useRouter(), pathname = usePathname();
+  const pathname = usePathname();
   const [view, setView] = useCatalogViewPreference(kind === "request" ? "requests" : featured ? "vip" : "files");
   const appearance = useLandingAppearance();
   const configuredTitle = appearance.labels?.[kind === "request" ? "landing.page.requests" : "landing.page.files"];
@@ -40,12 +41,20 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
   const value = draft?.source === source ? draft.value : readPublicFilters(params);
   const error = queryError || rangeError(...value.areaRange) || rangeError(params.get("priceFrom") || "", params.get("priceTo") || "", "قیمت");
   const filters = catalogFilters(params, featured);
-  const result = usePublicFiles(filters.toString(), kind, !queryError && !rangeError(params.get("areaFrom") || "", params.get("areaTo") || "") && !rangeError(params.get("priceFrom") || "", params.get("priceTo") || "", "قیمت"));
-  const properties = result?.data?.items || [];
-  const total = result?.data?.count;
-  const pageSize = result?.data?.pageSize || 24;
-  const page = Number(filters.get("page")) || 1;
-  const pages = Math.ceil((total ?? 0) / pageSize);
+  const result = useInfinitePublicFiles(filters.toString(), kind, !queryError && !rangeError(params.get("areaFrom") || "", params.get("areaTo") || "") && !rangeError(params.get("priceFrom") || "", params.get("priceTo") || "", "قیمت"));
+  const {items: properties, count: total, loading, hasMore, loadMore, retry} = result;
+  const sentinel = useRef<HTMLDivElement>(null);
+  const from = properties.length ? (result.firstPage - 1) * result.pageSize + 1 : 0;
+
+  useEffect(() => {
+    const target = sentinel.current;
+    if (!target || !hasMore || loading || result.error || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void loadMore();
+    }, {rootMargin: "320px 0px"});
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, loading, result.error, result.page, loadMore]);
   const change = (next: FilterState) => {
     if (rangeError(...next.areaRange)) {setDraft({source, value: next}); return;}
     let current = new URLSearchParams(window.location.search);
@@ -73,6 +82,9 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
       {/* کارت‌ها */}
       <Grid
         container
+        component="section"
+        aria-label="نتایج جستجو"
+        aria-busy={loading}
         size={{ xs: 12, md: 8, lg: 9 }}
         rowSpacing={2}
         columnSpacing={1}
@@ -80,17 +92,28 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
       >
         {configuredTitle && <Grid size={12}><Typography component="h1" variant="h5">{configuredTitle}</Typography></Grid>}
         <Grid size={12}>
-          <FileToolbar viewValue={view} onViewChange={setView} sortValue={readPublicOrdering(params)} onSortChange={changeOrdering} total={total} from={properties.length ? (page - 1) * pageSize + 1 : 0} to={properties.length ? (page - 1) * pageSize + properties.length : 0}/>
+          <FileToolbar viewValue={view} onViewChange={setView} sortValue={readPublicOrdering(params)} onSortChange={changeOrdering} total={total} from={from} to={properties.length ? from + properties.length - 1 : 0}/>
         </Grid>
         {error && <Grid size={12}><Typography role="alert" color="error">{error}</Typography></Grid>}
         {properties.map((item) => (
-          <Grid size={view === "list" ? 12 : { xs: 12, sm: 6, lg: 4, xl: 3 }} key={item.id}>
+          <Grid component="article" aria-label={item.title || item.propertyType} size={view === "list" ? 12 : { xs: 12, sm: 6, lg: 4, xl: 3 }} key={item.id}>
             <CardFileView view={view} data={item} mode={kind} />
           </Grid>
         ))}
-        {!result && !error && <Grid size={12}><LoadingView compact/></Grid>}
-        {result && !properties.length && <Grid size={12}><Paper variant="outlined" sx={{p:4,textAlign:"center",borderRadius:4}}><Typography role="status" sx={{fontWeight:800}}>{result.error || "نتیجه‌ای با این فیلترها پیدا نشد."}</Typography></Paper></Grid>}
-        {pages > 1 && <Grid size={12}><Pagination count={pages} page={Number(filters.get("page")) || 1} onChange={(_, page) => {const next = new URLSearchParams(searchParams); next.set("page", String(page)); router.push(`${pathname}?${next}`);}}/></Grid>}
+        {loading && !error && <Grid size={12}><CatalogSkeletons view={view} more={properties.length > 0}/></Grid>}
+        {result.error && <Grid size={12}><Paper variant="outlined" sx={{p: 3, borderRadius: 3}}><Stack sx={{alignItems: "center", gap: 2}}>
+          <Typography role="alert" color="error">{properties.length ? "دریافت ادامهٔ نتایج انجام نشد؛ موارد قبلی همچنان در دسترس‌اند." : result.error}</Typography>
+          <Button variant="outlined" startIcon={<RefreshRounded/>} onClick={() => void retry()}>تلاش مجدد</Button>
+        </Stack></Paper></Grid>}
+        {!loading && !result.error && !error && total !== undefined && !properties.length && <Grid size={12}><Paper variant="outlined" sx={{p:4,textAlign:"center",borderRadius:4}}>
+          <Typography role="status" sx={{fontWeight:800}}>{total ? "در این صفحه نتیجه‌ای وجود ندارد." : "نتیجه‌ای با این فیلترها پیدا نشد."}</Typography>
+          {total > 0 && <Button sx={{mt: 2}} onClick={() => {const next = new URLSearchParams(window.location.search); next.delete("page"); navigateFilters(`${pathname}?${next}`);}}>مشاهدهٔ نتایج از ابتدا</Button>}
+        </Paper></Grid>}
+        {hasMore && !loading && !result.error && <Grid size={12}>
+          <Box ref={sentinel} aria-hidden="true" sx={{height: 1}}/>
+          <Box sx={{display: "flex", justifyContent: "center", py: 1}}><Button variant="outlined" onClick={() => void loadMore()}>نمایش موارد بیشتر</Button></Box>
+        </Grid>}
+        {!hasMore && !loading && !result.error && properties.length > 0 && <Grid size={12}><Typography role="status" color="text.secondary" sx={{py: 2, textAlign: "center"}}>همهٔ نتایج نمایش داده شدند.</Typography></Grid>}
 
       </Grid>
     </Grid>

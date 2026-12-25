@@ -87,6 +87,11 @@ export async function getPublicFiles(origin: string, filters: string, signal: Ab
     }
     throw Error("دریافت فایل‌های ملکی انجام نشد.");
   }
-  const data = (await response.json()).data as {results: CatalogFile[]; total_results: number; page_size: number};
-  return {items: data.results.filter(row => row.kind === kind).map(toPublicFile), count: data.total_results, pageSize: data.page_size};
+  const data = (await response.json()).data as {results: CatalogFile[]; total_results: number; page_size: number; page?: number; has_more?: boolean};
+  const page = data.page ?? Math.max(1, Number(params.get("page")) || 1);
+  return {
+    items: data.results.filter(row => row.kind === kind).map(toPublicFile),
+    count: data.total_results, pageSize: data.page_size, page,
+    hasMore: data.has_more ?? page * data.page_size < data.total_results,
+  };
 }
