@@ -187,6 +187,8 @@ class FinancialDocumentView(APIView):
             if kind=='invoice' and amount!=Decimal(calculation['invoice_total']):raise ValidationError('مبلغ صورتحساب باید با جمع کمیسیون و مالیات محاسبه‌شده برابر باشد.')
         if kind=='reversal':
             reverses=get_object_or_404(FinancialDocument.objects.select_for_update(of=('self',)),pk=positive_id(d.get('reverses_id')),workspace_id=ws,status='posted')
+            if reverses.data.get('office_accounting') is True and reverses.kind != 'expense':
+                raise ValidationError('اسناد مرتبط با کمیسیون دفتر برای حفظ ماندهٔ طرفین و سهم کارشناس از این مسیر قابل برگشت نیستند.')
             if hasattr(reverses,'reversal'):raise ValidationError('این سند قبلاً برگشت خورده است.')
             amount=reverses.amount;direction='credit' if reverses.direction=='debit' else 'debit';entries=[{'account':e['account'],'debit':e['credit'],'credit':e['debit']} for e in reverses.entries]
         else:
@@ -205,6 +207,8 @@ class FinancialDocumentView(APIView):
         if d.get('invoice_id'):
 
             original=get_object_or_404(FinancialDocument.objects.select_for_update(of=('self',)),pk=positive_id(d['invoice_id']),workspace_id=ws,kind='invoice',status='posted')
+            if original.data.get('office_accounting') is True:
+                raise ValidationError('دریافتی این پرونده را از بخش حسابداری دفتر و با انتخاب طرف پرداخت‌کننده ثبت کنید.')
             metadata['invoice_id']=original.pk
 
         if any(not isinstance(v,str) or len(v)>500 for k,v in metadata.items() if k!='invoice_id'):raise ValidationError('اطلاعات پرداخت معتبر نیست.')

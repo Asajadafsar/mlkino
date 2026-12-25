@@ -1,0 +1,106 @@
+import '@testing-library/jest-dom'
+import {fireEvent, render, screen, waitFor} from '@testing-library/react'
+import {MemoryRouter} from 'react-router-dom'
+import OfficeAccounting from './OfficeAccounting'
+import {CurrentUserContext} from '../../Core/CurrentUser'
+import api from '../../Core/Request'
+
+jest.mock('../../Core/Request', () => ({__esModule: true, default: {get: jest.fn(), post: jest.fn()}}))
+jest.mock('../../Components/Filter/DatePicker', () => ({__esModule: true, default: ({item, value, onChange}: any) => <input aria-label={item.label} value={value || ''} onChange={event => onChange(event.target.value)}/>}))
+const commission = {id: 31, title: 'کمیسیون ملک نمونه', expert_id: 3, expert_name: 'کارشناس نمونه',
+    owner: {name: 'مالک نمونه', phone: '09120000001', referrer: 'معرف مالک', commission: '1000'},
+    customer: {name: 'مشتری نمونه', phone: '09120000002', referrer: 'معرف مشتری', commission: '2000'},
+    amount: '3000', received: '1000', outstanding: '2000', owner_received: '1000', customer_received: '0',
+    expert_share: '1200', expert_earned: '400', expert_paid: '100', expert_balance: '300', receipts: [], settlements: []}
+let managed = true
+beforeAll(() => {Object.defineProperty(globalThis, 'crypto', {value: require('crypto').webcrypto, configurable: true})})
+beforeEach(() => {
+    jest.clearAllMocks(); managed = true
+    ;(api.get as jest.Mock).mockImplementation(async (_path, config) => ({data: {data: config?.params?.options ? {offices: [{id: 2, name: 'دفتر نمونه'}]} : {
+        results: config?.params?.view === 'experts' ? [{id: 3, name: 'کارشناس نمونه', share: '1200', earned: '400', received: '100', balance: '300', count: 1}] : [commission],
+        total_results: 1, summary: {received: '1000', expenses: '50', expert_paid: '100', cash_balance: '850'},
+        experts: [{id: 3, name: 'کارشناس نمونه'}], can_manage: managed,
+    }}}))
+    ;(api.post as jest.Mock).mockResolvedValue({data: {data: {id: 50}}})
+})
+function show(role = 'agency') {
+    return render(<CurrentUserContext.Provider value={{user: {id: 2, role} as any, setUser: jest.fn()}}><MemoryRouter><OfficeAccounting/></MemoryRouter></CurrentUserContext.Provider>)
+}
+const input = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), {target: {value}})
+async function select(label: string, value: string) {
+    fireEvent.mouseDown(screen.getByLabelText(label)); fireEvent.click(await screen.findByRole('option', {name: value}))
+}
+
+test('shows both parties, each referrer and actual receipts from the server', async () => {
+    show()
+    expect(await screen.findByText('کمیسیون ملک نمونه')).toBeVisible()
+    expect(screen.getByText('معرف: معرف مالک')).toBeVisible()
+    expect(screen.getByText('معرف: معرف مشتری')).toBeVisible()
+    expect(screen.getByText('09120000001')).toBeVisible()
+    expect(api.post).not.toHaveBeenCalled()
+    expect((api.get as jest.Mock).mock.calls.some(([, config]) => config?.params?.workspace_id === '2')).toBe(true)
+})
+
+test('creates an expense with formatted currency and retains its key when retrying', async () => {
+    ;(api.post as jest.Mock).mockRejectedValueOnce({response: {data: {message: 'ثبت انجام نشد'}}}).mockResolvedValue({data: {data: {id: 50}}})
+    show(); fireEvent.click(await screen.findByRole('button', {name: 'ثبت هزینه'}))
+    input('شرح', 'اجارهٔ دفتر'); input('دستهٔ هزینه', 'اجاره'); input('مبلغ (تومان)', '2500000')
+    expect(screen.getByLabelText('مبلغ (تومان)')).toHaveValue('2,500,000')
+    fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    await screen.findByText('ثبت انجام نشد')
+    const first = (api.post as jest.Mock).mock.calls[0][1]
+    expect(first).toMatchObject({kind: 'expense', amount: '2500000', category: 'اجاره', workspace_id: 2})
+    expect(first.idempotency_key).toHaveLength(36)
+    fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect((api.post as jest.Mock).mock.calls[1][1].idempotency_key).toBe(first.idempotency_key)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+test('creates a two-party commission with independent introductions and expert share', async () => {
+    show();fireEvent.click(await screen.findByRole('button', {name: 'ثبت کمیسیون'}))
+    input('شرح', 'کمیسیون قرارداد');input('نام مالک / فروشنده', 'مالک تازه');input('موبایل مالک / فروشنده', '09120000011')
+    input('معرف مالک / فروشنده', 'معرف یک');input('کمیسیون مالک / فروشنده (تومان)', '1000000')
+    input('نام خریدار / مستأجر', 'مشتری تازه');input('موبایل خریدار / مستأجر', '09120000012')
+    input('معرف خریدار / مستأجر', 'معرف دو');input('کمیسیون خریدار / مستأجر (تومان)', '2000000')
+    await select('کارشناس پرونده', 'کارشناس نمونه');input('سهم کارشناس (درصد)', '40')
+    fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({kind: 'commission', expert_id: 3, share_mode: 'percent', share_value: '40',
+        owner: expect.objectContaining({name: 'مالک تازه', referrer: 'معرف یک', commission: '1000000'}),
+        customer: expect.objectContaining({referrer: 'معرف دو', commission: '2000000'})})))
+})
+
+test('blocks a receipt above the selected party balance before submitting', async () => {
+    show();fireEvent.click(await screen.findByRole('button', {name: 'ثبت دریافتی طرفین'}))
+    input('مبلغ (تومان)', '1')
+    fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    expect(await screen.findByText('مبلغ از ماندهٔ این طرف بیشتر است.')).toBeVisible()
+    expect(api.post).not.toHaveBeenCalled()
+    await select('پرداخت‌کننده', 'خریدار / مستأجر: مشتری نمونه')
+    input('مبلغ (تومان)', '500');fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/31/receive/', expect.objectContaining({amount: '500', side: 'customer'})))
+})
+
+test('records an expert payment only up to the collected entitlement', async () => {
+    show();fireEvent.click(await screen.findByRole('button', {name: 'پرداخت سهم کارشناس'}))
+    input('مبلغ (تومان)', '301');fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    expect(await screen.findByText('مبلغ از سهم قابل پرداخت کارشناس بیشتر است.')).toBeVisible();expect(api.post).not.toHaveBeenCalled()
+    input('مبلغ (تومان)', '200');fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/31/settle/', expect.objectContaining({amount: '200'})))
+    expect(await screen.findByText('پرداخت ثبت شد و جمع دریافتی کارشناس به‌روز شد.')).toBeVisible()
+})
+
+test('experts can read their figures without receiving mutation controls', async () => {
+    managed = false;show('expert');await screen.findByText('کمیسیون ملک نمونه')
+    for (const name of ['ثبت کمیسیون', 'ثبت هزینه', 'پرداخت سهم کارشناس', 'ثبت دریافتی طرفین']) expect(screen.queryByRole('button', {name})).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', {name: 'هزینه‌های دفتر'})).not.toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+})
+
+test('expert summary distinguishes agreed share, collected entitlement and actual receipts', async () => {
+    show();await screen.findByText('کمیسیون ملک نمونه');fireEvent.click(screen.getByRole('tab', {name: 'دریافتی کارشناسان'}))
+    expect(await screen.findByText('جمع دریافتی واقعی')).toBeVisible()
+    expect(screen.getByText('سهم توافق‌شده')).toBeVisible()
+    expect(screen.getByText('سهم حاصل از وصول')).toBeVisible()
+    expect(screen.getByText('ماندهٔ قابل پرداخت')).toBeVisible()
+})
