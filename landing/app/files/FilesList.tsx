@@ -5,7 +5,8 @@ import LoadingView from "../LoadingView";
 import { Grid, Pagination, Paper, Typography } from "@mui/material";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import FileToolbar from "../Components/Sort/Sort";
-import CardFile from "../Components/Card/CardFile";
+import CardFileView from "../Components/Card/CardFileView";
+import {useCatalogViewPreference} from "../Core/useCatalogViewPreference";
 import {useLandingAppearance} from "../Core/Appearance";
 import { usePublicFiles } from "../Core/usePublicFiles";
 import ResponsiveFilter from "../Components/Filter/ResponsiveFilter";
@@ -27,6 +28,7 @@ function navigateFilters(target: string) {
 
 export default function FilesList({featured = false, kind = "file"}: {featured?: boolean; kind?: "file" | "request"}) {
   const router = useRouter(), pathname = usePathname();
+  const [view, setView] = useCatalogViewPreference(kind === "request" ? "requests" : featured ? "vip" : "files");
   const appearance = useLandingAppearance();
   const configuredTitle = appearance.labels?.[kind === "request" ? "landing.page.requests" : "landing.page.files"];
   const searchParams = useSearchParams();
@@ -78,12 +80,12 @@ export default function FilesList({featured = false, kind = "file"}: {featured?:
       >
         {configuredTitle && <Grid size={12}><Typography component="h1" variant="h5">{configuredTitle}</Typography></Grid>}
         <Grid size={12}>
-          <FileToolbar sortValue={readPublicOrdering(params)} onSortChange={changeOrdering} total={total} from={properties.length ? (page - 1) * pageSize + 1 : 0} to={properties.length ? (page - 1) * pageSize + properties.length : 0}/>
+          <FileToolbar viewValue={view} onViewChange={setView} sortValue={readPublicOrdering(params)} onSortChange={changeOrdering} total={total} from={properties.length ? (page - 1) * pageSize + 1 : 0} to={properties.length ? (page - 1) * pageSize + properties.length : 0}/>
         </Grid>
         {error && <Grid size={12}><Typography role="alert" color="error">{error}</Typography></Grid>}
         {properties.map((item) => (
-          <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }} key={item.id}>
-            <CardFile data={item} mode={kind} />
+          <Grid size={view === "list" ? 12 : { xs: 12, sm: 6, lg: 4, xl: 3 }} key={item.id}>
+            <CardFileView view={view} data={item} mode={kind} />
           </Grid>
         ))}
         {!result && !error && <Grid size={12}><LoadingView compact/></Grid>}
