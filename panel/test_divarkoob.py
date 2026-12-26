@@ -1,16 +1,20 @@
 import json
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
 
 from django.core.cache import cache
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
+from PIL import Image
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import OfficeSubscription, User
 from . import divar_client
-from .models import DivarConnection, DivarListing, PropertyRecord, WorkflowEvent
+from .models import AgencyExpertLink, DivarConnection, DivarListing, ExpertPermission, PropertyRecord, WorkflowEvent
 from .settings_models import PanelSettings
 
 
@@ -369,8 +373,84 @@ class DivarkoobTests(TestCase):
         self.action(row, 'submit', 400, confirmed=True)
         self.assertFalse(any(call.args[1].endswith('user-posts/new') for call in self.remote.call_args_list))
 
+    def test_legacy_null_photos_do_not_break_draft_creation_or_listing(self):
+        self.file.data['images'] = None
+        self.file.save(update_fields=['data'])
+        row = self.draft()
+        self.assertEqual(row['photos'], [])
+        response = self.client.get(BASE)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['results'][0]['photos'], [])
+
+    def test_office_and_expert_scope_and_publish_permissions_remain_authoritative(self):
+        office = User.objects.create_user(phone='09120000141', role='agency')
+        expert = User.objects.create_user(phone='09120000142', role='expert')
+        admin = User.objects.create_superuser('09120000143', 'fixture-password')
+        AgencyExpertLink.objects.create(agency=office, expert=expert)
+        record = PropertyRecord.objects.create(kind='file', created_by=office, office=office, assigned_expert=expert, data={'contractType': 'فروش', 'propertyType': 'آپارتمان'})
+        self.client.force_authenticate(office)
+        self.draft(record)
+        self.client.force_authenticate(expert)
+        row = self.draft(record)
+        policy = ExpertPermission.objects.create(workspace=office, expert=expert, updated_by=office, permissions={'can_publish': False})
+        self.action(row, 'submit', 403, confirmed=True)
+        policy.permissions['can_manage_files'] = False
+        policy.save(update_fields=['permissions'])
+        self.assertEqual(self.client.post(BASE, {'record_id': record.pk}, format='json').status_code, 403)
+        self.client.force_authenticate(admin)
+        self.assertEqual(self.client.get(BASE).status_code, 403)
+
+    def test_provider_price_must_be_an_integer_rial_amount_without_truncation(self):
+        self.connect()
+        row = self.ready_draft()
+        self.action(row, 'submit', confirmed=True)
+        for invalid in [True, 1.5, '1.5', '-1', None]:
+            with self.subTest(price=invalid):
+                def provider(method, path, **options):
+                    if path.endswith('/pricing'):
+                        return {'submit': {'available': True, 'cost_rials': invalid}}
+                    return self.provider(method, path, **options)
+                self.remote.side_effect = provider
+                self.action(row, 'quote', 502)
+        self.assertEqual(DivarListing.objects.get(pk=row['id']).status, 'payment_due')
+
+    def test_malformed_upload_metadata_returns_to_editable_draft_before_post_creation(self):
+        self.connect()
+        self.file.data['images'] = ['/media/properties/fixture/house.jpg']
+        self.file.save(update_fields=['data'])
+        row = self.ready_draft()
+        def provider(method, path, **options):
+            if path == '/v2/open-platform/post/upload-urls':
+                return {'image': {'url': {'malformed': True}, 'http_method': 'POST'}}
+            return self.provider(method, path, **options)
+        self.remote.side_effect = provider
+        self.action(row, 'submit', 502, confirmed=True)
+        self.assertEqual(DivarListing.objects.get(pk=row['id']).status, 'draft')
+        self.assertFalse(any(call.args[1].endswith('user-posts/new') for call in self.remote.call_args_list))
+
 
 class KenarHttpTests(SimpleTestCase):
+    @patch.dict('os.environ', {'DIVAR_APP_SLUG': 'fixture', 'DIVAR_CLIENT_SECRET': 'fixture', 'DIVAR_API_KEY': 'fixture-key'})
+    def test_selected_photo_is_optimized_and_uploaded_using_official_binary_contract(self):
+        with TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder):
+            name = 'properties/fixture/test.png'
+            target = Path(folder) / name
+            target.parent.mkdir(parents=True)
+            Image.new('RGBA', (2000, 1000), (12, 34, 56, 120)).save(target, 'PNG')
+            metadata = {'image': {'url': 'https://open-api.divar.ir/v8/upload/post/live-post-image', 'http_method': 'POST'}}
+            with patch.object(divar_client, 'api', return_value=metadata), patch.object(divar_client, 'call', return_value={'path': '/neda/fixture-photo'}) as upload:
+                self.assertEqual(divar_client.upload_photos([name]), ['/neda/fixture-photo'])
+            self.assertEqual(upload.call_args.args, ('POST', metadata['image']['url']))
+            self.assertEqual(upload.call_args.kwargs['headers'], {'x-api-key': 'fixture-key', 'Content-Type': 'image/jpeg'})
+            with Image.open(BytesIO(upload.call_args.kwargs['data'])) as picture:
+                self.assertEqual((picture.format, picture.mode, picture.size), ('JPEG', 'RGB', (1600, 800)))
+
+    def test_malformed_upload_urls_are_reported_as_provider_errors(self):
+        for image in [[], {'url': None}, {'url': {'bad': True}}, {'url': 'https://[broken', 'http_method': 'POST'}, {'url': 'https://other.invalid/upload', 'http_method': 'POST'}]:
+            with self.subTest(metadata=image), patch.object(divar_client, 'api', return_value={'image': image}):
+                with self.assertRaises(divar_client.DivarError):
+                    divar_client.upload_photos(['properties/fixture/test.jpg'])
+
     @patch.dict('os.environ', {
         'DIVAR_APP_SLUG': 'mlkino-fixture', 'DIVAR_CLIENT_SECRET': 'fixture-secret', 'DIVAR_API_KEY': 'fixture-key',
     })

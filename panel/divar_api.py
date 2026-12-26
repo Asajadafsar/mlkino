@@ -114,7 +114,8 @@ def can_use(user, record, *, submit=False):
 
 
 def photos(record):
-    return [url for url in record.data.get('images', []) if isinstance(url, str) and kenar.local_photo_name(url)]
+    values = record.data.get('images')
+    return [url for url in values if isinstance(url, str) and kenar.local_photo_name(url)] if isinstance(values, list) else []
 
 
 def facts(record):
@@ -259,10 +260,15 @@ def category_schema(value):
 
 def price_quote(row, token):
     offer = kenar.api('GET', ROOT + f'post/{row.post_token}/pricing', token=token).get('submit') or {}
+    if not isinstance(offer, dict):
+        raise kenar.DivarError()
     if offer.get('available') is not True:
         raise ValidationError('دیوار در حال حاضر امکان پرداخت انتشار این آگهی را اعلام نکرده است.')
     try:
-        amount = int(offer['cost_rials'])
+        value = offer['cost_rials']
+        if type(value) is not int and not (isinstance(value, str) and value.isascii() and value.isdigit()):
+            raise ValueError
+        amount = int(value)
         if amount < 0:
             raise ValueError
     except (KeyError, TypeError, ValueError) as exc:
