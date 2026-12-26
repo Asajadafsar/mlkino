@@ -243,6 +243,7 @@ test.each(['file', 'request'] as const)('creates a %s only from final review, ke
 
 test.each(['file', 'request'] as const)('edits a %s with PATCH, preserves saved fields, and disables an unchanged submission', async mode => {
     render(<Form mode={mode} edit/>)
+    expect(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true})).toBeDisabled()
     jump('مرور و ثبت')
     expect(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true})).toBeDisabled()
     jump(mode === 'file' ? 'تصاویر و توضیحات' : 'توضیحات')
@@ -253,6 +254,95 @@ test.each(['file', 'request'] as const)('edits a %s with PATCH, preserves saved 
     await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledWith(`${mode === 'file' ? 'files' : 'requests'}/37/`, {data: expect.objectContaining({description: 'ویرایش پرونده', ownerName: base.ownerName})}))
     expect(DataProvider.post).not.toHaveBeenCalled()
     await waitFor(()=>expect(screen.getByTestId('location')).toHaveTextContent(mode === 'file' ? '/files' : '/requests'))
+})
+
+const editStages = {
+    file: ['نوع معامله', 'مشخصات و موقعیت', 'اطلاعات مالی', 'اطلاعات مالک', 'مشخصات فنی', 'تصاویر و توضیحات'],
+    request: ['نوع معامله', 'مشخصات و موقعیت', 'متراژ و بودجه', 'مشخصات فنی', 'اطلاعات متقاضی', 'توضیحات'],
+}
+describe('saving edits without completing the stepper', () => {
+    test.each((['file', 'request'] as const).flatMap(mode => editStages[mode].map(stage => ({mode, stage}))))('saves a $mode directly from $stage', async ({mode, stage}) => {
+        render(<Form mode={mode} edit/>)
+        jump(mode === 'file' ? 'تصاویر و توضیحات' : 'توضیحات')
+        fireEvent.change(screen.getByRole('textbox', {name: 'توضیحات', exact: true}), {target: {value: 'ویرایش بدون رفتن به مرحله آخر'}})
+        jump(stage)
+        expect(screen.getByRole('heading', {name: stage, level: 2})).toBeVisible()
+        expect(screen.queryByRole('heading', {name: 'مرور و ثبت', level: 2})).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledTimes(1))
+        expect(DataProvider.patch).toHaveBeenCalledWith(`${mode === 'file' ? 'files' : 'requests'}/37/`, {data: expect.objectContaining({
+            description: 'ویرایش بدون رفتن به مرحله آخر', address: base.address, ownerPhone: base.ownerPhone,
+        })})
+        expect(DataProvider.post).not.toHaveBeenCalled()
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(mode === 'file' ? '/files' : '/requests'))
+    })
+
+    test.each(['file', 'request'] as const)('keeps quick save out of every creation stage for a %s', mode => {
+        render(<Form mode={mode}/>)
+        for (const stage of editStages[mode]) {
+            jump(stage)
+            expect(screen.queryByRole('button', {name: 'ذخیره تغییرات', exact: true})).not.toBeInTheDocument()
+            expect(screen.queryByRole('button', {name: mode === 'file' ? 'ثبت فایل' : 'ثبت درخواست', exact: true})).not.toBeInTheDocument()
+        }
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+        expect(DataProvider.post).not.toHaveBeenCalled()
+    })
+
+    test('validates owner information from another editing stage before sending a file', () => {
+        render(<Form mode="file" edit overrides={{ownerPhone: '123'}}/>)
+        fireEvent.change(screen.getByRole('textbox', {name: 'آدرس (الزامی)'}), {target: {value: 'نشانی اصلاح‌شده'}})
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+        expect(screen.getByRole('heading', {name: 'اطلاعات مالک', level: 2})).toBeVisible()
+        expect(screen.getByRole('textbox', {name: 'شماره موبایل (الزامی)'})).toHaveFocus()
+        expect(screen.getByText('شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.')).toBeVisible()
+    })
+
+    test('validates requested ranges even when saving from the initial editing stage', () => {
+        render(<Form mode="request" edit overrides={{areaFrom: 500, areaTo: 100}}/>)
+        jump('نوع معامله')
+        fireEvent.click(screen.getByRole('button', {name: 'رهن و اجاره', exact: true}))
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+        expect(screen.getByRole('heading', {name: 'متراژ و بودجه', level: 2})).toBeVisible()
+        expect(screen.getByRole('textbox', {name: 'حداکثر متراژ (متر)'})).toHaveFocus()
+        expect(screen.getByText('حداکثر متراژ نباید کمتر از حداقل باشد.')).toBeVisible()
+    })
+
+    test.each(['file', 'request'] as const)('blocks duplicate quick saves, retains a rejected %s edit and retries from the error stage', async mode => {
+        let reject!: (reason: unknown) => void
+        ;(DataProvider.patch as jest.Mock).mockReturnValueOnce(new Promise((_, no) => {reject = no}))
+        render(<Form mode={mode} edit/>)
+        jump(mode === 'file' ? 'تصاویر و توضیحات' : 'توضیحات')
+        fireEvent.change(screen.getByRole('textbox', {name: 'توضیحات', exact: true}), {target: {value: 'متن حفظ‌شده'}})
+        jump('مشخصات و موقعیت')
+        const save = screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true})
+        fireEvent.click(save); fireEvent.click(save)
+        expect(DataProvider.patch).toHaveBeenCalledTimes(1)
+        expect(screen.getByRole('button', {name: 'در حال ذخیره…', exact: true})).toBeDisabled()
+        expect(screen.getByRole('button', {name: 'مرحلهٔ بعد', exact: true})).toBeDisabled()
+        await act(async () => reject({response: {status: 400, data: {errors: {description: ['توضیحات را اصلاح کنید.']}}}}))
+        expect(await screen.findByRole('heading', {name: mode === 'file' ? 'تصاویر و توضیحات' : 'توضیحات', level: 2})).toBeVisible()
+        expect(screen.getByRole('textbox', {name: 'توضیحات', exact: true})).toHaveValue('متن حفظ‌شده')
+        fireEvent.change(screen.getByRole('textbox', {name: 'توضیحات', exact: true}), {target: {value: 'متن اصلاح‌شده'}})
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledTimes(2))
+        expect((DataProvider.patch as jest.Mock).mock.calls[1][1].data.description).toBe('متن اصلاح‌شده')
+        expect(DataProvider.post).not.toHaveBeenCalled()
+    })
+
+    test('preserves existing images and sends new uploads when quick-saving a file', async () => {
+        const image = new File(['preview'], 'quick-save.png', {type: 'image/png'})
+        render(<Form mode="file" edit images={['/media/existing.webp', image]}/>)
+        fireEvent.change(screen.getByRole('textbox', {name: 'آدرس (الزامی)'}), {target: {value: 'نشانی به‌روزشده'}})
+        fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
+        await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledTimes(1))
+        const [endpoint, {data}] = (DataProvider.patch as jest.Mock).mock.calls[0]
+        expect(endpoint).toBe('files/37/')
+        expect(data).toBeInstanceOf(FormData)
+        expect(JSON.parse(data.get('payload') as string)).toMatchObject({images: ['/media/existing.webp'], address: 'نشانی به‌روزشده'})
+        expect(data.getAll('images')).toEqual([image])
+    })
 })
 
 test.each([false,true])('a rejected save returns to the relevant step and permits retry (wrapped response: %s)', async wrapped => {

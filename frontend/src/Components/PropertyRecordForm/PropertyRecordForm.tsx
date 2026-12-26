@@ -124,6 +124,7 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
     const name = mode === 'file' ? 'فایل' : 'درخواست'
     const pageTitle = title || `${editMode ? 'ویرایش' : mode === 'file' ? 'افزودن' : 'ثبت'} ${name}${editMode ? '' : ' جدید'}`
     const busy = Boolean(submission?.busy), last = activeIndex === steps.length - 1
+    const quickSave = editMode && !last && Boolean(submission)
     const content = () => {
         switch (current.id) {
             case 'contract': return <TypeGate workflow value={property.contractType} hint={contractField?.hint}
@@ -136,11 +137,14 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
             case 'review': return <RecordReview property={property} mode={mode} onEdit={goToStep} customFields={rules?.fields || []}/>
         }
     }
+    const submit = () => {
+        if (busy || !submission || submission.disabled || !validateBefore(steps.length)) return
+        void submission.onSubmit()
+    }
     const advance = () => {
         if (busy || (current.id === 'contract' && !property.contractType)) return
         if (!last) navigateToStep(steps[activeIndex + 1].id)
-        else if (!validateBefore(steps.length)) return
-        else if (!submission?.disabled) void submission?.onSubmit()
+        else submit()
     }
     const style = {
         '--record-ink':theme.palette.text.primary, '--record-muted':theme.palette.text.secondary,
@@ -164,7 +168,7 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
                         icon={<StepNumber active={index===activeIndex} completed={visited.includes(step.id)&&index!==activeIndex} icon={index+1}/>} optional={wide?<small>{visited.includes(step.id)&&index!==activeIndex?'مرور شد':step.hint}</small>:undefined}>{step.title}</StepButton>
                 </Step>)}
             </Stepper>
-            <p className="record-workflow-rail-note">جابه‌جایی بین مراحل، اطلاعات واردشده را پاک نمی‌کند. ثبت نهایی در مرحله آخر انجام می‌شود.</p>
+            <p className="record-workflow-rail-note">جابه‌جایی بین مراحل، اطلاعات واردشده را پاک نمی‌کند. {editMode ? 'با دکمهٔ ذخیره تغییرات، از هر مرحله ویرایش را ذخیره کنید.' : 'ثبت نهایی در مرحله آخر انجام می‌شود.'}</p>
         </aside>
         <section className="record-workflow-main" aria-labelledby={headingId}><header className="record-current-step"><div><span className="record-eyebrow">مرحله {(activeIndex+1).toLocaleString('fa-IR')} از {steps.length.toLocaleString('fa-IR')}</span><h2 id={headingId} ref={heading} tabIndex={-1}>{current.title}</h2><p>{current.hint}</p></div>{current.id!=='contract'&&!contractField?.hidden&&<Button type="button" disabled={busy} onClick={() => goToStep('contract')}>تغییر نوع معامله</Button>}</header>
             {submission?.error && <Alert severity="error" className="record-submit-error"><strong>{submission.error}</strong>{Object.entries(submission.fieldErrors || {}).map(([key,message]) => <Button key={key} type="button" color="inherit" onClick={() => goToStep(recordErrorStep(key,mode))}>{message}</Button>)}</Alert>}
@@ -174,10 +178,12 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
                 {rules && current.section && <CustomTechnicalFields fields={rules.fields.filter(field => field.section===current.section)} {...stepProps}/>}
             </RecordFormScope.Provider></FieldScope.Provider></fieldset>
         </section></div>
-        <footer className="record-workflow-footer"><div className="record-footer-back">{activeIndex>0?<Button type="button" variant="outlined" disabled={busy} startIcon={<ArrowForwardRounded/>} onClick={() => goToStep(steps[activeIndex-1].id)}>بازگشت به مرحلهٔ قبل</Button>:<Button type="button" component={Link} disabled={busy} to={'/'+resource}>انصراف</Button>}<span>{last?'اطلاعات پیش از ثبت قابل ویرایش است.':`مرحله بعد: ${steps[activeIndex+1]?.title}`}</span></div>
+        <footer className={'record-workflow-footer'+(quickSave?' record-workflow-footer-edit':'')}><div className="record-footer-back">{activeIndex>0?<Button type="button" variant="outlined" disabled={busy} startIcon={<ArrowForwardRounded/>} onClick={() => goToStep(steps[activeIndex-1].id)}>بازگشت به مرحلهٔ قبل</Button>:<Button type="button" component={Link} disabled={busy} to={'/'+resource}>انصراف</Button>}<span>{last?'اطلاعات پیش از ثبت قابل ویرایش است.':`مرحله بعد: ${steps[activeIndex+1]?.title}`}</span></div>
             <div className="record-footer-primary">{submission?.onDraft && <Button type="button" disabled={busy||!property.contractType||!property.propertyType} onClick={() => void submission.onDraft?.()}>ذخیره پیش‌نویس</Button>}
-                {(!last||submission) && <Button type="submit" variant="contained" disabled={busy || (last?submission?.disabled||!property.contractType:current.id==='contract'&&!property.contractType)}
-                    endIcon={busy?<CircularProgress size={17} color="inherit"/>:last?<SaveOutlined/>:<ArrowBackRounded/>}>{busy?'در حال ذخیره…':last?submission?.label:'مرحلهٔ بعد'}</Button>}
+                {(!last||submission) && <Button type="submit" variant={quickSave?'outlined':'contained'} disabled={busy || (last?submission?.disabled||!property.contractType:current.id==='contract'&&!property.contractType)}
+                    endIcon={busy&&!quickSave?<CircularProgress size={17} color="inherit"/>:last?<SaveOutlined/>:<ArrowBackRounded/>}>{busy&&!quickSave?'در حال ذخیره…':last?submission?.label:'مرحلهٔ بعد'}</Button>}
+                {quickSave && <Button type="button" variant="contained" disabled={busy || submission?.disabled || !property.contractType} onClick={submit}
+                    endIcon={busy?<CircularProgress size={17} color="inherit"/>:<SaveOutlined/>}>{busy?'در حال ذخیره…':submission?.label}</Button>}
             </div>
         </footer>
     </Box>

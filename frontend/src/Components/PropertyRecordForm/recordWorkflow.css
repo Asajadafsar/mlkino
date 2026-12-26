@@ -14,5 +14,7 @@
 @media(prefers-reduced-motion:reduce){.record-workflow *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 
 .record-workflow-tools{border:0;margin:0;padding:0;min-width:0}.record-workflow-tools[disabled]{opacity:.6;pointer-events:none}
+.record-workflow-footer-edit{flex-wrap:wrap}.record-workflow-footer-edit .record-footer-back{min-width:0;flex-wrap:wrap}.record-workflow-footer-edit .record-footer-primary{min-width:0;margin-inline-start:auto}
+@media(max-width:600px){.record-workflow-footer-edit .record-footer-back{flex:1 1 100%}.record-workflow-footer-edit .record-footer-primary{flex:1 1 100%;width:100%}.record-workflow-footer-edit .record-footer-primary>.MuiButton-root{flex:1;min-width:0}}
 .record-step-fields .record-range-field .MuiStack-root>.MuiBox-root{min-width:0;flex-basis:0}.record-step-fields .record-range-field .MuiInputAdornment-root{display:none}.record-step-fields .record-range-field input.MuiInputBase-input{padding-inline:8px;font-size:12px!important}
 .record-additional-fields.MuiAccordion-root{margin-top:22px;border:1px solid var(--record-line);border-radius:12px;box-shadow:none;background:var(--record-paper);color:var(--record-ink)}.record-additional-fields.MuiAccordion-root::before{display:none}.record-additional-fields .MuiAccordionSummary-root{min-height:52px}.record-additional-fields .MuiAccordionSummary-expandIconWrapper{color:var(--record-muted)}.record-additional-fields .MuiAccordionDetails-root{padding:10px 16px 18px}
