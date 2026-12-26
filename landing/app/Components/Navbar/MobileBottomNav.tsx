@@ -1,6 +1,5 @@
 "use client";
 import {useLandingLabel} from "../../Core/Appearance";
-import {canShowPropertySubmission} from "../../Core/submissionAccess";
 import {useLandingSession} from "../../Core/Session";
 
 import { useEffect, useState } from "react";
@@ -43,12 +42,11 @@ export default function MobileBottomNav() {
             key={key}
             value={key}
             id="bottom-submit-trigger"
-            disabled={!canShowPropertySubmission(user?.role, loading)}
-            title={user?.role === "superadmin" ? "ثبت ملک و درخواست با حساب مالک، متقاضی یا دفتر املاک در دسترس است." : undefined}
-            className={styles.action}
+            className={`${styles.action} ${styles.submitAction}`}
             label={labelFor("nav.submit", "ایجاد")}
-            icon={<span className={styles.icon}><AddRounded /></span>}
+            icon={<span className={`${styles.icon} ${styles.submitIcon}`}><AddRounded /></span>}
             aria-label="ثبت ملک یا درخواست ملک"
+            aria-busy={loading || undefined}
             aria-haspopup="menu"
             aria-expanded={Boolean(anchorEl)}
             aria-controls={anchorEl ? "bottom-submit-menu" : undefined}

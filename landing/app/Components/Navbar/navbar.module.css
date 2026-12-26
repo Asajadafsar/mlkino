@@ -92,3 +92,12 @@
 @media(min-width:1100px) and (max-width:1350px){.desktopLinks .savedLink{padding-inline:8px;font-size:11px;gap:4px}}
 @media(min-width:1100px) and (max-width:1199px){.shell{gap:12px;padding-inline:20px}.desktopLinks{gap:10px}}
 @media(min-width:1100px) and (max-width:1199px){.shell{gap:10px;padding-inline:16px}.actions{gap:5px}.actions .iconLink{width:32px;height:34px}}
+
+.header .submitDesktop{gap:8px;min-height:42px;padding:8px 13px;border:1px solid #165dff;border-radius:14px;background:var(--mlkino-accent,#165dff);color:#fff;box-shadow:0 5px 14px #165dff24;transition:box-shadow 150ms ease,filter 150ms ease;}
+.header .submitDesktop:hover,.header .submitDesktop[aria-expanded=true]{filter:brightness(.94);box-shadow:0 7px 18px #165dff30;}
+.submitDesktopIcon{display:grid;place-items:center;width:25px;height:25px;border:1px solid #ffffff36;border-radius:8px;background:#ffffff1a;}
+.submitDesktopIcon svg{font-size:19px;}
+.submitChevron.submitChevron{font-size:17px;opacity:.85;}
+.header .submitDesktop:focus-visible{outline:3px solid #a8c6ff;outline-offset:3px;}
+@media(min-width:1100px) and (max-width:1199px){.header .submitDesktop{gap:5px;padding-inline:9px}.submitDesktopIcon{width:23px;height:23px}.header .submitChevron{display:none}}
+@media(prefers-reduced-motion:reduce){.header .submitDesktop{transition:none}}

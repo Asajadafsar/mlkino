@@ -55,7 +55,12 @@
   }
   .icon { display:grid;place-items:center;width:40px;height:32px;flex-shrink:0; }
   .icon svg { font-size:25px; }
+  .bar .submitAction {color:var(--mlkino-accent,#165dff);font-weight:800;}
+  .submitAction .submitIcon {width:38px;border:1px solid #d5e2ff;border-radius:11px;background:#edf3ff;transition:background 150ms ease,color 150ms ease;}
+  .submitAction .submitIcon svg {font-size:24px;}
+  .bar .submitAction[aria-expanded=true] .submitIcon {border-color:var(--mlkino-accent,#165dff);background:var(--mlkino-accent,#165dff);color:#fff;}
   .bar .action:global(.Mui-focusVisible) {outline:3px solid #1667ff;outline-offset:-3px;}
 }
 @media(max-width:599px){.bottom{padding-inline:8px}.bottom .bar{border-radius:22px;padding:4px 2px}}
 @media(max-width:359px){.bar .action{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.submitAction .submitIcon{transition:none}}

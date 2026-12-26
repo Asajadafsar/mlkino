@@ -64,7 +64,6 @@ export default async function RootLayout({
           <LandingAppearanceProvider initial={appearance}>
 
             <LandingSessionProvider>
-            <LandingFavoritesProvider>
             <OperationFeedback/>
             <PwaInstall>
             <Box
@@ -76,13 +75,14 @@ export default async function RootLayout({
             >
               <Navbar />
 
+              <LandingFavoritesProvider>
               <Box component="main" sx={{ flexGrow: 1, pb: { xs: "calc(104px + env(safe-area-inset-bottom))", lg: 0 }, "&:has([data-detail-page])": { pb: 0 } }}>
                 {children}
               </Box>
+              </LandingFavoritesProvider>
 
             </Box>
             </PwaInstall>
-            </LandingFavoritesProvider>
             </LandingSessionProvider>
           </LandingAppearanceProvider>
         </AppRouterCacheProvider>
