@@ -8,7 +8,6 @@ import roleReducer, {UserRole} from '../../redux/RoleSlice'
 import {AppTheme} from '../../Theme'
 import {AppDrawer} from './AppDrawer'
 import {useRealtime} from '../../Core/RealtimeContext'
-import {SETTINGS_DEFAULTS} from '../../Pages/Settings/defaults'
 import {canAccessUserRoute} from '../../Core/AccessControl'
 
 jest.mock('../../Core/RealtimeContext', () => ({useRealtime: jest.fn()}))
@@ -43,20 +42,56 @@ test('opening a nested page expands its parent even with malformed saved prefere
     expect(screen.getByRole('button', {name: 'فایل‌های ملکی'})).toHaveAttribute('aria-current', 'page')
 })
 
+test('opening another group closes the previous one and clicking the open group closes it', () => {
+    show()
+    const estate = screen.getByRole('button', {name: 'فایل و درخواست'})
+    const management = screen.getByRole('button', {name: 'مدیریت دفتر'})
+    fireEvent.click(estate)
+    fireEvent.click(management)
+    expect(estate).toHaveAttribute('aria-expanded', 'false')
+    expect(management).toHaveAttribute('aria-expanded', 'true')
+    expect(JSON.parse(localStorage.getItem('mlkino:drawer-groups')!)).toEqual(['management'])
+    fireEvent.click(management)
+    expect(management).toHaveAttribute('aria-expanded', 'false')
+    expect(JSON.parse(localStorage.getItem('mlkino:drawer-groups')!)).toEqual([])
+})
+
+test('legacy saved groups restore only the last available group and retain that choice after remount', () => {
+    localStorage.setItem('mlkino:drawer-groups', JSON.stringify(['estate', 17, 'management', 'unknown']))
+    const view = show()
+    expect(screen.getByRole('button', {name: 'فایل و درخواست'})).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', {name: 'مدیریت دفتر'})).toHaveAttribute('aria-expanded', 'true')
+    expect(JSON.parse(localStorage.getItem('mlkino:drawer-groups')!)).toEqual(['management'])
+    view.unmount()
+    show()
+    expect(screen.getByRole('button', {name: 'فایل و درخواست'})).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', {name: 'مدیریت دفتر'})).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('a direct nested destination takes precedence over another saved group', () => {
+    localStorage.setItem('mlkino:drawer-groups', JSON.stringify(['management', 'account']))
+    show('/files/create')
+    expect(screen.getByRole('button', {name: 'فایل و درخواست'})).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', {name: 'مدیریت دفتر'})).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', {name: 'حساب و پشتیبانی'})).toHaveAttribute('aria-expanded', 'false')
+    expect(JSON.parse(localStorage.getItem('mlkino:drawer-groups')!)).toEqual(['estate'])
+})
+
 test('support card navigates to existing support tickets', () => {
     show()
+    fireEvent.click(screen.getByRole('button', {name: 'فایل و درخواست'}))
     fireEvent.click(screen.getByRole('button', {name: 'تماس با پشتیبانی'}))
     expect(screen.getByTestId('current-route')).toHaveTextContent('/tickets')
     expect(screen.getByRole('button', {name: 'حساب و پشتیبانی'})).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', {name: 'فایل و درخواست'})).toHaveAttribute('aria-expanded', 'false')
+    expect(JSON.parse(localStorage.getItem('mlkino:drawer-groups')!)).toEqual(['account'])
 })
 
-test.each(Object.values(UserRole))('Divarkoob stays in the sidebar with a coming-soon badge while its feature is disabled for %s', role => {
-    expect(SETTINGS_DEFAULTS.features.advertisements).toBe(false)
+test.each(Object.values(UserRole))('enabled Divarkoob remains navigable from the sidebar for %s', role => {
     show('/dashboard', false, role)
     fireEvent.click(screen.getByRole('button', {name: 'محتوا و اطلاع‌رسانی'}))
     const destination = screen.getByRole('button', {name: 'دیوارکوب'})
-    expect(within(destination).getByText('به‌زودی')).toBeVisible()
-    expect(destination).toHaveAttribute('aria-description', 'به‌زودی')
+    expect(within(destination).queryByText('به‌زودی')).not.toBeInTheDocument()
     fireEvent.click(destination)
     expect(screen.getByTestId('current-route')).toHaveTextContent('/advertisements')
     expect(canAccessUserRoute(role, '/advertisements')).toBe(true)

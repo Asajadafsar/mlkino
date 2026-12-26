@@ -40,20 +40,20 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
     const expertPermissionForLink:Record<string,string>={files:'can_manage_files',requests:'can_manage_requests',owners:'can_manage_contacts',customers:'can_manage_contacts','landlord-tenant':'can_manage_contacts','crm/owners':'can_manage_contacts','crm/customers':'can_manage_contacts',visits:'can_manage_visits','follow-ups':'can_manage_followups',finance:'can_manage_finance'}
     const visible = drawerItems.filter(item => (canAccessDrawerItem(item, role)||(['finance','reports'].includes(item.link)&&user?.permissions?.can_finance===true)) && (item.link!=='users/expert'||settings.features.experts!==false) && (!['owners','customers','landlord-tenant','crm/owners','crm/customers'].includes(item.link)||settings.features.crm!==false) && (item.comingSoon || item.link==='settings' || settings.features[featureForLink[item.link]]!==false) && (role!=='expert'||!expertPermissionForLink[item.link]||user?.permissions?.[expertPermissionForLink[item.link]]!==false))
     const selected = visible.filter(item => location.pathname === `/${item.link}` || location.pathname.startsWith(`/${item.link}/`)).sort((a,b) => b.link.length - a.link.length)[0]
-    const [openGroups, setOpenGroups] = useState<string[]>(() => {
+    const [openGroup, setOpenGroup] = useState<string | null>(() => {
+        if (selected?.groupId) return selected.groupId
         try {
             const saved: unknown = JSON.parse(localStorage.getItem('mlkino:drawer-groups') || '[]')
-            return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
-        } catch { return [] }
+            return Array.isArray(saved) ? saved.reverse().find(id => typeof id === 'string' && visible.some(item => item.groupId === id)) || null : null
+        } catch { return null }
     })
     useEffect(() => {
-        if (selected?.groupId) setOpenGroups(old => old.includes(selected.groupId!) ? old : [...old, selected.groupId!])
+        if (selected?.groupId) setOpenGroup(selected.groupId)
     }, [selected?.groupId])
-    const toggleGroup = (id: string) => setOpenGroups(old => {
-        const next = old.includes(id) ? old.filter(value => value !== id) : [...old, id]
-        try { localStorage.setItem('mlkino:drawer-groups', JSON.stringify(next)) } catch { /* Navigation remains usable when storage is unavailable. */ }
-        return next
-    })
+    useEffect(() => {
+        try { localStorage.setItem('mlkino:drawer-groups', JSON.stringify(openGroup ? [openGroup] : [])) } catch { /* Navigation remains usable when storage is unavailable. */ }
+    }, [openGroup])
+    const toggleGroup = (id: string) => setOpenGroup(old => old === id ? null : id)
     const selectedTitle = selected ? label(`panel.nav.${selected.link}`, selected.title) : ''
     useEffect(() => {setSelectedTitle(selectedTitle)}, [selectedTitle, setSelectedTitle])
     const visit = (path: string) => {
@@ -90,7 +90,7 @@ export function AppDrawer({user,setSelectedTitle, drawerOpen, setDrawerOpen, col
                 <div className="sidebar-groups">{drawerGroups.map(group => {
                     const items = visible.filter(item => item.groupId === group.id)
                     if (!items.length) return null
-                    const expanded = rail || openGroups.includes(group.id)
+                    const expanded = rail || openGroup === group.id
                     const hiddenCount = expanded ? 0 : items.reduce((total, item) => total + (reviewCounts[item.link] || 0), 0)
                     return <Box key={group.id} className={'sidebar-group ' + (selected?.groupId === group.id ? 'sidebar-group-active' : '')}>
                         {!rail && <ListItemButton className="sidebar-menu-button sidebar-group-toggle" aria-label={label(`panel.group.${group.id}`, group.title)} aria-expanded={expanded} aria-description={labelCount(hiddenCount)} aria-controls={'sidebar-group-' + group.id} onClick={() => toggleGroup(group.id)}>
