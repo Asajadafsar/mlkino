@@ -31,8 +31,10 @@ test('date presets discard stale custom dates, Persian numbers format and CSV fo
  expect(csvCell('=SUM(A1)')).toBe('"\'=SUM(A1)"');expect(reportCell({id:1,status:'active'},'status')).toBe('فعال');expect(reportLink({id:1,record_url:'//outside.test'},'operations')).toBe('')
 })
 
-test('retired referral report links cannot reopen removed panel sections',()=>{
- for(const path of ['/assignments?referral=7','/routing-settings','/panel/assignments/7','https://mlkino.com/panel/assignments?referral=7'])
-  expect(reportLink({id:7,record_url:path},'operations')).toBe('')
- expect(reportLink({id:7,record_url:'/visits?visit=7'},'operations')).toBe('/visits?visit=7')
+test('restored referral report links open the inbox while removed seller requests stay blocked',()=>{
+ expect(reportLink({id:7,record_url:'/assignments?referral=7'},'operations')).toBe('/assignments?referral=7')
+ expect(reportLink({id:7,record_url:'/routing-settings'},'operations')).toBe('/routing-settings')
+ expect(reportLink({id:7,record_url:'/panel/assignments/7'},'operations')).toBe('/assignments/7')
+ expect(reportLink({id:7,record_url:'https://outside.test/assignments?referral=7'},'operations')).toBe('')
+ expect(reportLink({id:7,record_url:'/seller-requests'},'operations')).toBe('')
 })

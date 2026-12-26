@@ -144,6 +144,18 @@
     "default": true
   },
   {
+    "key": "assignments",
+    "link": "assignments",
+    "label": "سیستم ارجاع",
+    "default": true
+  },
+  {
+    "key": "routing-settings",
+    "link": "routing-settings",
+    "label": "تنظیمات ارجاع",
+    "default": true
+  },
+  {
     "key": "favorites",
     "link": "favorites",
     "label": "علاقه‌مندی‌ها",

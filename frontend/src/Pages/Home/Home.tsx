@@ -96,6 +96,8 @@ const Reports=lazy(()=>import('../Workflows/Reports').then(m=>({default:m.Report
 const WorkflowPage=lazy(()=>import('../Workflows/WorkflowPage').then(m=>({default:m.WorkflowPage})))
 const Divarkoob=lazy(()=>import('../Advertisements/Divarkoob'))
 const WorkflowOverview=lazy(()=>import('../Workflows/WorkflowOverview').then(m=>({default:m.WorkflowOverview})))
+const ReferralWorkspace=lazy(()=>import('../Workflows/ReferralWorkspace').then(m=>({default:m.ReferralWorkspace})))
+const RoutingSettings=lazy(()=>import('../Workflows/RoutingSettings').then(m=>({default:m.RoutingSettings})))
 const SmsMonitoring=lazy(()=>import("../Settings/SmsMonitoring"))
 const FinancialSettings=lazy(()=>import('../Workflows/FinancialSettings').then(m=>({default:m.FinancialSettings})))
 const WorkspaceRoles=lazy(()=>import('../Workflows/WorkspaceRoles').then(m=>({default:m.WorkspaceRoles})))
@@ -261,6 +263,9 @@ export function Home(props) {
                         <Route path="plan-capabilities" element={<CapabilitiesList/>}/>
                         <Route path="reports" element={<Reports/>}/>
                         <Route path="workflows" element={<WorkflowOverview/>}/>
+                        <Route path="assignments" element={<ReferralWorkspace/>}/>
+                        <Route path="assignments/:id" element={<ReferralWorkspace/>}/>
+                        <Route path="routing-settings" element={<RoutingSettings/>}/>
                         <Route path="crm" element={<LegacyContactRoute/>}/>
                         <Route path="crm/:group" element={<ContactsWorkspace/>}/>
                         <Route path="favorites" element={<WorkflowPage section="favorites"/>}/>

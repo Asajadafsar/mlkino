@@ -381,6 +381,15 @@ test('ordinary request creation keeps the pending-review publication state', asy
     jump('مرور و ثبت')
     fireEvent.click(screen.getByRole('button', {name: 'ارسال برای بررسی', exact: true}))
     await waitFor(() => expect(DataProvider.post).toHaveBeenCalledWith('requests/', {data: expect.objectContaining({publicationStatus: 'pending'})}))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/assignments'))
+})
+
+test('a disabled referral inbox keeps ordinary request submissions on the requests page', async () => {
+    ;(usePanelSettings as jest.Mock).mockReturnValue({settings: {...SETTINGS_DEFAULTS, features: {...SETTINGS_DEFAULTS.features, assignments: false}}})
+    render(<Form mode="request" role="user"/>)
+    jump('مرور و ثبت')
+    fireEvent.click(screen.getByRole('button', {name: 'ارسال برای بررسی', exact: true}))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/requests'))
 })
 
 function OwnerForm({overrides = {}}: {overrides?: Partial<PropertyType>}) {
@@ -399,7 +408,7 @@ test('owner can save a draft and submit the same record using profile contact de
     jump('مرور و ثبت')
     fireEvent.click(screen.getByRole('button',{name:'ارسال برای بررسی',exact:true}))
     await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('files/51/',expect.objectContaining({publicationStatus:'pending',ownerPhone:'09120000009'})))
-    await waitFor(()=>expect(screen.getByTestId('location')).toHaveTextContent('/files'))
+    await waitFor(()=>expect(screen.getByTestId('location')).toHaveTextContent('/assignments'))
 })
 
 describe('all required stages', () => {

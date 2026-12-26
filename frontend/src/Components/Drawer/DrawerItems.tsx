@@ -2,6 +2,8 @@
 import type { ReactNode } from 'react'
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined'
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
+import AltRouteOutlinedIcon from '@mui/icons-material/AltRouteOutlined'
+import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined'
 import AlarmOutlinedIcon from '@mui/icons-material/AlarmOutlined'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
@@ -100,6 +102,7 @@ export const drawerItems: DrawerItemType[] = [
     {title:'امکانات پلن‌ها',groupId:'management',link:'plan-capabilities',role:UserRole.SUPERADMIN,icon:<ExtensionOutlinedIcon sx={iconStyle}/>},
     {title:'فایل‌های ملکی',link:'files',role:'all',groupId:'estate',icon:<HomeWorkOutlinedIcon sx={iconStyle}/>},
     {title:'درخواست فایل',link:'requests',role:'all',groupId:'estate',icon:<FindInPageOutlinedIcon sx={iconStyle}/>},
+    {title:'سیستم ارجاع',link:'assignments',role:'all',groupId:'estate',icon:<AltRouteOutlinedIcon sx={iconStyle}/>},
     {title:'علاقه‌مندی‌ها',link:'favorites',role:'all',groupId:'estate',icon:<FavoriteBorderOutlinedIcon sx={iconStyle}/>},
     {title:'صاحبان ملک',link:'crm/owners',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<VpnKeyOutlinedIcon sx={iconStyle}/>},
     {title:'متقاضیان ملک',link:'crm/customers',role:[UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT],groupId:'crm',icon:<PersonSearchOutlinedIcon sx={iconStyle}/>},
@@ -111,6 +114,7 @@ export const drawerItems: DrawerItemType[] = [
     {title:'کارهای امروز',link:'tasks',role:'all',groupId:'operations',icon:<TaskAltOutlinedIcon sx={iconStyle}/>},
     {title:'بایگانی‌ها',link:'archives',role:'all',groupId:'operations',icon:<ArchiveOutlinedIcon sx={iconStyle}/>},
     {title:'مرکز عملیات',link:'workflows',role:'all',groupId:'management',icon:<AccountTreeOutlinedIcon sx={iconStyle}/>},
+    {title:'تنظیمات ارجاع',link:'routing-settings',role:UserRole.SUPERADMIN,groupId:'management',icon:<TuneOutlinedIcon sx={iconStyle}/>},
     {title:'گزارش‌ها',link:'reports',role:[UserRole.SUPERADMIN,UserRole.AGENCY],groupId:'management',icon:<AssessmentOutlinedIcon sx={iconStyle}/>},
     {title:'کارشناسان من',link:'users/expert',role:UserRole.AGENCY,groupId:'management',icon:<BadgeOutlinedIcon sx={iconStyle}/>},
     {title:'کاربران',link:'users',role:UserRole.SUPERADMIN,groupId:'management',icon:<GroupOutlinedIcon sx={iconStyle}/>},
