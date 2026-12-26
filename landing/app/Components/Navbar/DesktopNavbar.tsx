@@ -1,10 +1,9 @@
 "use client";
 import {useLandingAppearance, useLandingLabel} from "../../Core/Appearance";
-import {canShowPropertySubmission} from "../../Core/submissionAccess";
 import {useLandingSession} from "../../Core/Session";
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
 
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
 import {PwaInstallContext} from "../PwaInstallContext";
 import Link from "next/link";
@@ -49,7 +48,15 @@ export default function DesktopNavbar() {
     ? CITY_BY_ID.get(location.cities[0])?.name || PROVINCE_BY_ID.get(location.provinces[0])?.name || "منطقه منتخب"
     : `${count.toLocaleString("fa-IR")} منطقه`;
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [submitAnchor, setSubmitAnchor] = useState<HTMLElement | null>(null);
+  const [submitMenu, setSubmitMenu] = useState<{element: HTMLElement; pathname: string} | null>(null);
+  const submitAnchor = submitMenu?.pathname === pathname ? submitMenu.element : null;
+  useEffect(() => {
+    const close = () => setSubmitMenu(null);
+    const breakpoint = window.matchMedia("(min-width: 1100px)");
+    breakpoint.addEventListener("change", close);
+    window.addEventListener("popstate", close);
+    return () => {breakpoint.removeEventListener("change", close); window.removeEventListener("popstate", close);};
+  }, []);
   return <>
     <header className={`landing-config-header ${styles.header} ${pathname === "/search" ? styles.searchHeader : ""}`}>
       <div className={styles.shell}>
@@ -60,7 +67,7 @@ export default function DesktopNavbar() {
         <nav className={styles.desktopLinks} aria-label="منوی اصلی سایت">{links.map(({ href, label }) => <Link key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</Link>)}</nav>
         <div className={styles.actions}>
           {install.available && <button type="button" className={`${styles.iconLink} ${styles.installButton}`} aria-label="نصب برنامه" title="نصب برنامه" onClick={install.show}><DownloadRounded /></button>}
-          {canShowPropertySubmission(user?.role, loading) && <button type="button" className={styles.submitDesktop} onClick={event => setSubmitAnchor(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><AddRounded />{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}</button>}
+          <button type="button" id="header-submit-trigger" className={styles.submitDesktop} onClick={event => setSubmitMenu({element: event.currentTarget, pathname})} aria-haspopup="menu" aria-busy={loading || undefined} aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><span className={styles.submitDesktopIcon}><AddRounded /></span>{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}<KeyboardArrowDownRounded className={styles.submitChevron}/></button>
           <Link href="https://mlkino.com/panel/support" className={styles.iconLink} aria-label="چت و تماس"><ChatBubbleOutlineRounded /></Link>
           <a href={PANEL_REMINDERS_URL} className={styles.iconLink} aria-label="یادآوری‌ها"><NotificationsNoneRounded /><span className={styles.notificationDot} /></a>
           <Link href="https://mlkino.com/panel" className={styles.account} aria-label="ملکینوی من">{user?.avatar?<img src={user.avatar} alt="عکس پروفایل" width={38} height={38} style={{borderRadius:"50%",objectFit:"cover"}}/>:<PersonOutlineRounded />}<span><strong>{labelFor("nav.profile", "ملکینوی من")}</strong><small>{cityLabel}</small></span><KeyboardArrowDownRounded /></Link>
@@ -75,6 +82,6 @@ export default function DesktopNavbar() {
       </div>
     </Drawer>
     <LocationPickerModal open={cityOpen} onClose={() => setCityOpen(false)} value={location} onApply={setLocation} />
-    <SubmitMenu id="header-submit-menu" anchorEl={submitAnchor} onClose={() => setSubmitAnchor(null)} />
+    <SubmitMenu id="header-submit-menu" triggerId="header-submit-trigger" anchorEl={submitAnchor} onClose={() => setSubmitMenu(null)} />
   </>;
 }
