@@ -52,6 +52,20 @@ _dev_hosts = list(dict.fromkeys(_dev_hosts))
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]', *_dev_hosts]
 
+# Manual releases retain the server's production_settings.py, which imports
+# these shared settings. Keep proxy defaults here too so an older retained file
+# still resolves Nginx's forwarded client address after an application update.
+# Only local reverse proxies are trusted by default; an explicit empty value
+# disables forwarded-address trust. Never accept headers without a valid peer.
+MLKINO_TRUSTED_PROXIES = [
+    value.strip()
+    for value in os.environ.get('MLKINO_TRUSTED_PROXIES', '127.0.0.1/32,::1/128').split(',')
+    if value.strip()
+]
+MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE = os.environ.get(
+    'MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE', '0'
+) == '1'
+
 # Local frontend origins; credentialed requests require explicit origins.
 CORS_ALLOWED_ORIGINS = [
     'http://localhost:3000',

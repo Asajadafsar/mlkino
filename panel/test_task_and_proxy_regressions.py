@@ -14,16 +14,20 @@ from accounts.utils import get_client_ip as legacy_client_ip
 from panel.models import ImportantTask, TaskAssignment
 
 
-def production_proxy_settings(**environment):
+def proxy_settings(filename='production_settings.py', **environment):
     values = {**os.environ, 'DJANGO_SECRET_KEY': 'test-only-key', 'MLKINO_DB_PASSWORD': 'test-only-password'}
     values.pop('MLKINO_TRUSTED_PROXIES', None)
     values.pop('MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE', None)
     values.update(environment)
-    spec = importlib.util.spec_from_file_location('mlkino._proxy_test_settings', Path(__file__).parents[1] / 'mlkino/production_settings.py')
+    spec = importlib.util.spec_from_file_location('mlkino._proxy_test_settings', Path(__file__).parents[1] / 'mlkino' / filename)
     module = importlib.util.module_from_spec(spec)
     with patch.dict(os.environ, values, clear=True):
         spec.loader.exec_module(module)
     return module
+
+
+def production_proxy_settings(**environment):
+    return proxy_settings(**environment)
 
 
 class TaskDeletionRegressionTests(TestCase):
@@ -82,6 +86,19 @@ class TaskDeletionRegressionTests(TestCase):
 
 
 class ProductionProxyDefaultsTests(SimpleTestCase):
+    def test_retained_production_settings_inherit_loopback_trust_from_shared_settings(self):
+        # Manual deployment retains production_settings.py from the previous
+        # release. Older copies import settings.py but do not define proxy trust.
+        module = proxy_settings('settings.py')
+        self.assertEqual(getattr(module, 'MLKINO_TRUSTED_PROXIES', None), ['127.0.0.1/32', '::1/128'])
+        self.assertIs(getattr(module, 'MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE', None), False)
+
+    def test_shared_settings_preserve_explicit_environment_configuration(self):
+        for configured, expected in [('', []), ('10.1.2.3/32, ::1/128', ['10.1.2.3/32', '::1/128'])]:
+            with self.subTest(configured=configured):
+                module = proxy_settings('settings.py', MLKINO_TRUSTED_PROXIES=configured)
+                self.assertEqual(getattr(module, 'MLKINO_TRUSTED_PROXIES', None), expected)
+
     def test_active_production_settings_trust_only_loopback_by_default(self):
         module = production_proxy_settings()
         self.assertEqual(module.MLKINO_TRUSTED_PROXIES, ['127.0.0.1/32', '::1/128'])
@@ -136,3 +153,30 @@ class ProxyAuditRegressionTests(TestCase):
             self.assertEqual(response.status_code, 200, response.data)
         for event in ['dashboard.open', 'user.update']:
             self.assertEqual(ActivityLog.objects.filter(event=event).latest('pk').ip_address, '203.0.113.8')
+
+    def test_retained_production_settings_resolve_the_client_in_all_audit_paths(self):
+        from accounts.sessions import create_device_session
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        module = proxy_settings('settings.py')
+        # These are the effective values when the retained production file has
+        # only `from .settings import *` and no proxy-specific overrides.
+        with override_settings(
+            MLKINO_TRUSTED_PROXIES=getattr(module, 'MLKINO_TRUSTED_PROXIES', []),
+            MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE=getattr(module, 'MLKINO_TRUST_PROXY_HEADERS_WITHOUT_REMOTE', False),
+        ):
+            headers = {'REMOTE_ADDR': '127.0.0.1', 'HTTP_X_FORWARDED_FOR': '1.1.1.1, 203.0.113.8'}
+            response = self.client.post('/api/accounts/activity/event/', {'event': 'dashboard.open'}, format='json', **headers)
+            self.assertEqual(response.status_code, 200, response.data)
+            response = self.client.patch(f'/panel/users/{self.member.pk}/', {'first_name': 'تازه'}, format='json', **headers)
+            self.assertEqual(response.status_code, 200, response.data)
+            # A rejected mutation uses ActivityFailureMiddleware instead of the
+            # business-action logger.
+            response = self.client.post('/api/accounts/activity/event/', {}, format='json', **headers)
+            self.assertEqual(response.status_code, 400, response.data)
+            request = RequestFactory().post('/api/accounts/login/', **headers)
+            session = create_device_session(self.admin, RefreshToken.for_user(self.admin), request)
+        for event in ['dashboard.open', 'user.update', 'request.failed', 'session.created']:
+            with self.subTest(event=event):
+                self.assertEqual(ActivityLog.objects.filter(event=event).latest('pk').ip_address, '203.0.113.8')
+        self.assertEqual(session.ip_address, '203.0.113.8')
