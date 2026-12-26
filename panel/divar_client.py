@@ -181,8 +181,15 @@ def upload_photos(names):
     if not names:
         return []
     image = api('GET', '/v2/open-platform/post/upload-urls').get('image') or {}
+    if not isinstance(image, dict):
+        raise DivarError()
     url = image.get('url', '')
-    parsed = urlsplit(url)
+    if not isinstance(url, str):
+        raise DivarError()
+    try:
+        parsed = urlsplit(url)
+    except ValueError as exc:
+        raise DivarError() from exc
     if (parsed.scheme != 'https' or parsed.netloc not in ('open-api.divar.ir', 'api.divar.ir') or
         image.get('http_method') not in ('POST', 'PUT')):
         raise DivarError()
