@@ -10,6 +10,7 @@ export function canCreatePropertyFile(role: UserRole | string | null, permission
 }
 
 export function canAccessUserRoute(role: UserRole | string | null, pathname: string, permissions?: FileCreationPermissions) {
+    if (/^\/routing-settings(?:\/|$)/.test(pathname)) return role === UserRole.SUPERADMIN
     if (/^\/files\/create\/?$/.test(pathname)) return canCreatePropertyFile(role, permissions)
     if (role === UserRole.SUPERADMIN && /^\/(files|requests|owners-requests|customers-requests|contracts|customers|owners)\/create\/?$/.test(pathname)) return false
     // This destination exposes only the coming-soon placeholder.

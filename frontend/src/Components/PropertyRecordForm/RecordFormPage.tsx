@@ -2,6 +2,7 @@ import {useContext, useRef, useState, type Dispatch, type ReactNode, type SetSta
 import {useDispatch} from 'react-redux'
 import {useNavigate} from 'react-router-dom'
 import {CurrentUserContext} from '../../Core/CurrentUser'
+import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import {DataProvider} from '../../Core/DataProvider'
 import {apiErrorMessage} from '../../Core/ApiError'
 import {setUtil} from '../../redux/UtilSlice'
@@ -14,6 +15,7 @@ export function RecordFormPage({property, setProperty, mode, initialData, notice
     initialData?: PropertyType; notice?: ReactNode; tools?: ReactNode;
 }) {
     const {user} = useContext(CurrentUserContext)
+    const {settings} = usePanelSettings()
     const dispatch = useDispatch(), navigate = useNavigate()
     const resource = mode === 'file' ? 'files' : 'requests'
     const edit = Boolean(initialData)
@@ -31,7 +33,7 @@ export function RecordFormPage({property, setProperty, mode, initialData, notice
             const result = await (edit ? DataProvider.patch(`${resource}/${property.id}/`, {data: recordPayload(values)})
                 : DataProvider.post(`${resource}/`, {data: recordPayload(values)}))
             dispatch(setUtil({open: true, message: result.message, severity: 'success'}))
-            navigate('/' + resource)
+            navigate(!edit && mode === 'request' && user.role === 'user' && settings.features.assignments !== false ? '/assignments' : '/' + resource)
         } catch (reason: any) {
             setError(apiErrorMessage(reason, 'ذخیره اطلاعات انجام نشد. دوباره تلاش کنید.'))
             const data = reason.response?.data

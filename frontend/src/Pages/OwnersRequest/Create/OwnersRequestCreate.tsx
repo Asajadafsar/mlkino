@@ -5,10 +5,12 @@ import {PropertyRecordForm} from '../../../Components/PropertyRecordForm'
 import {recordPayload} from '../../../Components/PropertyRecordForm/payload'
 import api from '../../../Core/Request'
 import {CurrentUserContext} from '../../../Core/CurrentUser'
+import {usePanelSettings} from '../../../Core/PanelSettingsContext'
 import {workflowError} from '../../Workflows/workflowClient'
 
 export function OwnersRequestCreate({data,setData}: {data:any;setData:Dispatch<SetStateAction<any>>}) {
     const {user} = useContext(CurrentUserContext), navigate = useNavigate()
+    const {settings} = usePanelSettings()
     const [busy,setBusy] = useState(false), [error,setError] = useState(''), [savedId,setSavedId] = useState<number|null>(null), [notice,setNotice] = useState('')
     const pending = useRef(false)
     const property = {...data, ownerName:data.ownerName??[user.first_name,user.last_name].filter(Boolean).join(' '), ownerPhone:data.ownerPhone??user.phone}
@@ -20,7 +22,7 @@ export function OwnersRequestCreate({data,setData}: {data:any;setData:Dispatch<S
             const payload=recordPayload({...property,requesterType:'owner',publicationStatus:draft?'draft':'pending'})
             const response=savedId?await api.patch(`files/${savedId}/`,payload):await api.post('workflows/owner-submissions/',payload)
             setSavedId(response.data.data.id);setNotice(draft?'پیش‌نویس روی حساب شما ذخیره شد.':'ملک برای بررسی ثبت شد.')
-            if(!draft)navigate('/files')
+            if(!draft)navigate(settings.features.assignments !== false ? '/assignments' : '/files')
         }catch(reason){setError(workflowError(reason))}finally{pending.current=false;setBusy(false)}
     }
     return <PropertyRecordForm property={property} setProperty={setData} mode="file" resource="files" title="ثبت ملک توسط مالک"

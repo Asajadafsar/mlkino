@@ -7,7 +7,7 @@ import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {ReactNode, useContext, useEffect, useState} from 'react'
 import {Link} from 'react-router-dom'
 import {Alert, Button, Dialog, DialogContent, DialogTitle, LinearProgress, MenuItem} from '@mui/material'
-import {PeopleOutline, EventAvailableOutlined, FavoriteBorder, LayersOutlined, DescriptionOutlined, AccountBalanceWalletOutlined, AccountTreeOutlined, ArchiveOutlined, FlashOnOutlined, GridViewOutlined, Add, ArrowBack, WarningAmber, Timeline, BarChartOutlined, Close} from '@mui/icons-material'
+import {PeopleOutline, EventAvailableOutlined, FavoriteBorder, LayersOutlined, DescriptionOutlined, AccountBalanceWalletOutlined, AccountTreeOutlined, ArchiveOutlined, FlashOnOutlined, GridViewOutlined, Add, ArrowBack, WarningAmber, Timeline, BarChartOutlined, Close, AltRouteOutlined, SettingsOutlined} from '@mui/icons-material'
 import {BarChart} from '@mui/x-charts/BarChart'
 import {PieChart} from '@mui/x-charts/PieChart'
 import {CurrentUserContext} from '../../Core/CurrentUser'
@@ -30,6 +30,7 @@ function Panel({ title, subtitle, icon, children, footer, to, className = '' }: 
 export function WorkflowOverview() {
     const { user } = useContext(CurrentUserContext), admin = user.role === 'superadmin', professional = ['superadmin', 'agency', 'expert'].includes(user.role), manager = ['superadmin', 'agency'].includes(user.role), finance = manager || user.permissions?.can_finance === true;
     const {settings} = usePanelSettings();
+    const referralsEnabled = settings.features.assignments !== false;
     const [data, setData] = useState<Record<string, any>>({}), [loading, setLoading] = useState(true), [errors, setErrors] = useState<string[]>([]), [attempt, setAttempt] = useState(0), [period, setPeriod] = useState('month'), [quick, setQuick] = useState(false);
     useEffect(() => {
         let active = true;
@@ -37,6 +38,7 @@ export function WorkflowOverview() {
         setErrors([]);
         setLoading(true);
         const sources: Record<string, string> = { overview: 'workflows/', tasks: 'tasks/?period=today&page_size=4', visits: 'workflows/visits/?page_size=5' };
+        if (referralsEnabled) sources.assignments = 'workflows/assignments/?page_size=5';
         if (finance)
             sources.finance = 'workflows/finance/?page_size=5';
         if (manager)
@@ -47,8 +49,8 @@ export function WorkflowOverview() {
         else
             failures.push(Object.keys(sources)[i] + ': ' + workflowError(r.reason)); }); setData(next); setErrors(failures); setLoading(false); });
         return () => { active = false; };
-    }, [attempt, period, finance, manager]);
-    const modules = [{ title: 'مدیریت مشتریان', text: 'مشاهده، ثبت و مدیریت اطلاعات مشتریان', to: '/crm', icon: <PeopleOutline />, show: professional }, { title: 'بازدیدهای ملک', text: 'برنامه‌ریزی و ثبت بازدیدهای ملکی', to: '/visits', icon: <EventAvailableOutlined />, show: true }, { title: 'پیشنهادهای ملکی', text: 'مدیریت پیشنهادها و ارائه گزینه‌های مناسب', to: '/offers', icon: <LayersOutlined />, tone: 'purple', show: professional }, { title: 'علاقه‌مندی‌های من', text: 'لیست املاک مورد علاقه و پیگیری تغییرات', to: '/favorites', icon: <FavoriteBorder />, tone: 'purple', show: true }, { title: 'اسناد و حسابداری', text: 'مدیریت اسناد مالی، فاکتورها و پرداخت‌ها', to: '/finance', icon: <DescriptionOutlined />, show: finance }, { title: 'تنظیمات مالی', text: 'تعریف تعرفه‌ها، مالیات و سیاست‌های مالی', to: '/financial-settings', icon: <AccountBalanceWalletOutlined />, tone: 'amber', show: manager }, { title: 'بایگانی و بازیابی', text: 'آرشیو، جستجو و بازیابی اطلاعات و اسناد', to: '/archives', icon: <ArchiveOutlined />, tone: 'purple', show: professional }].filter(x => x.show);
+    }, [attempt, period, finance, manager, referralsEnabled]);
+    const modules = [{title: 'سیستم ارجاع', text: data.overview?.counts?.pending_assignments != null ? `${persianNumber(data.overview.counts.pending_assignments)} ارجاع در انتظار بررسی` : 'پیگیری وضعیت و مسئول رسیدگی به پرونده‌ها', to: '/assignments', icon: <AltRouteOutlined/>, show: referralsEnabled}, {title: 'تنظیمات ارجاع', text: 'تعیین روش توزیع، دفتر مقصد و مهلت پاسخ', to: '/routing-settings', icon: <SettingsOutlined/>, show: admin && settings.features['routing-settings'] !== false}, { title: 'مدیریت مشتریان', text: 'مشاهده، ثبت و مدیریت اطلاعات مشتریان', to: '/crm', icon: <PeopleOutline />, show: professional }, { title: 'بازدیدهای ملک', text: 'برنامه‌ریزی و ثبت بازدیدهای ملکی', to: '/visits', icon: <EventAvailableOutlined />, show: true }, { title: 'پیشنهادهای ملکی', text: 'مدیریت پیشنهادها و ارائه گزینه‌های مناسب', to: '/offers', icon: <LayersOutlined />, tone: 'purple', show: professional }, { title: 'علاقه‌مندی‌های من', text: 'لیست املاک مورد علاقه و پیگیری تغییرات', to: '/favorites', icon: <FavoriteBorder />, tone: 'purple', show: true }, { title: 'اسناد و حسابداری', text: 'مدیریت اسناد مالی، فاکتورها و پرداخت‌ها', to: '/finance', icon: <DescriptionOutlined />, show: finance }, { title: 'تنظیمات مالی', text: 'تعریف تعرفه‌ها، مالیات و سیاست‌های مالی', to: '/financial-settings', icon: <AccountBalanceWalletOutlined />, tone: 'amber', show: manager }, { title: 'بایگانی و بازیابی', text: 'آرشیو، جستجو و بازیابی اطلاعات و اسناد', to: '/archives', icon: <ArchiveOutlined />, tone: 'purple', show: professional }].filter(x => x.show);
     const activities = recentOperations(data);
     const urgent = data.tasks?.stats?.pending;
     const stats = [['اشخاص CRM', data.overview?.counts?.contacts, <PeopleOutline />, 'blue'], ['بازدیدها', data.overview?.counts?.visits, <EventAvailableOutlined />, 'green'], ['اسناد مالی', finance ? data.overview?.counts?.finance : undefined, <DescriptionOutlined />, 'blue'], ['وظایف در انتظار امروز', urgent, <WarningAmber />, 'red']];

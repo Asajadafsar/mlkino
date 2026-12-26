@@ -29,7 +29,7 @@ export function reportValidation(filters: ReportFilters) {
   return ''
 }
 export function visibleOperationFilters(filters = '') {
-  const types = {op: 'or', rules: ['فایل ملکی', 'درخواست ملک', 'بازدید', 'قرارداد', 'پیگیری', 'مخاطب CRM'].map(value => ({field: 'type', op: 'eq', value}))}
+  const types = {op: 'or', rules: ['فایل ملکی', 'درخواست ملک', 'ارجاع', 'بازدید', 'قرارداد', 'پیگیری', 'مخاطب CRM'].map(value => ({field: 'type', op: 'eq', value}))}
   try {
     return JSON.stringify(filters ? {op: 'and', rules: [types, JSON.parse(filters)]} : types)
   } catch {
@@ -61,7 +61,7 @@ export const reportLink = (row: WorkflowRow, report: ReportType) => {
   if (report === 'agencies') return '/users/agencies/' + row.id
   if (report === 'experts') return '/users/expert/' + row.id
   if (report === 'finance') return '/finance'
-  const url = String(row.record_url || '')
+  const url = String(row.record_url || '').replace(/^\/panel(?=\/)/, '')
   if (isRemovedPanelSectionLink(url)) return ''
   const match = url.match(/^\/(files|requests)\/(\d+)$/)
   return match ? `/${match[1]}?detail=${match[2]}` : url.startsWith('/') && !url.startsWith('//') ? url : ''
