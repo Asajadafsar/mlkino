@@ -104,3 +104,16 @@ test('creating a draft still posts the editable defaults without response metada
     }}))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
+
+
+test('BUG-33 translated legacy cancellation does not add an unsolicited status change to a description-only PATCH', async () => {
+    dto = {...dto, status: 'لغوشده'}
+    show()
+    const form = await edit()
+    expect(form.getByRole('combobox', {name: 'وضعیت'})).toHaveTextContent('لغو شده')
+    fireEvent.change(form.getByRole('textbox', {name: 'توضیحات'}), {target: {value: 'اصلاح متن بدون تغییر وضعیت'}})
+    fireEvent.click(form.getByRole('button', {name: 'ذخیره', exact: true}))
+    await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledWith('contracts/1/', {data: {description: 'اصلاح متن بدون تغییر وضعیت'}}))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByText('لغو شده')).toBeVisible()
+})
