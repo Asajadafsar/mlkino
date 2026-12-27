@@ -63,6 +63,14 @@ export default function OfficeAccounting() {
     const expenseAmountError = !expenseAmount ? '' : expenseAmount.startsWith('-') ? 'مبلغ هزینه نمی‌تواند منفی باشد.' :
         !Number.isFinite(Number(expenseAmount)) ? 'مبلغ هزینه معتبر وارد کنید.' : Number(expenseAmount) <= 0 ? 'مبلغ هزینه باید بیشتر از صفر باشد.' : ''
     const expenseAmountInvalid = draft?.kind === 'expense' && (!expenseAmount || Boolean(expenseAmountError))
+    const commissionTotal = Number((Number(draft?.owner?.commission || 0) + Number(draft?.customer?.commission || 0)).toFixed(2))
+    const shareValue = draft?.kind === 'commission' ? String(draft.share_value ?? '') : ''
+    const shareAmount = Number(shareValue)
+    const commissionShareError = !shareValue ? '' : !Number.isFinite(shareAmount) ? 'سهم کارشناس معتبر وارد کنید.' :
+        shareAmount < 0 ? 'سهم کارشناس نمی‌تواند منفی باشد.' :
+        draft?.share_mode === 'percent' && shareAmount > 100 ? 'سهم کارشناس باید بین ۰ تا ۱۰۰ درصد باشد.' :
+        draft?.share_mode === 'amount' && Number.isFinite(commissionTotal) && shareAmount > commissionTotal ? 'سهم ثابت کارشناس نباید از جمع کمیسیون بیشتر باشد.' : ''
+    const commissionShareInvalid = draft?.kind === 'commission' && (!shareValue || Boolean(commissionShareError))
     useEffect(() => {
         const controller = new AbortController()
         api.get(endpoint, {params: {options: 'true'}, signal: controller.signal}).then(response => {
@@ -94,16 +102,14 @@ export default function OfficeAccounting() {
     }
     const save = async (event: FormEvent) => {
         event.preventDefault()
-        if (!draft || posting.current || !office || expenseAmountInvalid) return
+        if (!draft || posting.current || !office || expenseAmountInvalid || commissionShareInvalid) return
         const amount = Number(draft.amount)
         if (draft.kind !== 'commission' && (!Number.isFinite(amount) || amount <= 0)) {setFormError('مبلغ مثبت و معتبر وارد کنید.'); return}
         if (draft.kind === 'commission') {
             if (!draft.expert_id || !draft.owner.name.trim() || !draft.customer.name.trim() || !/^09\d{9}$/.test(draft.owner.phone) || !/^09\d{9}$/.test(draft.customer.phone)) {
                 setFormError('نام و موبایل معتبر هر دو طرف و کارشناس پرونده را کامل کنید.'); return
             }
-            const total = Number(draft.owner.commission) + Number(draft.customer.commission), share = Number(draft.share_value)
-            if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(share) || share < 0 || draft.share_value === '' ||
-                (draft.share_mode === 'percent' ? share > 100 : share > total)) {setFormError('کمیسیون کل باید مثبت باشد و سهم کارشناس از کل یا ۱۰۰ درصد بیشتر نباشد.'); return}
+            if (!Number.isFinite(commissionTotal) || commissionTotal <= 0) {setFormError('کمیسیون کل باید مثبت و معتبر باشد.'); return}
         }
         if (draft.kind === 'receive' && amount > balance(draft.row, draft.side)) {setFormError('مبلغ از ماندهٔ این طرف بیشتر است.'); return}
         if (draft.kind === 'settle' && amount > Number(draft.row.expert_balance)) {setFormError('مبلغ از سهم قابل پرداخت کارشناس بیشتر است.'); return}
@@ -168,7 +174,7 @@ export default function OfficeAccounting() {
                         <FileInput label={side === 'owner' ? 'معرف مالک / فروشنده' : 'معرف خریدار / مستأجر'} value={draft[side].referrer} onChange={event => change(side, {...draft[side], referrer: event.target.value})}/>
                         <MoneyInput label={side === 'owner' ? 'کمیسیون مالک / فروشنده (تومان)' : 'کمیسیون خریدار / مستأجر (تومان)'} value={draft[side].commission} onChange={value => change(side, {...draft[side], commission: value})}/>
                     </Stack></Paper></Grid>)}</Grid>
-                    <Grid container spacing={2}><Grid item xs={12} sm={4}><FileInput required select label="کارشناس پرونده" value={draft.expert_id} onChange={event => change('expert_id', event.target.value)}><MenuItem value="">انتخاب کارشناس</MenuItem>{result?.experts.map(row => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}</FileInput></Grid><Grid item xs={12} sm={4}><FileInput select label="نوع سهم کارشناس" value={draft.share_mode} onChange={event => change('share_mode', event.target.value)}><MenuItem value="percent">درصدی از کل کمیسیون</MenuItem><MenuItem value="amount">مبلغ ثابت</MenuItem></FileInput></Grid><Grid item xs={12} sm={4}><MoneyInput required label={draft.share_mode === 'percent' ? 'سهم کارشناس (درصد)' : 'سهم کارشناس (تومان)'} value={draft.share_value} onChange={value => change('share_value', value)}/></Grid></Grid>
+                    <Grid container spacing={2}><Grid item xs={12} sm={4}><FileInput required select label="کارشناس پرونده" value={draft.expert_id} onChange={event => change('expert_id', event.target.value)}><MenuItem value="">انتخاب کارشناس</MenuItem>{result?.experts.map(row => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}</FileInput></Grid><Grid item xs={12} sm={4}><FileInput select label="نوع سهم کارشناس" value={draft.share_mode} onChange={event => change('share_mode', event.target.value)}><MenuItem value="percent">درصدی از کل کمیسیون</MenuItem><MenuItem value="amount">مبلغ ثابت</MenuItem></FileInput></Grid><Grid item xs={12} sm={4}><MoneyInput required label={draft.share_mode === 'percent' ? 'سهم کارشناس (درصد)' : 'سهم کارشناس (تومان)'} value={draft.share_value} onChange={value => change('share_value', value)} allowNegative error={Boolean(commissionShareError)} helperText={commissionShareError || (draft.share_mode === 'percent' ? 'مقدار مجاز: ۰ تا ۱۰۰ درصد، با حداکثر دو رقم اعشار.' : 'حداکثر برابر با جمع کمیسیون.')}/></Grid></Grid>
                     <Typography fontWeight={800}>جمع کمیسیون: {currency(Number(draft.owner.commission || 0) + Number(draft.customer.commission || 0))}</Typography>
                 </>}
                 {draft?.kind === 'expense' && <><FileInput required label="دستهٔ هزینه" placeholder="مثلاً اجاره، قبوض یا تبلیغات" value={draft.category} onChange={event => change('category', event.target.value)}/><FileInput label="دریافت‌کنندهٔ هزینه" value={draft.payee} onChange={event => change('payee', event.target.value)}/></>}
@@ -176,7 +182,7 @@ export default function OfficeAccounting() {
                 {draft?.kind === 'settle' && selected && <Alert severity="info">{selected.expert_name} · ماندهٔ قابل پرداخت: {currency(selected.expert_balance)}. این ثبت به جمع دریافتی واقعی کارشناس اضافه می‌شود.</Alert>}
                 {draft && draft.kind !== 'commission' && <><MoneyInput required label="مبلغ (تومان)" value={draft.amount} onChange={value => change('amount', value)} allowNegative={draft.kind === 'expense'} error={Boolean(expenseAmountError)} helperText={expenseAmountError || undefined}/><FileInput label="شماره پیگیری / مرجع" value={draft.reference} onChange={event => change('reference', event.target.value)}/></>}
                 <Alert severity="warning">ثبت نهایی، سند حسابداری قطعی ایجاد می‌کند؛ پیش از تأیید اطلاعات را بررسی کنید.</Alert>
-            </Stack></DialogContent><DialogActions><Button disabled={saving} onClick={() => setDraft(null)}>انصراف</Button><Button variant="contained" disabled={saving || expenseAmountInvalid} type="submit">{saving ? 'در حال ثبت…' : 'ثبت نهایی'}</Button></DialogActions></Box>
+            </Stack></DialogContent><DialogActions><Button disabled={saving} onClick={() => setDraft(null)}>انصراف</Button><Button variant="contained" disabled={saving || expenseAmountInvalid || commissionShareInvalid} type="submit">{saving ? 'در حال ثبت…' : 'ثبت نهایی'}</Button></DialogActions></Box>
         </Dialog>
         <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} fullWidth maxWidth="sm"><DialogTitle>{detail?.title}</DialogTitle><DialogContent><Stack sx={{gap: 2}}>
             <Typography>کارشناس: {detail?.expert_name}</Typography><Typography>کل کمیسیون: {currency(detail?.amount)} · ماندهٔ طرفین: {currency(detail?.outstanding)}</Typography>
