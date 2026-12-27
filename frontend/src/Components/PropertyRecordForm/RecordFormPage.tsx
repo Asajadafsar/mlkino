@@ -1,4 +1,4 @@
-import {useContext, useRef, useState, type Dispatch, type ReactNode, type SetStateAction} from 'react'
+import {useContext, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction} from 'react'
 import {useDispatch} from 'react-redux'
 import {useNavigate} from 'react-router-dom'
 import {CurrentUserContext} from '../../Core/CurrentUser'
@@ -21,13 +21,25 @@ export function RecordFormPage({property, setProperty, mode, initialData, notice
     const edit = Boolean(initialData)
     const pending = useRef(false)
     const [busy, setBusy] = useState(false)
-    const [error, setError] = useState('')
-    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+    const [failure, setFailure] = useState<{values: PropertyType; message: string; fields: Record<string, string>} | null>(null)
+    useEffect(() => {
+        setFailure(previous => {
+            if (!previous) return previous
+            const unchanged = (key: string) => Object.is(property[key as keyof PropertyType], previous.values[key as keyof PropertyType])
+            const entries = Object.entries(previous.fields)
+            if (!entries.length) return Object.keys({...previous.values, ...property}).every(unchanged) ? previous : null
+            const remaining = entries.filter(([key]) => unchanged(key))
+            if (remaining.length === entries.length) return previous
+            return remaining.length ? {...previous, fields: Object.fromEntries(remaining), message: remaining[0][1]} : null
+        })
+    }, [property])
+    const error = failure?.message || ''
+    const fieldErrors = failure?.fields
     const changed = !initialData || Object.keys(property).some(key => property[key as keyof PropertyType] !== initialData[key as keyof PropertyType])
     const save = async () => {
         if (pending.current || !changed) return
         pending.current = true
-        setBusy(true); setError(''); setFieldErrors({})
+        setBusy(true); setFailure(null)
         try {
             const values = !edit && mode === 'request' && user.role === 'user' ? {...property, publicationStatus: 'pending'} : property
             const result = await (edit ? DataProvider.patch(`${resource}/${property.id}/`, {data: recordPayload(values)})
@@ -35,16 +47,16 @@ export function RecordFormPage({property, setProperty, mode, initialData, notice
             dispatch(setUtil({open: true, message: result.message, severity: 'success'}))
             navigate(!edit && mode === 'request' && user.role === 'user' && settings.features.assignments !== false ? '/assignments' : '/' + resource)
         } catch (reason: any) {
-            setError(apiErrorMessage(reason, 'ذخیره اطلاعات انجام نشد. دوباره تلاش کنید.'))
+            const message = apiErrorMessage(reason, 'ذخیره اطلاعات انجام نشد. دوباره تلاش کنید.')
             const data = reason.response?.data
             const details = data?.errors || data?.data?.errors || data?.data || data
-            if (details && typeof details === 'object' && !Array.isArray(details)) {
-                setFieldErrors(Object.fromEntries(Object.entries(details).flatMap(([key, value]) => {
-                    if (['message', 'status', 'statusCode', 'detail', 'error_code'].includes(key)) return []
+            const fields: Record<string, string> = details && typeof details === 'object' && !Array.isArray(details)
+                ? Object.fromEntries(Object.entries(details).flatMap(([key, value]) => {
+                    if (['message', 'status', 'statusCode', 'detail', 'error_code', 'code', 'non_field_errors', '__all__'].includes(key)) return []
                     const message = Array.isArray(value) ? value.find(item => typeof item === 'string') : typeof value === 'string' ? value : undefined
                     return message ? [[key, message]] : []
-                })))
-            }
+                })) : {}
+            setFailure({values: property, message, fields})
         } finally {
             pending.current = false; setBusy(false)
         }

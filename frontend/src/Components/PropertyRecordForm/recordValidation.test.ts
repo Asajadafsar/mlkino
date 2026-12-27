@@ -7,6 +7,20 @@ const complete = {contractType: 'فروش', propertyType: 'آپارتمان', pr
 const validate = (values: Partial<PropertyType> = {}, overrides: Record<string, BuiltinOverride> = {}, kind: 'file' | 'request' = 'file', fields = {}) =>
     recordValidation({...complete, ...values}, kind, overrides, fields)
 
+describe('BUG-27 applicant mobile validation', () => {
+    test.each(['123', '۱۲۳', '08120000000', '091200000000', 'abcdefghijk'])('rejects malformed optional applicant phone %s', customerPhone => {
+        expect(validate({customerPhone}, {}, 'request').errors.customerPhone).toBe('شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.')
+    })
+    test.each(['', '09120000000', '۰۹۱۲۰۰۰۰۰۰۰', '٠٩١٢٠٠٠٠٠٠٠', '+989120000000', '989120000000', '0912-000-0000'])('accepts empty or server-supported applicant phone %s', customerPhone => {
+        expect(validate({customerPhone}, {}, 'request').errors).toEqual({})
+    })
+    test('respects hidden fields and configured required applicant phone', () => {
+        expect(validate({customerPhone: '123'}, {customerPhone: {hidden: true}}, 'request').errors).toEqual({})
+        expect(validate({customerPhone: '123'}, {}, 'request', {'request.sale.customerPhone': false}).errors).toEqual({})
+        expect(validate({customerPhone: ''}, {customerPhone: {required: true}}, 'request').errors).toHaveProperty('customerPhone')
+    })
+})
+
 describe('BUG-11 requested budget ranges', () => {
     const budgets = [['totalPrice', 'فروش', 'قیمت کل'], ['mortgagePrice', 'رهن و اجاره', 'قیمت رهن'], ['monthlyRent', 'رهن و اجاره', 'اجاره ماهانه']]
     test.each(budgets)('rejects reversed %s for %s', (key, contractType, label) => {
