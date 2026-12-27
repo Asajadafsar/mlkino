@@ -1,5 +1,7 @@
 import hashlib
 import uuid
+from time import monotonic
+from .audit_context import bind_audit_request
 from zoneinfo import ZoneInfo
 from django.utils import timezone
 from django.http import JsonResponse
@@ -38,7 +40,20 @@ class ActivityFailureMiddleware:
         request.activity_id=uuid.uuid4()
         if request.method not in ('GET','HEAD','OPTIONS') and request.path.startswith(('/accounts/','/admin/','/auth/')) and request.path!='/accounts/token/refresh/' and active_impersonation(request):
             return JsonResponse({'message':'عملیات امنیتی در ورود مدیریتی مجاز نیست.'},status=403)
-        response=self.get_response(request)
+        started = monotonic()
+        with bind_audit_request(request) as context:
+            response = self.get_response(request)
+            if context.activity_ids:
+                from .models import ActivityLog
+                try:
+                    # Rolled-back workflow writes must not suppress the failure log.
+                    logged = ActivityLog.objects.filter(pk__in=context.activity_ids, request_id=request.activity_id).update(
+                        status_code=response.status_code, duration_ms=max(0, round((monotonic() - started) * 1000)))
+                    if logged:
+                        request.business_activity_logged = True
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception('Could not finalize workflow activity response')
         if request.method not in ('POST','PATCH','PUT','DELETE') or response.status_code<400 or getattr(request,'business_activity_logged',False):return response
         from .models import ActivityLog
         user=getattr(request,'user',None);actor=user if user and user.is_authenticated else None

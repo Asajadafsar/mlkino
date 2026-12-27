@@ -97,8 +97,6 @@ class CookieJWTAuthentication(SessionJWTAuthentication):
                 raise PermissionDenied('CSRF نامعتبر است: ' + str(reason))
         check_office_operations(request, session.target)
         request._request.impersonation_session = session
-        # Request-local model instance: preserve the real actor in workflow audits.
-        session.target._mlkino_impersonation_session = session
         return session.target, validated
 
     def authenticate_header(self, request):

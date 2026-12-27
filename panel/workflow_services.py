@@ -5,6 +5,9 @@ from django.db.models import Q, Count, F
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied,ValidationError
 from accounts.models import User, ActivityLog
+from accounts.audit_context import current_audit_request
+from accounts.client_ip import get_client_ip
+from .workflow_audit_labels import workflow_activity_label
 from accounts.notices import notify
 from accounts.office_availability import office_operations_paused, paused_experts, paused_offices
 from .models import (AgencyExpertLink,PropertyRecord,PropertyReferral,WorkflowEvent,CRMContact,
@@ -51,8 +54,24 @@ def require_expert_permission(user,key,workspace_id=None):
 def audit(actor,event,entity,pk,property=None,**metadata):
     clean={k:v for k,v in metadata.items() if k in ('status','attempt','decision','reference','previous_status','office_id')}
     WorkflowEvent.objects.create(property=property,actor=actor,event=event,metadata={'entity_type':entity,'entity_id':pk,**clean})
-    session=getattr(actor,'_mlkino_impersonation_session',None)
-    ActivityLog.objects.create(actor=actor,real_actor=session.actor if session else actor,impersonation_session=session,event=event,category='workflow',metadata={'target_type':entity,'target_id':str(pk),**clean},request_id=uuid.uuid4())
+    context = current_audit_request()
+    request = context.request if context else None
+    session = getattr(request, 'impersonation_session', None) if request is not None else None
+    details = {'target_type': entity, 'target_id': str(pk), **clean,
+               'execution_context': 'http' if request is not None else 'background'}
+    if property is not None:
+        details['record_kind'] = property.kind
+    details['description'] = f"{workflow_activity_label(event, details) or event}؛ شناسه: {pk}"
+    log = ActivityLog.objects.create(
+        actor=actor, real_actor=session.actor if session else actor, impersonation_session=session,
+        event=event, category='workflow', metadata=details,
+        request_id=request.activity_id if request is not None else uuid.uuid4(),
+        method=request.method if request is not None else '',
+        path=request.path[:500] if request is not None else '',
+        ip_address=get_client_ip(request) if request is not None else None,
+        user_agent=request.META.get('HTTP_USER_AGENT', '')[:500] if request is not None else '')
+    if context is not None:
+        context.activity_ids.append(log.pk)
 
 def touch_contact(row,expert):
     self_service = is_self_service(row)
