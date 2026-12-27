@@ -53,6 +53,8 @@ User = get_user_model()
 Never store request bodies, passwords, tokens, or personal identification numbers.
 """
 
+from .workflow_audit_labels import WORKFLOW_ACTIVITY_LABELS, workflow_activity_label
+
 LABELS = {
     "announcement.create": "ایجاد اطلاعیه", "announcement.update": "ویرایش اطلاعیه", "announcement.delete": "حذف اطلاعیه",
     "user.create": "ایجاد کاربر", "user.update": "ویرایش کاربر", "user.deactivate": "غیرفعال‌سازی کاربر",
@@ -74,6 +76,8 @@ LABELS.update({
     'profile.update':'ویرایش پروفایل','profile.preferences':'تغییر تنظیمات شخصی','password.change':'تغییر رمز عبور','user.password.reset':'بازنشانی رمز کاربر','session.revoke':'بستن نشست دستگاه','session.created':'ورود به حساب',
     'chat.create':'شروع گفتگو','chat.message.send':'ارسال پیام','chat.send':'ارسال پیام','chat.message.delete':'حذف پیام','chat.read':'خواندن پیام','chat.block':'مسدودکردن مخاطب','chat.unblock':'رفع مسدودی مخاطب','chat.report':'ثبت گزارش گفتگو','chat.report.review':'بررسی گزارش گفتگو','user.permanent_delete':'حذف کاربر','request.failed':'عملیات ناموفق'
 })
+
+LABELS.update(WORKFLOW_ACTIVITY_LABELS)
 
 
 def _ip(request):
@@ -148,7 +152,7 @@ def describe_http_activity(obj):
             event = "user.view_detail"
         elif path.startswith("/panel/activity-logs/") and method == "GET":
             event = "activity.view_detail"
-    title = LABELS.get(event, "فعالیت سامانه")
+    title = workflow_activity_label(event, meta) or LABELS.get(event, "فعالیت سامانه")
     actor_name = getattr(obj.actor, "full_name", "") or "کاربر ناشناس"
     description = meta.get("description")
     if not description:
