@@ -10,6 +10,10 @@ if [[ $# != 1 || ! $1 =~ ^[0-9a-f]{40}$ || $(id -u) != 0 ]]; then
 fi
 
 sha=$1
+# Ordinary manual releases preserve configuration and existing business records.
+# Auxiliary provisioning requires a separately reviewed, explicit opt-in.
+export MLKINO_PRESERVE_LIVE_STATE=${MLKINO_PRESERVE_LIVE_STATE:-1}
+[[ $MLKINO_PRESERVE_LIVE_STATE == 0 || $MLKINO_PRESERVE_LIVE_STATE == 1 ]] || exit 2
 repo=https://github.com/Asajadafsar/mlkino.git
 tools=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 base=/opt/mlkino
@@ -48,6 +52,24 @@ chmod 0711 "$work"
   git -C "$work/src" -c advice.detachedHead=false checkout --detach "$sha"
 )
 test "$(git -C "$work/src" rev-parse HEAD)" = "$sha"
+test "$(readlink -e "$base/current")" = "$active"
+if [[ $MLKINO_PRESERVE_LIVE_STATE == 1 ]]; then
+  old_sms=0; new_sms=0
+  [[ ! -f $active/accounts/services/sms_state.py ]] || old_sms=1
+  [[ ! -f $work/src/accounts/services/sms_state.py ]] || new_sms=1
+  [[ $old_sms == "$new_sms" ]] || { echo 'SMS protocol transition requires separate maintenance review; no environment changes performed.' >&2; exit 1; }
+fi
+if [[ ! -d /var/backups/mlkino ]]; then
+  install -d -o root -g root -m 0700 /var/backups/mlkino
+fi
+record=$(mktemp -d "/var/backups/mlkino/manual-${sha}.XXXXXX")
+chmod 0700 "$record"
+printf '%s\n' "$active" > "$record/previous-release"
+printf '%s\n' "$sha" > "$record/approved-sha"
+readlink -e "$venv" > "$record/python-environment"
+"$venv/bin/python" --version > "$record/python-version"
+node --version > "$record/node-version"
+printf 'Release record: %s\n' "$record"
 
 # The checker runs inside the existing venv, as the application account.
 # Do not install dependencies into production or edit its requirements files.
@@ -58,7 +80,8 @@ runuser -u mlkino -g www-data -- "$venv/bin/python" -I "$checker" "$active" "$wo
 # Check with the actual application credentials before building the release.
 install -o root -g root -m 0644 "$tools/migrate.py" "$helpers/mlkino-migrate"
 if ! python3 "$tools/deploy.py" --check-database; then
-  timeout 10s runuser -u postgres -- /usr/bin/psql -X --no-password +    --host=/var/run/postgresql --port=5432 --dbname=postgres --command="
+  timeout 10s runuser -u postgres -- /usr/bin/psql -X --no-password \
+    --host=/var/run/postgresql --port=5432 --dbname=postgres --command="
       SELECT current_setting('max_connections') AS max_connections,
              current_setting('superuser_reserved_connections') AS superuser_reserved;
       SELECT datname, usename, application_name, state, count(*) AS sessions
@@ -94,16 +117,18 @@ BUILD
 
 # Keep a private copy for recovery if the release controller rejects activation.
 install -o root -g root -m 0600 /etc/mlkino/mlkino.env "$work/mlkino.env.before"
-python3 "$tools/provision_sms.py" --active-release "$active"
+if [[ $MLKINO_PRESERVE_LIVE_STATE == 0 ]]; then
+  python3 "$tools/provision_sms.py" --active-release "$active"
+fi
 
 install -d -o root -g root -m 0700 /var/backups/mlkino/.ci
-if [[ "${MLKINO_ENABLE_LOCAL_TURN:-0}" == 1 ]]; then
+if [[ $MLKINO_PRESERVE_LIVE_STATE == 0 && "${MLKINO_ENABLE_LOCAL_TURN:-0}" == 1 ]]; then
   python3 "$tools/provision_turn.py"
 fi
 install -d -o mlkino -g www-data -m 0750 /var/lib/mlkino/map-tiles
 install -o root -g root -m 0755 "$tools/deploy.py" "$controller"
 if ! runuser -u nobody -- cat "$build/artifact/release.tar.gz" | "$controller"; then
-  if [[ "$(readlink -e "$base/current")" == "$active" ]] && ! cmp -s "$work/mlkino.env.before" /etc/mlkino/mlkino.env; then
+  if [[ $MLKINO_PRESERVE_LIVE_STATE == 0 && "$(readlink -e "$base/current")" == "$active" ]] && ! cmp -s "$work/mlkino.env.before" /etc/mlkino/mlkino.env; then
     restored=$(mktemp /etc/mlkino/.mlkino.env.restore.XXXXXX)
     install -o root -g root -m 0600 "$work/mlkino.env.before" "$restored"
     mv -T "$restored" /etc/mlkino/mlkino.env
@@ -121,10 +146,12 @@ for url in https://mlkino.com/ https://mlkino.com/panel/ https://mlkino.com/api/
   printf 'HTTP 200 %s\n' "$url"
 done
 
-# Use the timer shipped with the approved release to advance due referrals.
-for unit in mlkino-referrals.service mlkino-referrals.timer; do
-  install -o root -g root -m 0644 "$work/src/deployment/single-domain/$unit" "/etc/systemd/system/$unit"
-done
-systemctl daemon-reload
-systemctl enable --now mlkino-referrals.timer
-systemctl is-active --quiet mlkino-referrals.timer
+# Timer provisioning is a configuration change, separate from an ordinary release.
+if [[ $MLKINO_PRESERVE_LIVE_STATE == 0 ]]; then
+  for unit in mlkino-referrals.service mlkino-referrals.timer; do
+    install -o root -g root -m 0644 "$work/src/deployment/single-domain/$unit" "/etc/systemd/system/$unit"
+  done
+  systemctl daemon-reload
+  systemctl enable --now mlkino-referrals.timer
+  systemctl is-active --quiet mlkino-referrals.timer
+fi

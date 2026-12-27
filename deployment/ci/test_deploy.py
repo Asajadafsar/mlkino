@@ -25,6 +25,41 @@ def archive(*entries):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_preserved_release_skips_office_role_backfill(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stage = Path(folder)
+            command = stage / "accounts/management/commands/backfill_office_codes.py"
+            command.parent.mkdir(parents=True)
+            command.touch()
+            with patch.dict("os.environ", {"MLKINO_PRESERVE_LIVE_STATE": "1"}), patch.object(deploy, "migrate") as migrate:
+                deploy.post_migration_tasks(stage)
+                migrate.assert_not_called()
+            with patch.dict("os.environ", {"MLKINO_PRESERVE_LIVE_STATE": "0"}), patch.object(deploy, "migrate") as migrate:
+                deploy.post_migration_tasks(stage)
+                migrate.assert_called_once_with(stage, "manage.py", "backfill_office_codes")
+
+    def test_preserve_mode_reaches_the_migration_sandbox(self):
+        with patch.dict("os.environ", {"MLKINO_PRESERVE_LIVE_STATE": "1"}), patch.object(deploy, "run") as run:
+            deploy.migrate(Path("/staged"), "manage.py", "check")
+        self.assertIn("--setenv=MLKINO_PRESERVE_LIVE_STATE=1", run.call_args.args)
+        self.assertIn("--property=ProtectSystem=strict", run.call_args.args)
+
+    def test_preserved_legacy_rollback_cannot_rewrite_sms_configuration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            modern, legacy = root / "modern", root / "legacy"
+            capability = modern / "accounts/services/sms_state.py"
+            capability.parent.mkdir(parents=True)
+            capability.touch()
+            legacy.mkdir()
+            with patch.dict("os.environ", {"MLKINO_PRESERVE_LIVE_STATE": "1"}), patch.object(
+                deploy, "write_sms_environment"
+            ) as write, patch.object(deploy, "activate") as activate:
+                with self.assertRaisesRegex(RuntimeError, "separate maintenance review"):
+                    deploy.rollback_application(legacy, modern)
+                write.assert_not_called()
+                activate.assert_not_called()
+
     def test_safe_regular_file(self):
         with tempfile.TemporaryDirectory() as target:
             deploy.unpack(archive(("panel/models.py", tarfile.REGTYPE)), Path(target))

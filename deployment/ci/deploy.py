@@ -130,6 +130,7 @@ def migrate(release, *args):
         "--setenv=DJANGO_SETTINGS_MODULE=mlkino.production_settings",
         "--setenv=PYTHONDONTWRITEBYTECODE=1",
         "--setenv=PGOPTIONS=-c lock_timeout=5000 -c statement_timeout=60000",
+        "--setenv=MLKINO_PRESERVE_LIVE_STATE=" + os.environ.get("MLKINO_PRESERVE_LIVE_STATE", "0"),
         "/opt/mlkino/venv/bin/python", *args,
     )
 
@@ -246,6 +247,13 @@ def check_dependencies(*releases):
         *(str(release) for release in releases), timeout=45)
 
 
+def post_migration_tasks(stage):
+    if os.environ.get("MLKINO_PRESERVE_LIVE_STATE") == "1":
+        return
+    if (stage / "accounts/management/commands/backfill_office_codes.py").is_file():
+        migrate(stage, "manage.py", "backfill_office_codes")
+
+
 def deploy(previous):
     with tempfile.TemporaryDirectory(dir=RELEASES, prefix=".staged-") as staging:
         stage = Path(staging)
@@ -273,8 +281,7 @@ def deploy(previous):
         migrate(stage, "-I", MIGRATE, "--plan")
         backup(commit)
         migrate(stage, "-I", MIGRATE, "--apply")
-        if (stage / "accounts/management/commands/backfill_office_codes.py").is_file():
-            migrate(stage, "manage.py", "backfill_office_codes")
+        post_migration_tasks(stage)
         stage.rename(final)
         activate(final, previous)
         print(f"Deployed and verified {commit} at {DOMAIN}", flush=True)
@@ -435,6 +442,8 @@ def rollback_application(target, previous):
     if (target / capability).is_file() or not (previous / capability).is_file():
         activate(target, previous)
         return
+    if os.environ.get("MLKINO_PRESERVE_LIVE_STATE") == "1":
+        raise RuntimeError("Legacy SMS rollback would change the environment; a separate maintenance review is required.")
     # The legacy sender interprets the same environment variable as a different REST contract.
     trusted_directory(SMS_ENV.parent)
     if not root_owned_file(SMS_ENV):

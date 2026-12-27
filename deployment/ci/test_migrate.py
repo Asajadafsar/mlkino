@@ -11,6 +11,14 @@ from unittest.mock import MagicMock, patch
 
 @unittest.skipUnless(find_spec("django"), "Run with the project Django environment")
 class MigrationControllerTests(unittest.TestCase):
+    def test_preserved_release_rejects_uniqueness_relaxation_in_plan_and_apply(self):
+        module = import_module("accounts.migrations.0023_allow_verified_shared_national_code")
+        migration = module.Migration("0023_allow_verified_shared_national_code", "accounts")
+        with patch.dict("os.environ", {"MLKINO_PRESERVE_LIVE_STATE": "1"}):
+            for mode in ("--plan", "--apply"):
+                with self.subTest(mode=mode), self.assertRaisesRegex(SystemExit, "outside the automatic allowlist"):
+                    self.run_controller(migration, mode)
+
     def run_controller(self, migration, mode, connection_outcomes=None):
         connection = MagicMock(vendor="postgresql", settings_dict={
             "NAME": "mlkino_db", "HOST": "127.0.0.1", "PORT": "5432",
