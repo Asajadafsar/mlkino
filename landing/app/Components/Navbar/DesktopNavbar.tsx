@@ -1,6 +1,7 @@
 "use client";
 import {useLandingAppearance, useLandingLabel} from "../../Core/Appearance";
 import {useLandingSession} from "../../Core/Session";
+import {propertySubmissionUrls} from "../../Core/submissionAccess";
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
 
 import { useContext, useEffect, useState } from "react";
@@ -38,7 +39,8 @@ export default function DesktopNavbar() {
   const desktopLogo = appearance.branding?.landingLogo || appearance.branding?.logo || "/images/melkino.webp";
   const mobileLogo = appearance.branding?.landingMobileLogo || appearance.branding?.mobileLogo || desktopLogo;
   const brandName = appearance.brand_name || "ملکینو";
-  const navLabel = (href: string, fallback: string) => labelFor(`nav.${href.startsWith("https") ? (href.endsWith("support") ? "support" : "profile") : href.slice(1) || "home"}`, fallback);
+  const panelChatHref = `${propertySubmissionUrls().panel}/chats`;
+  const navLabel = (href: string, fallback: string) => labelFor(`nav.${href === panelChatHref ? "support" : href.startsWith("https") ? (href.endsWith("support") ? "support" : "profile") : href.slice(1) || "home"}`, fallback);
   const pathname = usePathname();
   const {user,loading}=useLandingSession();
   const [cityOpen, setCityOpen] = useState(false);
@@ -68,7 +70,7 @@ export default function DesktopNavbar() {
         <div className={styles.actions}>
           {install.available && <button type="button" className={`${styles.iconLink} ${styles.installButton}`} aria-label="نصب برنامه" title="نصب برنامه" onClick={install.show}><DownloadRounded /></button>}
           <button type="button" id="header-submit-trigger" className={styles.submitDesktop} onClick={event => setSubmitMenu({element: event.currentTarget, pathname})} aria-haspopup="menu" aria-busy={loading || undefined} aria-expanded={Boolean(submitAnchor)} aria-controls={submitAnchor ? "header-submit-menu" : undefined}><span className={styles.submitDesktopIcon}><AddRounded /></span>{labelFor("nav.submitDesktop", "ثبت ملک / درخواست")}<KeyboardArrowDownRounded className={styles.submitChevron}/></button>
-          <Link href="https://mlkino.com/panel/support" className={styles.iconLink} aria-label="چت و تماس"><ChatBubbleOutlineRounded /></Link>
+          <a href={panelChatHref} className={styles.iconLink} aria-label="چت و تماس"><ChatBubbleOutlineRounded /></a>
           <a href={PANEL_REMINDERS_URL} className={styles.iconLink} aria-label="یادآوری‌ها"><NotificationsNoneRounded /><span className={styles.notificationDot} /></a>
           <Link href="https://mlkino.com/panel" className={styles.account} aria-label="ملکینوی من">{user?.avatar?<img src={user.avatar} alt="عکس پروفایل" width={38} height={38} style={{borderRadius:"50%",objectFit:"cover"}}/>:<PersonOutlineRounded />}<span><strong>{labelFor("nav.profile", "ملکینوی من")}</strong><small>{cityLabel}</small></span><KeyboardArrowDownRounded /></Link>
         </div>
@@ -77,7 +79,7 @@ export default function DesktopNavbar() {
     <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)} slotProps={{ paper: { sx: { width: 320, maxWidth: "calc(100vw - 32px)", bgcolor:"#f9f9ff" } } }}>
       <div id="main-navigation-drawer" className={`landing-config-drawer ${styles.drawer}`}>
         <div className={styles.drawerTitle}><strong>{labelFor("nav.drawer", "منوی ملکینو")}</strong><IconButton aria-label="بستن منو" onClick={() => setDrawerOpen(false)}><CloseRounded /></IconButton></div>
-        <nav aria-label="منوی اصلی موبایل">{[...links, {href:"https://mlkino.com/panel/support",label:"چت و تماس"}, {href:"https://mlkino.com/panel",label:"ملکینوی من"}].map(({ href, label }) => <Link key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} onClick={() => setDrawerOpen(false)} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</Link>)}</nav>
+        <nav aria-label="منوی اصلی موبایل">{[...links, {href:panelChatHref,label:"چت و تماس"}, {href:"https://mlkino.com/panel",label:"ملکینوی من"}].map(({ href, label }) => {const NavigationLink = href === panelChatHref ? "a" : Link; return <NavigationLink key={href} href={href} className={href === "/saved" ? styles.savedLink : undefined} onClick={() => setDrawerOpen(false)} aria-current={isNavActive(pathname, href) ? "page" : undefined}>{href === "/saved" && <FavoriteBorderRounded />}{navLabel(href, label)}</NavigationLink>;})}</nav>
         {install.available && <button type="button" className={styles.installMenuButton} onClick={() => {setDrawerOpen(false); install.show();}}><DownloadRounded />نصب برنامه</button>}
       </div>
     </Drawer>
