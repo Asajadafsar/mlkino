@@ -77,3 +77,15 @@ test.each([false,true])('legacy demo URL ignores stored samples when backend is 
  expect(screen.queryByText('فایل ساختگی قدیمی')).toBeNull()
  expect(screen.queryByRole('button',{name:/داده.*نمونه/})).toBeNull()
 })
+
+test.each(['agency','expert'])('archived file detail disables booking for %s but keeps history accessible',async role=>{
+ (DataProvider.get as jest.Mock).mockImplementation(resource=>Promise.resolve({data:resource==='files/1/'?
+  {...first,archived:true,publication_state:'draft'}:{results:[{...first,archived:true}],total_results:1}}))
+ show('/files?detail=1',role)
+ await screen.findByRole('heading',{name:/واحد نمونه — فروش/})
+ const dialog=screen.getByRole('dialog')
+ expect(within(dialog).getByRole('button',{name:'رزرو بازدید'})).toBeDisabled()
+ expect(within(dialog).queryByRole('button',{name:'تعیین زمان بازدید'})).not.toBeInTheDocument()
+ expect(within(dialog).getByText('برای فایل بایگانی‌شده امکان رزرو بازدید وجود ندارد.')).toBeVisible()
+ expect(within(dialog).getByRole('tab',{name:/بازدید/})).toBeEnabled()
+})
