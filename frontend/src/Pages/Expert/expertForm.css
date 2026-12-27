@@ -1,0 +1,19 @@
+.expert-record-form{min-width:0}
+.expert-professional-section{display:flex;flex-direction:column;gap:24px;min-width:0}
+.expert-record-form .expert-professional-grid,
+.expert-record-form .profile-details-grid,
+.expert-record-form .profile-metadata-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px 20px;width:100%!important;margin:0!important;min-width:0;align-items:start}
+.expert-record-form .expert-professional-grid>.MuiGrid-item,
+.expert-record-form .profile-details-grid>.MuiGrid-item,
+.expert-record-form .profile-metadata-grid>.MuiGrid-item{width:auto;max-width:none;min-width:0;padding:0;flex-basis:auto}
+.expert-record-form .MuiOutlinedInput-root{min-height:48px}
+.expert-record-form .profile-address-field,
+.expert-professional-grid>[data-record-field="bio"],
+.expert-professional-grid>[data-record-field="professional_document"]{grid-column:1/-1}
+.expert-professional-grid>[data-record-field="professional_document"] .MuiTypography-root{overflow-wrap:anywhere}
+.expert-professional-grid>[data-record-field="professional_document"] .MuiStack-root{flex-wrap:wrap}
+@media(min-width:600px){
+ .expert-record-form .expert-professional-grid,
+ .expert-record-form .profile-details-grid,
+ .expert-record-form .profile-metadata-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
