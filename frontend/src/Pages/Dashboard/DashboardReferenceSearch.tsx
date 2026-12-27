@@ -59,8 +59,8 @@ export default function DashboardReferenceSearch({values, onChange, onSearch, of
             </ToggleButtonGroup>
         </FormControl>
         <SearchFieldGroup title="ملک و محدوده جستجو" icon={<PlaceOutlined/>}>
-            <SearchTextField label="کد ملک" placeholder="کد ملک را وارد کنید" value={values.recordId || ''}
-                onChange={event => set('recordId', digits(event.target.value))} inputProps={{inputMode: 'numeric'}}
+            <SearchTextField label="کد ملک" placeholder="مثلاً MLK-00002 یا ۰۰۰۰۲" value={values.recordId || ''}
+                onChange={event => set('recordId', latinDigits(event.target.value))} inputProps={{inputMode: 'text', dir: 'ltr'}}
                 InputProps={{startAdornment: <InputAdornment position="start"><SearchRounded fontSize="small"/></InputAdornment>}}/>
             {select('propertyType', 'نوع ملک', PROPERTY_TYPE_OPTIONS)}
             <SearchSelect label="نوع نتیجه" placeholder="فایل و درخواست" value={values.resultKind || ''} onChange={value => set('resultKind', value)}

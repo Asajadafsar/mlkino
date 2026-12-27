@@ -1,3 +1,4 @@
+import {latinDigits} from '../../Core/PersianDate'
 import {geographyEnabled,geographyLabels,geographyLevels,geographyPatch,useGeographyFilters} from '../Location/useGeographyFilters'
 import {ReactNode,} from 'react'
 import {Autocomplete, Button, TextField} from '@mui/material'
@@ -54,7 +55,7 @@ export default function AdvancedPropertySearch({values,onChange,onSearch,count,o
  ] as [string,string,string[]][]).map(([key,label,options])=><div key={key}>{tile(label,<LayersOutlined/>,select(key,label,options))}</div>)}
  {tile('نوع کاربر ثبت‌کننده',<PersonOutline/>,<div className="property-search-roles">{[['expert','کارشناس'],['agency','املاکی'],['user','کاربر عادی']].map(([value,label])=><label key={value}><input type="checkbox" checked={(values.creatorRoles||'').split('|').includes(value)} onChange={e=>toggle('creatorRoles',value,e.target.checked)}/>{label}</label>)}</div>,true)}
  {tile('امکانات خاص',<StarOutline/>,<Autocomplete multiple options={AD_AMENITIES_OPTIONS} value={(values.amenities||'').split('|').filter(Boolean)} onChange={(_,v)=>set('amenities',v.join('|'))} renderInput={p=><TextField {...p} size="small" placeholder="انتخاب امکانات" inputProps={{...p.inputProps,'aria-label':'امکانات خاص'}}/>}/>)}
- {tile('کد فایل / شناسه',<LayersOutlined/>,<TextField size="small" fullWidth placeholder="مثلاً: ۱۲۳۴۵" value={values.recordId||''} onChange={e=>set('recordId',digits(e.target.value))} inputProps={{'aria-label':'کد فایل / شناسه',inputMode:'numeric'}}/>)}
+ {tile('کد فایل / شناسه',<LayersOutlined/>,<TextField size="small" fullWidth placeholder="مثلاً MLK-00002 یا ۰۰۰۰۲" value={values.recordId||''} onChange={e=>set('recordId',latinDigits(e.target.value))} inputProps={{'aria-label':'کد فایل / شناسه',inputMode:'text',dir:'ltr'}}/>)}
  </div>{error&&<div role="alert" className="property-search-error">{error}</div>}
  {!hideActions&&<div className="property-search-actions">{count!==undefined&&<span className="property-search-count"><LayersOutlined/><strong>{count.toLocaleString('fa-IR')}</strong> فایل یافت شد</span>}<Button type="submit" variant="contained" endIcon={<SearchRounded/>}>جستجوی ملک</Button></div>}
  </form>
