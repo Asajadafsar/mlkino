@@ -15,6 +15,12 @@ export function canCreatePropertyRequest(role: UserRole | string | null, permiss
         && features?.requests !== false
 }
 
+export function canCreateFollowUp(role: UserRole | string | null, permissions?: {can_manage_followups?: boolean}, features?: Record<string, boolean>) {
+    return [UserRole.SUPERADMIN, UserRole.AGENCY, UserRole.EXPERT].includes(role as UserRole)
+        && (role !== UserRole.EXPERT || permissions?.can_manage_followups !== false)
+        && features?.['follow-ups'] !== false
+}
+
 export function canAccessUserRoute(role: UserRole | string | null, pathname: string, permissions?: FileCreationPermissions) {
     if (/^\/routing-settings(?:\/|$)/.test(pathname)) return role === UserRole.SUPERADMIN
     if (/^\/files\/create\/?$/.test(pathname)) return canCreatePropertyFile(role, permissions)
