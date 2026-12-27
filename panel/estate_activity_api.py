@@ -13,6 +13,7 @@ from .property_api import normalize, require_estate_write
 STATUSES={'follow-ups':{'در حال پیگیری','انجام شده','نیازمند اقدام'},'contracts':{'فعال','در انتظار امضا','لغو شده','پایان یافته','پیش‌نویس','در حال بررسی','نهایی','بایگانی‌شده','لغوشده'}}
 FIELDS={'file_name','status','expert_name','full_name','phone_number','date','description','meeting_manager','contract_datetime','agreed_price','price_difference','owner_commission','buyer_commission','image','contract_type','visitStatus','nextStatus','statusDescription','archive','property_id','party_ids','party_id','expert_id','office_id','assignee_id','due_at','priority','call_result','result','notes','visit_id'}
 MONEY={'agreed_price','price_difference','owner_commission','buyer_commission'}
+RELATION_FIELDS={'property_id','party_ids','party_id','expert_id','office_id','assignee_id'}
 
 def visible(user):
     qs=EstateActivity.objects.select_related('created_by', 'assigned_expert')
@@ -38,6 +39,8 @@ def can_write(user, kind=None):
 def clean(incoming,kind,previous=None):
     if not isinstance(incoming,dict):raise ValidationError('اطلاعات فرم معتبر نیست.')
     allowed=FIELDS- (MONEY|{'contract_datetime','meeting_manager','contract_type'}) if kind=='follow-ups' else FIELDS-{'full_name','phone_number','date','expert_name','visitStatus','nextStatus','statusDescription','archive'}
+    # Relationships live in foreign keys/M2M, not a second copy in JSON data.
+    allowed -= RELATION_FIELDS
     data={**{k:v for k,v in (previous or {}).items() if k in allowed},**{k:v for k,v in incoming.items() if k in allowed}}
     if not isinstance(data.get('file_name'),str) or not data['file_name'].strip():raise ValidationError({'file_name':'نام ملک را وارد کنید.'})
     for key in FIELDS-MONEY-{'archive','property_id','party_ids','party_id','expert_id','office_id','assignee_id'}:
@@ -90,7 +93,7 @@ class EstateActivityListView(APIView):
         data=clean(request.data,kind)
         if kind=='follow-ups' and not data.get('expert_name'):data['expert_name']=request.user.full_name
         row=EstateActivity.objects.create(kind=kind,created_by=request.user,data=data)
-        link_activity(row,request.user,data)
+        link_activity(row,request.user,request.data,creating=True)
         return envelope(serialize(row),message='اطلاعات ثبت شد.',code=201)
 
 class EstateActivityDetailView(APIView):
@@ -101,29 +104,43 @@ class EstateActivityDetailView(APIView):
     @transaction.atomic
     def patch(self,request,kind,pk):
         check_activity_plan(request.user, kind)
-        can_write(request.user,kind);row=get_object_or_404(visible(request.user),kind=kind,pk=pk)
+        can_write(request.user,kind);row=get_object_or_404(visible(request.user).select_for_update(of=('self',)),kind=kind,pk=pk)
         if not can_manage_activity(request.user, row):
             raise PermissionDenied('ویرایش این پرونده مجاز نیست.')
-        row.data=clean(request.data,kind,row.data);link_activity(row,request.user,row.data);row.save(update_fields=['data','updated_at'])
+        row.data=clean(request.data,kind,row.data);link_activity(row,request.user,request.data);row.save(update_fields=['data','updated_at'])
         return envelope(serialize(row),message='تغییرات ذخیره شد.')
 
 
-def link_activity(row,user,data):
+def link_activity(row,user,data,*,creating=False):
     from .workflow_services import workspace,audit
     from .workflow_api import ident,contact_scope
     from .property_api import scope
     from accounts.models import User
-    if data.get('property_id'):row.property=get_object_or_404(scope(user),pk=ident(data['property_id']))
-    ws=ident(data.get('office_id') or row.office_id or workspace(user))
+    if 'property_id' in data:
+        value=data['property_id']
+        row.property=None if value in (None,'') else get_object_or_404(scope(user),pk=ident(value))
+    value=data.get('office_id')
+    ws=ident(row.office_id or workspace(user)) if value in (None,'') else ident(value)
     if not is_superadmin(user) and ws!=workspace(user):raise PermissionDenied('دفتر قرارداد متعلق به شما نیست.')
+    office_changed=row.office_id!=ws
     row.office_id=ws
-    expert_id=data.get('expert_id') or data.get('assignee_id') or row.assigned_expert_id or (user.pk if user.role=='expert' else None)
-    if expert_id:
-        expert=get_object_or_404(User,pk=ident(expert_id),is_active=True)
-        if expert.pk!=ws and not AgencyExpertLink.objects.filter(agency_id=ws,expert=expert).exists():raise ValidationError('مسئول پرونده متعلق به دفتر نیست.')
-        row.assigned_expert=expert
-    if 'party_ids' in data or data.get('party_id'):
-        ids=data.get('party_ids') or [data['party_id']]
+    if creating or office_changed or 'expert_id' in data or 'assignee_id' in data:
+        if 'expert_id' in data:expert_id=data['expert_id']
+        elif 'assignee_id' in data:expert_id=data['assignee_id']
+        else:expert_id=row.assigned_expert_id or (user.pk if creating and user.role=='expert' else None)
+        if expert_id in (None,''):
+            row.assigned_expert=None
+        else:
+            expert=get_object_or_404(User,pk=ident(expert_id),is_active=True)
+            if expert.pk!=ws and not AgencyExpertLink.objects.filter(agency_id=ws,expert=expert).exists():raise ValidationError('مسئول پرونده متعلق به دفتر نیست.')
+            row.assigned_expert=expert
+    if 'party_ids' in data or 'party_id' in data:
+        if 'party_ids' in data:
+            value=data['party_ids']
+            ids=[] if value in (None,'') else value
+        else:
+            value=data['party_id']
+            ids=[] if value in (None,'') else [value]
         if not isinstance(ids,list) or len(ids)>20:raise ValidationError('طرفین قرارداد معتبر نیستند.')
         ids=[ident(x) for x in ids];contacts=contact_scope(user).filter(pk__in=ids)
         if contacts.count()!=len(set(ids)):raise PermissionDenied('یک طرف قرارداد خارج از دسترسی شماست.')
