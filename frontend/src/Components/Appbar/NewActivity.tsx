@@ -1,4 +1,4 @@
-import {canCreatePropertyFile, type FileCreationPermissions} from '../../Core/AccessControl'
+import {canCreatePropertyFile, canCreatePropertyRequest, type FileCreationPermissions} from '../../Core/AccessControl'
 import {usePanelSettings} from '../../Core/PanelSettingsContext'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
@@ -16,7 +16,7 @@ import {
     Typography,
 } from '@mui/material'
 
-import {useState} from 'react'
+import {useEffect, useState} from 'react'
 import {useSelector} from 'react-redux'
 import {selectRole} from '../../redux/RoleSlice'
 import {useNavigate} from 'react-router-dom'
@@ -50,6 +50,13 @@ const NewActivity = ({permissions}: {permissions?: FileCreationPermissions}) => 
         useState<null | HTMLElement>(null)
 
     const navigate = useNavigate()
+    const options = addOptions.filter(item => {
+        if (item.link === 'users/user/create') return role === 'superadmin'
+        if (item.link === 'files/create') return canCreatePropertyFile(role, permissions, settings.features)
+        return canCreatePropertyRequest(role, permissions, settings.features)
+    })
+    const optionKey = options.map(item => item.link).join(',')
+    useEffect(() => {setAnchorEl(null)}, [role, optionKey])
 
     const open = Boolean(anchorEl)
 
@@ -67,6 +74,8 @@ const NewActivity = ({permissions}: {permissions?: FileCreationPermissions}) => 
         navigate(`/${link}`)
         handleClose()
     }
+
+    if (!options.length) return null
 
     return (
         <>
@@ -139,7 +148,7 @@ const NewActivity = ({permissions}: {permissions?: FileCreationPermissions}) => 
                 <Divider />
 
                 <Stack p={0.75}>
-                    {addOptions.filter(item=>item.link==='users/user/create'?role==='superadmin':['agency','expert'].includes(role||'') && (item.link==='files/create' ? canCreatePropertyFile(role, permissions, settings.features) : settings.features.requests!==false)).map((item) => (
+                    {options.map((item) => (
                         <MenuItem
                             key={item.link}
                             onClick={() =>

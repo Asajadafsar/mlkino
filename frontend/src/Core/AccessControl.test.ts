@@ -1,4 +1,4 @@
-import {canAccessUserRoute, canCreatePropertyFile} from './AccessControl'
+import {canAccessUserRoute, canCreatePropertyFile, canCreatePropertyRequest} from './AccessControl'
 import {UserRole} from '../redux/RoleSlice'
 
 test.each(['/users', '/users/user', '/users/agencies/42', '/users/super-users/create', '/users/expert/42'])('superadmin can manage %s', path => {
@@ -40,4 +40,28 @@ test('denied experts cannot enter file creation; read routes and owner submissio
 test.each(['files', 'fileCreation'])('file creation entries honor disabled %s feature', key => {
     expect(canCreatePropertyFile(UserRole.AGENCY, undefined, {[key]: false})).toBe(false)
     expect(canCreatePropertyFile(UserRole.EXPERT, undefined, {[key]: false})).toBe(false)
+})
+
+test.each([
+    [UserRole.SUPERADMIN, false], [UserRole.AGENCY, true],
+    [UserRole.EXPERT, true], [UserRole.USER, true], [null, false],
+])('request creation entries and direct route agree for %s', (role, expected) => {
+    expect(canCreatePropertyRequest(role)).toBe(expected)
+    expect(canAccessUserRoute(role, '/requests/create')).toBe(expected)
+    expect(canAccessUserRoute(role, '/requests/create/')).toBe(expected)
+})
+
+test('expert request permissions do not affect file or read access', () => {
+    const permissions = {can_manage_requests: false}
+    expect(canCreatePropertyRequest(UserRole.EXPERT, permissions)).toBe(false)
+    expect(canAccessUserRoute(UserRole.EXPERT, '/requests/create', permissions)).toBe(false)
+    expect(canAccessUserRoute(UserRole.EXPERT, '/requests', permissions)).toBe(true)
+    expect(canCreatePropertyFile(UserRole.EXPERT, permissions)).toBe(true)
+    expect(canCreatePropertyRequest(UserRole.USER, permissions)).toBe(true)
+    expect(canCreatePropertyRequest(UserRole.AGENCY, permissions)).toBe(true)
+})
+
+test('disabled request creation is independent of the file creation feature', () => {
+    expect(canCreatePropertyRequest(UserRole.USER, undefined, {requests: false})).toBe(false)
+    expect(canCreatePropertyRequest(UserRole.USER, undefined, {files: false, fileCreation: false})).toBe(true)
 })

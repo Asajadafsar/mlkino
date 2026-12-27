@@ -24,7 +24,7 @@ test('profile and create menus open and navigate from nested pages',async()=>{sh
 test('mobile menu opens the drawer',async()=>{(window.matchMedia as jest.Mock).mockImplementation(query=>({matches:true,media:query,onchange:null,addListener:jest.fn(),removeListener:jest.fn()}));show();fireEvent.click(screen.getByRole('button',{name:'باز کردن منو'}));expect(drawer).toHaveBeenCalledWith(true);await waitFor(()=>expect(screen.getByRole('button',{name:'یادآوری‌ها'})).toHaveTextContent('۱'))})
 
 
-test.each([UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT])('file creation in the header matches role %s',async(role)=>{
+test.each([UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT,UserRole.USER])('file creation in the header matches role %s',async(role)=>{
  show(role)
  fireEvent.click(screen.getByRole('button',{name:'ایجاد جدید'}))
  if(role===UserRole.SUPERADMIN)expect(screen.queryByRole('menuitem',{name:/ثبت فایل/})).not.toBeInTheDocument()
@@ -32,6 +32,15 @@ test.each([UserRole.SUPERADMIN,UserRole.AGENCY,UserRole.EXPERT])('file creation 
   fireEvent.click(await screen.findByRole('menuitem',{name:/ثبت فایل/}))
   expect(screen.getByTestId('location')).toHaveTextContent('/files/create')
  }
+})
+test('ordinary user header offers request creation and closes its menu after navigation',async()=>{
+ show(UserRole.USER)
+ fireEvent.click(screen.getByRole('button',{name:'ایجاد جدید'}))
+ expect(await screen.findByRole('menuitem',{name:/ثبت درخواست/})).toBeVisible()
+ expect(screen.queryByRole('menuitem',{name:/کاربر جدید/})).not.toBeInTheDocument()
+ fireEvent.click(screen.getByRole('menuitem',{name:/ثبت درخواست/}))
+ expect(screen.getByTestId('location')).toHaveTextContent('/requests/create')
+ await waitFor(()=>expect(screen.queryByRole('menu')).not.toBeInTheDocument())
 })
 test('header does not offer a file creation action to an expert without file permission',async()=>{
  show(UserRole.EXPERT,{can_manage_files:false})
