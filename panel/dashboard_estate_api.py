@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
-from .property_api import scope,normalize,serialize,property_type,record_field
+from .property_api import scope,normalize,serialize,property_type,record_field,record_code_id
 from .estate_activity_api import visible
 from .property_technical import TYPE_FIELDS
 from .models import AgencyExpertLink
@@ -54,8 +54,10 @@ def matches(data, q, *, estate=True):
     amenities = data.get('amenities') or []
     if q.get('amenities') and not set(q['amenities'].split('|')).issubset(amenities):
         return False
-    if q.get('recordId') and str(data.get('id')) != q['recordId']:
-        return False
+    if q.get('recordId'):
+        code_id = record_code_id(q['recordId'])
+        if code_id is None or str(data.get('id')) != code_id:
+            return False
     if q.get('creatorRoles') and data.get('creatorRole') not in q['creatorRoles'].split('|'):
         return False
     price = 'mortgagePrice' if data.get('contractType') == 'رهن و اجاره' else 'totalPrice'

@@ -149,3 +149,17 @@ test('a successful empty overview shows genuine zeros instead of loading placeho
  await waitFor(()=>expect(within(screen.getByLabelText('خلاصه آمار')).getAllByText('۰').length).toBe(4))
  expect(within(screen.getByLabelText('خلاصه آمار')).queryByText('در حال دریافت')).toBeNull()
 })
+
+test.each(['agency', 'expert', 'superadmin'])('BUG-05 %s submits the complete property code through the advanced dashboard search', async role => {
+ show(role)
+ fireEvent.click(screen.getByRole('button', {name: 'جستجوی پیشرفته ملک'}))
+ fireEvent.change(screen.getByRole('textbox', {name: 'کد ملک'}), {target: {value: 'MLK-۰۰۰۰۲'}})
+ expect((screen.getByRole('textbox', {name: 'کد ملک'}) as HTMLInputElement).value).toBe('MLK-00002')
+ fireEvent.click(screen.getByRole('button', {name: 'جستجوی ملک'}))
+ const explorer = within(await screen.findByRole('dialog', {name: 'نقشه و فهرست تمام‌عرض ملکینو'}))
+ expect(explorer.getByRole('button', {name: 'انتخاب نوع نمایش'}).textContent).toContain('نمای لیستی')
+ await waitFor(() => expect((DataProvider.get as jest.Mock).mock.calls.some(([resource]) => {
+  const url = new URL(String(resource), 'http://test.local/')
+  return url.pathname.endsWith('/dashboard/estate-overview/') && url.searchParams.get('recordId') === 'MLK-00002' && url.searchParams.get('advanced') === '1' && url.searchParams.get('browse') === '1'
+ })).toBe(true))
+})
