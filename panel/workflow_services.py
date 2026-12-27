@@ -11,7 +11,7 @@ from .models import (AgencyExpertLink,PropertyRecord,PropertyReferral,WorkflowEv
     UserBusinessRole,ExpertPermission,PropertyVisit,VisitAssignment,ExpertShareAgreement)
 from .settings_api import is_superadmin
 from .settings_runtime import system_settings
-from .property_api import is_self_service, normalize, require_file_fields
+from .property_api import is_self_service, normalize, require_file_fields, request_is_closed
 
 ROUTING_DEFAULTS={'enabled':True,'mode':'round_robin','response_minutes':20,'max_attempts':20,'geographic_priority':['neighborhood','district','city','province','other'],'expert_order':[],'notifications':True,'request_preferred_office_id':None,'market_office_id':None}
 EXPERT_PERMISSION_DEFAULTS={
@@ -202,9 +202,27 @@ def self_service_candidates(row, config):
     return [link for _rank, link in sorted(ranked, key=lambda item: item[0])]
 
 
+def cancel_closed_request_referrals(row, actor=None):
+    """Cancel outstanding offers while the caller holds the property's row lock."""
+    if not request_is_closed(row):
+        return
+    refs = list(row.referrals.select_for_update(of=('self',)).filter(status__in=('pending', 'market')))
+    if not refs:
+        return
+    row.referrals.filter(pk__in=[ref.pk for ref in refs]).update(
+        status='cancelled', expires_at=None, updated_at=timezone.now(),
+    )
+    for ref in refs:
+        audit(actor, 'routing.cancelled', 'referral', ref.pk, property=row,
+              status='cancelled', previous_status=ref.status)
+
+
 @transaction.atomic
 def dispatch(property_id,actor=None,explicit_expert=None):
     row=PropertyRecord.objects.select_for_update(of=('self',)).get(pk=property_id)
+    if request_is_closed(row):
+        cancel_closed_request_referrals(row, actor)
+        return None
     if row.archived_at or row.publication_state == 'published':return None
     existing=row.referrals.filter(status__in=['pending','accepted','market']).first()
     if existing:return existing
@@ -264,6 +282,8 @@ def respond(referral_id, user, decision, publish=False):
     ref = PropertyReferral.objects.select_for_update(of=('self',)).get(pk=referral_id)
     if row.archived_at or not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
         raise PermissionDenied('این ارجاع دیگر در دسترس نیست.')
+    if request_is_closed(row):
+        raise ValidationError('این درخواست بسته شده است و ارجاع آن قابل پاسخ نیست.')
     market = ref.status == 'market'
     target = 'accepted' if decision == 'accept' else 'rejected'
     if ref.status == target and (ref.expert_id == user.pk or ref.expert_id is None and row.office_id == user.pk):
@@ -339,9 +359,13 @@ def expire_due(limit=200):
     for pk in ids:
         with transaction.atomic():
             candidate=PropertyReferral.objects.get(pk=pk)
-            PropertyRecord.objects.select_for_update(of=('self',)).get(pk=candidate.property_id)
+            row = PropertyRecord.objects.select_for_update(of=('self',)).get(pk=candidate.property_id)
             ref=PropertyReferral.objects.select_for_update(of=('self',)).get(pk=pk)
             if ref.status!='pending' or ref.expires_at>timezone.now():continue
+            if request_is_closed(row):
+                cancel_closed_request_referrals(row)
+                count += 1
+                continue
             ref.status='expired';ref.save(update_fields=['status','updated_at']);audit(None,'routing.expired','referral',ref.pk,property=ref.property,status='expired');dispatch(ref.property_id);count+=1
     if policy()['enabled'] and count < limit:
         # Resume submissions left waiting while automatic routing was disabled.
@@ -349,8 +373,14 @@ def expire_due(limit=200):
             Q(data__ownerSubmission=True) | Q(data__selfServiceRequest=True),
             publication_state='pending', archived_at=None,
         ).exclude(referrals__status__in=['pending', 'accepted', 'market']).order_by('pk')
-        for property_id in waiting.values_list('pk', flat=True)[:limit - count]:
-            dispatch(property_id)
+        resumed = 0
+        for row in waiting.select_related('created_by').iterator(chunk_size=200):
+            if request_is_closed(row):
+                continue
+            dispatch(row.pk)
+            resumed += 1
+            if resumed >= limit - count:
+                break
     return count
 
 

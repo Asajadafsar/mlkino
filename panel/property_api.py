@@ -73,6 +73,12 @@ def is_self_service(row):
     return row.data.get('selfServiceRequest', row.created_by.role == 'user') is True
 
 
+def request_is_closed(row):
+    return row.kind == 'request' and normalize(row.data.get('requestStatus') or row.data.get('status')) in (
+        'بسته شده', 'وصل به نتیجه', 'closed',
+    )
+
+
 def property_responsible_user(row):
     if row.office_id and not row.assigned_expert_id and is_self_service(row):
         return row.office
@@ -542,6 +548,9 @@ class PropertyDetailView(APIView):
             data['publicationStatus'] = row.publication_state
         row.data = data
         row.save(update_fields=['data', 'publication_state', 'updated_at'])
+        if request_is_closed(row):
+            from .workflow_services import cancel_closed_request_referrals
+            cancel_closed_request_referrals(row, request.user)
         if kind == 'file' and request.user.role in ('expert', 'agency') and data.get('ownerPhone') and any(
             data.get(key) != old_data.get(key) for key in ('ownerName', 'ownerPhone', 'ownerPhone2', 'ownerJob')
         ):
