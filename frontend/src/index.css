@@ -86,3 +86,17 @@ a { color: inherit; }
 .leaflet-container, .leaflet-container * { direction: ltr; }
 
 @font-face { font-family: Vazirmatn; src: url(./Fonts/vazirmatn-arabic.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+
+/* Small focused controls trigger automatic viewport zoom on iOS. Keep this
+   floor active before focus, including controls rendered in portal dialogs.
+   Larger controls can retain their size with --mlkino-input-font-size. */
+@media (hover: none) and (pointer: coarse) {
+    input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='submit']):not([type='reset']):not([type='file']):not([type='image']):not([type='color']),
+    textarea,
+    select,
+    [contenteditable='true'],
+    [contenteditable='plaintext-only'] {
+        /* Component-specific compact field styles must not lower this floor. */
+        font-size: max(16px, var(--mlkino-input-font-size, 1em)) !important;
+    }
+}
