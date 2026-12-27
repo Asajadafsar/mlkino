@@ -674,9 +674,11 @@ class ArchiveView(APIView):
     def get(self,request):
         feature('archives', request.user)
         from .estate_activity_api import visible,serialize
-        properties=scope(request.user).filter(archived_at__isnull=False)
+        from .archive_metadata import property_archive_metadata
+        properties=list(scope(request.user).filter(archived_at__isnull=False))
+        archive_metadata=property_archive_metadata(properties)
         activities=[x for x in visible(request.user) if x.data.get('archive')]
-        data=[{'entity_type':'property',**property_serialize(x)} for x in properties]+[{'entity_type':'activity',**serialize(x)} for x in activities]
+        data=[{**property_serialize(x),'entity_type':'property','kind':x.kind,**archive_metadata[x.pk]} for x in properties]+[{'entity_type':'activity',**serialize(x)} for x in activities]
         from .models import ConversationArchive
         data += [{'id':x.conversation_id,'entity_type':'conversation','title':'گفتگوی بایگانی‌شده','created_at':x.archived_at.isoformat()} for x in ConversationArchive.objects.filter(user=request.user)]
         search=normalize(request.query_params.get('search',''))
@@ -690,6 +692,8 @@ class ArchiveView(APIView):
             require_estate_write(request.user)
             row=get_object_or_404(scope(request.user).select_for_update(of=('self',)),pk=pk)
             if row.created_by_id!=request.user.pk:can_manage(request.user,row)
+            if bool(row.archived_at) == archived and (not archived or row.publication_state == 'draft'):
+                return envelope({'id':pk,'archived':archived})
             row.archived_at=timezone.now() if archived else None
             if archived:row.publication_state='draft'
             row.save(update_fields=['archived_at','publication_state','updated_at'])
@@ -705,7 +709,7 @@ class ArchiveView(APIView):
             if archived:ConversationArchive.objects.get_or_create(conversation=chat,user=request.user)
             else:ConversationArchive.objects.filter(conversation=chat,user=request.user).delete()
         else:raise ValidationError('نوع بایگانی معتبر نیست.')
-        audit(request.user,'archive.changed',kind,pk,status='archived' if archived else 'restored')
+        audit(request.user,'archive.changed',kind,pk,property=row if kind=='property' else None,status='archived' if archived else 'restored')
         return envelope({'id':pk,'archived':archived})
 
 class RoutingSettingsView(APIView):

@@ -1,4 +1,4 @@
-export type ArchiveRow={id:number;entity_type:string;kind?:string;title?:string;archived_at?:string;created_at?:string;city?:string;status?:string;publication_state?:string;reason?:string;archived_by?:string;note?:string;category?:string;[key:string]:any}
+export type ArchiveRow={id:number;entity_type:string;kind?:string;title?:string;archived_at?:string|null;created_at?:string;city?:string;status?:string;publication_state?:string;reason?:string;archived_by?:string|null;archived_by_id?:number|null;note?:string;category?:string;[key:string]:any}
 export function archiveCategory(r:ArchiveRow){return r.category||(r.entity_type==='property'?(r.kind==='request'?'requests':'files'):r.entity_type==='activity'?'contracts':r.entity_type==='conversation'?'conversations':'documents')}
 export const archiveKey=(r:ArchiveRow)=>r.entity_type+':'+r.id
 export const archiveTitle=(r:ArchiveRow)=>r.title||r.file_name||r.propertyType||'رکورد '+r.id
