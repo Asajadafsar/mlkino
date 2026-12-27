@@ -1,7 +1,7 @@
 import {FormEvent, useCallback, useContext, useEffect, useRef, useState} from 'react'
 import {Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, Paper, Skeleton, Stack, Tab, Tabs, Typography} from '@mui/material'
 import {AddRounded, PaymentsOutlined, ReceiptLongOutlined, AccountBalanceWalletOutlined} from '@mui/icons-material'
-import {NumericFormat} from 'react-number-format'
+import {NumberFormatBase, useNumericFormat} from 'react-number-format'
 import {CurrentUserContext} from '../../Core/CurrentUser'
 import api from '../../Core/Request'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
@@ -28,11 +28,23 @@ const emptyParty = (): Party => ({name: '', phone: '', referrer: '', commission:
 const currency = (value: string | number | undefined) => `${persianNumber(value ?? '0')} تومان`
 const balance = (row: Commission, side: 'owner' | 'customer') => Number(row[side].commission) - Number(row[`${side}_received`])
 
-function MoneyInput({label, value, onChange, required = false, ...props}: {
-    label: string; value: string; onChange: (value: string) => void; required?: boolean; helperText?: string
+const normalizeMoneyInput = (value: string) => value
+    .replace(/[۰-۹٠-٩]/g, character => String(character.charCodeAt(0) - (character >= '۰' ? 1776 : 1632)))
+    .replace(/[−﹣－–—]/g, '-').replace(/٫/g, '.').replace(/٬/g, ',')
+
+function MoneyInput({label, value, onChange, required = false, allowNegative = false, ...props}: {
+    label: string; value: string; onChange: (value: string) => void; required?: boolean; helperText?: string; error?: boolean; allowNegative?: boolean
 }) {
-    return <NumericFormat customInput={FileInput} label={label} value={value} onValueChange={values => onChange(values.value)}
-        thousandSeparator="," allowNegative={false} decimalScale={2} required={required} inputProps={{inputMode: 'decimal', dir: 'ltr'}} {...props}/>
+    const formatting = useNumericFormat({customInput: FileInput, label, value, onValueChange: values => onChange(values.value),
+        thousandSeparator: ',', allowNegative, decimalScale: 2, required, inputProps: {inputMode: 'decimal', dir: 'ltr'}, ...props})
+    // Normalize equivalent signs/digits before the library strips formatting;
+    // otherwise a pasted Unicode minus can silently become a positive amount.
+    return <NumberFormatBase {...formatting}
+        removeFormatting={(raw, meta) => formatting.removeFormatting!(allowNegative ? normalizeMoneyInput(raw) : raw, meta)}
+        isValidInputCharacter={character => formatting.isValidInputCharacter!(allowNegative ? normalizeMoneyInput(character) : character)}
+        isCharacterSame={comparison => formatting.isCharacterSame!(allowNegative ? {...comparison,
+            currentValue: normalizeMoneyInput(comparison.currentValue), lastValue: normalizeMoneyInput(comparison.lastValue),
+            formattedValue: normalizeMoneyInput(comparison.formattedValue)} : comparison)}/>
 }
 
 export default function OfficeAccounting() {
@@ -47,6 +59,10 @@ export default function OfficeAccounting() {
     const [error, setError] = useState(''), [notice, setNotice] = useState(''), [draft, setDraft] = useState<Draft | null>(null)
     const [detail, setDetail] = useState<Commission | null>(null), [saving, setSaving] = useState(false), [formError, setFormError] = useState('')
     const posting = useRef(false)
+    const expenseAmount = draft?.kind === 'expense' ? String(draft.amount ?? '') : ''
+    const expenseAmountError = !expenseAmount ? '' : expenseAmount.startsWith('-') ? 'مبلغ هزینه نمی‌تواند منفی باشد.' :
+        !Number.isFinite(Number(expenseAmount)) ? 'مبلغ هزینه معتبر وارد کنید.' : Number(expenseAmount) <= 0 ? 'مبلغ هزینه باید بیشتر از صفر باشد.' : ''
+    const expenseAmountInvalid = draft?.kind === 'expense' && (!expenseAmount || Boolean(expenseAmountError))
     useEffect(() => {
         const controller = new AbortController()
         api.get(endpoint, {params: {options: 'true'}, signal: controller.signal}).then(response => {
@@ -78,7 +94,7 @@ export default function OfficeAccounting() {
     }
     const save = async (event: FormEvent) => {
         event.preventDefault()
-        if (!draft || posting.current || !office) return
+        if (!draft || posting.current || !office || expenseAmountInvalid) return
         const amount = Number(draft.amount)
         if (draft.kind !== 'commission' && (!Number.isFinite(amount) || amount <= 0)) {setFormError('مبلغ مثبت و معتبر وارد کنید.'); return}
         if (draft.kind === 'commission') {
@@ -158,9 +174,9 @@ export default function OfficeAccounting() {
                 {draft?.kind === 'expense' && <><FileInput required label="دستهٔ هزینه" placeholder="مثلاً اجاره، قبوض یا تبلیغات" value={draft.category} onChange={event => change('category', event.target.value)}/><FileInput label="دریافت‌کنندهٔ هزینه" value={draft.payee} onChange={event => change('payee', event.target.value)}/></>}
                 {draft?.kind === 'receive' && selected && <><Typography>{selected.title}</Typography><FileInput select label="پرداخت‌کننده" value={draft.side} onChange={event => change('side', event.target.value)}><MenuItem value="owner">مالک / فروشنده: {selected.owner.name}</MenuItem><MenuItem value="customer">خریدار / مستأجر: {selected.customer.name}</MenuItem></FileInput><Alert severity="info">ماندهٔ این طرف: {currency(balance(selected, draft.side))}</Alert></>}
                 {draft?.kind === 'settle' && selected && <Alert severity="info">{selected.expert_name} · ماندهٔ قابل پرداخت: {currency(selected.expert_balance)}. این ثبت به جمع دریافتی واقعی کارشناس اضافه می‌شود.</Alert>}
-                {draft && draft.kind !== 'commission' && <><MoneyInput required label="مبلغ (تومان)" value={draft.amount} onChange={value => change('amount', value)}/><FileInput label="شماره پیگیری / مرجع" value={draft.reference} onChange={event => change('reference', event.target.value)}/></>}
+                {draft && draft.kind !== 'commission' && <><MoneyInput required label="مبلغ (تومان)" value={draft.amount} onChange={value => change('amount', value)} allowNegative={draft.kind === 'expense'} error={Boolean(expenseAmountError)} helperText={expenseAmountError || undefined}/><FileInput label="شماره پیگیری / مرجع" value={draft.reference} onChange={event => change('reference', event.target.value)}/></>}
                 <Alert severity="warning">ثبت نهایی، سند حسابداری قطعی ایجاد می‌کند؛ پیش از تأیید اطلاعات را بررسی کنید.</Alert>
-            </Stack></DialogContent><DialogActions><Button disabled={saving} onClick={() => setDraft(null)}>انصراف</Button><Button variant="contained" disabled={saving} type="submit">{saving ? 'در حال ثبت…' : 'ثبت نهایی'}</Button></DialogActions></Box>
+            </Stack></DialogContent><DialogActions><Button disabled={saving} onClick={() => setDraft(null)}>انصراف</Button><Button variant="contained" disabled={saving || expenseAmountInvalid} type="submit">{saving ? 'در حال ثبت…' : 'ثبت نهایی'}</Button></DialogActions></Box>
         </Dialog>
         <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} fullWidth maxWidth="sm"><DialogTitle>{detail?.title}</DialogTitle><DialogContent><Stack sx={{gap: 2}}>
             <Typography>کارشناس: {detail?.expert_name}</Typography><Typography>کل کمیسیون: {currency(detail?.amount)} · ماندهٔ طرفین: {currency(detail?.outstanding)}</Typography>

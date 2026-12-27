@@ -57,6 +57,64 @@ test('creates an expense with formatted currency and retains its key when retryi
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
 
+test.each([
+    ['-1000', '-1,000'],
+    ['-1,000', '-1,000'],
+    ['-0.50', '-0.50'],
+    ['−۱٬۰۰۰', '-1,000'],
+    ['-١٠٠٠', '-1,000'],
+])('negative expense %s remains negative, shows a field error and cannot submit', async (raw, formatted) => {
+    show(); fireEvent.click(await screen.findByRole('button', {name: 'ثبت هزینه'}))
+    input('شرح', 'هزینهٔ آزمایشی'); input('دستهٔ هزینه', 'آزمایش')
+    input('مبلغ (تومان)', raw)
+    const amount = screen.getByLabelText('مبلغ (تومان)')
+    expect(amount).toHaveValue(formatted)
+    expect(amount).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('مبلغ هزینه نمی‌تواند منفی باشد.')).toBeVisible()
+    expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeDisabled()
+    fireEvent.submit(amount.closest('form')!)
+    expect(api.post).not.toHaveBeenCalled()
+})
+
+test('typing the minus sign first does not turn the following digits into a positive expense', async () => {
+    show(); fireEvent.click(await screen.findByRole('button', {name: 'ثبت هزینه'}))
+    for (const value of ['-', '-1', '-10', '-1000']) {
+        input('مبلغ (تومان)', value)
+        expect(screen.getByLabelText('مبلغ (تومان)')).toHaveValue(value === '-1000' ? '-1,000' : value)
+        expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeDisabled()
+    }
+    expect(api.post).not.toHaveBeenCalled()
+})
+
+test.each(['1250.50', '۱٬۲۵۰٫۵۰'])('correcting a negative expense to %s clears its error and submits only that correction', async corrected => {
+    show(); fireEvent.click(await screen.findByRole('button', {name: 'ثبت هزینه'}))
+    input('شرح', 'هزینهٔ اصلاح‌شده'); input('دستهٔ هزینه', 'آزمایش')
+    input('مبلغ (تومان)', '2500')
+    expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeEnabled()
+    input('مبلغ (تومان)', '-1000')
+    expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeDisabled()
+    expect(api.post).not.toHaveBeenCalled()
+    input('مبلغ (تومان)', corrected)
+    expect(screen.getByLabelText('مبلغ (تومان)')).toHaveValue('1,250.50')
+    expect(screen.getByLabelText('مبلغ (تومان)')).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.queryByText('مبلغ هزینه نمی‌تواند منفی باشد.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({kind: 'expense', amount: '1250.50'})))
+    expect(api.post).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+test('empty and zero expense amounts cannot be submitted', async () => {
+    show(); fireEvent.click(await screen.findByRole('button', {name: 'ثبت هزینه'}))
+    input('شرح', 'هزینهٔ آزمایشی'); input('دستهٔ هزینه', 'آزمایش')
+    expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeDisabled()
+    input('مبلغ (تومان)', '0')
+    expect(screen.getByText('مبلغ هزینه باید بیشتر از صفر باشد.')).toBeVisible()
+    expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeDisabled()
+    fireEvent.submit(screen.getByLabelText('مبلغ (تومان)').closest('form')!)
+    expect(api.post).not.toHaveBeenCalled()
+})
+
 test('creates a two-party commission with independent introductions and expert share', async () => {
     show();fireEvent.click(await screen.findByRole('button', {name: 'ثبت کمیسیون'}))
     input('شرح', 'کمیسیون قرارداد');input('نام مالک / فروشنده', 'مالک تازه');input('موبایل مالک / فروشنده', '09120000011')
