@@ -9,9 +9,10 @@ export type ReferralResult = {results: Referral[]; total_results: number; page_s
 export const referralStatuses = [
     ['pending', 'در انتظار پاسخ'], ['accepted', 'پذیرفته‌شده'], ['market', 'بازار املاک ملکینو'],
     ['rejected', 'ردشده'], ['expired', 'مهلت پایان‌یافته'],
+    ['cancelled', 'لغوشده'],
 ]
 export const referralColors: Record<string, 'warning' | 'success' | 'primary' | 'error' | 'default'> = {
-    pending: 'warning', accepted: 'success', market: 'primary', rejected: 'error', expired: 'default',
+    pending: 'warning', accepted: 'success', market: 'primary', rejected: 'error', expired: 'default', cancelled: 'default',
 }
 export const referralStatus = (status: string) => referralStatuses.find(([key]) => key === status)?.[1] || 'وضعیت نامشخص'
 export const referralLocation = (row: Referral) => ['province', 'city', 'district', 'neighborhood']
@@ -31,4 +32,5 @@ export function referralDeadline(row: Referral, now: number) {
 export const referralEvents: Record<string, string> = {
     'routing.assigned': 'پرونده به کارشناس ارجاع شد', 'routing.market': 'پرونده به بازار املاک رسید',
     'routing.responded': 'پاسخ ارجاع ثبت شد', 'routing.expired': 'مهلت پاسخ پایان یافت',
+    'routing.cancelled': 'ارجاع به علت بسته‌شدن درخواست لغو شد',
 }

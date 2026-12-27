@@ -87,6 +87,22 @@ test('ordinary owners can follow their referrals without response actions', asyn
     expect(screen.queryByRole('button', {name: 'ارجاع به کارشناس دیگر'})).toBeNull()
 })
 
+test.each(['expert', 'superadmin'])('a closed request shows cancelled history without response or rerouting actions for %s', async role => {
+    ;(api.get as jest.Mock).mockResolvedValue(envelope({results: [{
+        ...row, property_kind: 'request', status: 'cancelled', can_accept: false, expires_at: null,
+        history: [{event: 'routing.cancelled', actor_id: 20, created_at: row.created_at}],
+    }], total_results: 1}))
+    show(role)
+    expect(await screen.findByText('لغوشده')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', {name: 'جزئیات ارجاع'}))
+    const dialog = screen.getByRole('dialog', {name: /جزئیات ارجاع/})
+    expect(within(dialog).getByText('ارجاع به علت بسته‌شدن درخواست لغو شد')).toBeVisible()
+    expect(screen.queryByRole('button', {name: 'پذیرش پرونده'})).toBeNull()
+    expect(screen.queryByRole('button', {name: 'رد و ارجاع بعدی'})).toBeNull()
+    expect(screen.queryByRole('button', {name: 'ارجاع به کارشناس دیگر'})).toBeNull()
+    expect(api.post).not.toHaveBeenCalled()
+})
+
 test('market offices have acceptance but not expert rejection', async () => {
     ;(api.get as jest.Mock).mockResolvedValue(envelope({results: [{...row, status: 'market', expires_at: null}], total_results: 1}))
     show('agency')

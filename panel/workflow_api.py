@@ -27,7 +27,7 @@ from .settings_models import PanelSettings
 from .workflow_services import (workspaces,workspace,audit,feature,dispatch,respond,policy,ROUTING_DEFAULTS,
     EXPERT_PERMISSION_DEFAULTS,expert_permissions,market_office_for,market_offices,record_feature,require_expert_permission,touch_contact,dispatch_visit,respond_visit,
     visit_office_id,calculate_visit_commission)
-from .property_api import scope,serialize as property_serialize,validate_payload,normalize,require_estate_write,property_contact,property_responsible_user,require_file_fields
+from .property_api import scope,serialize as property_serialize,validate_payload,normalize,require_estate_write,property_contact,property_responsible_user,require_file_fields,request_is_closed
 from .public_api import public_serialize,public_rows,ACTIVE_BOOKINGS
 from .finance_api import money
 from .workflow_pagination import filtered,paginate
@@ -196,13 +196,17 @@ def referral_scope(user):
         return qs.filter(visible)
     if user.role == 'expert':
         return qs.filter(Q(property_id__in=scope(user).values('pk')) |
-                         Q(expert=user, status='pending'))
+                         Q(expert=user, status__in=('pending', 'cancelled')))
     return qs.filter(property_id__in=scope(user).values('pk'))
 
 
 def referral_json(ref, user, *, market_reviewer=False):
     data = ref.property.data
-    market = ref.status == 'market'
+    closed = request_is_closed(ref.property)
+    # Older closed requests may still have an outstanding stored offer.
+    # Derive its inactive presentation without mutating records on a GET.
+    status = 'cancelled' if closed and ref.status in ('pending', 'market') else ref.status
+    market = status == 'market'
     office = ref.property.office
     return {
         'id': ref.pk, 'property_id': ref.property_id, 'property_kind': ref.property.kind,
@@ -210,14 +214,14 @@ def referral_json(ref, user, *, market_reviewer=False):
         'location': {key: data.get(key) for key in ('province', 'city', 'district', 'neighborhood')},
         'contract_type': data.get('contractType'),
         'property_type': data.get('propertyType'),
-        'can_open_property': ref.status not in ('pending','market') or ref.property.created_by_id == user.pk or is_superadmin(user),
-        'can_accept': not ref.property.archived_at and (
-            market and market_reviewer or ref.status == 'pending' and ref.expert_id == user.pk and user.role == 'expert'
+        'can_open_property': status not in ('pending','market','cancelled') or ref.property.created_by_id == user.pk or is_superadmin(user),
+        'can_accept': not ref.property.archived_at and not closed and (
+            market and market_reviewer or status == 'pending' and ref.expert_id == user.pk and user.role == 'expert'
         ),
         'expert_id': ref.expert_id,
         'expert_name': ref.expert.full_name if ref.expert else 'بازار املاک ملکینو',
         'office_name': (getattr(getattr(office,'agency_profile',None),'agency_name','') or office.full_name) if office else '',
-        'status': ref.status, 'expires_at': ref.expires_at.isoformat() if ref.expires_at else None,
+        'status': status, 'expires_at': ref.expires_at.isoformat() if ref.expires_at and status != 'cancelled' else None,
         'attempt': ref.attempt, 'created_at': ref.created_at.isoformat(),
         'history': [{'event': e.event, 'actor_id': e.actor_id, 'created_at': e.created_at.isoformat()}
                     for e in ref.property.workflow_events.all()[:100]],
@@ -265,8 +269,10 @@ class AssignmentReferView(APIView):
         feature('assignments', request.user)
         if not is_superadmin(request.user):raise PermissionDenied('ارجاع دستی فقط برای سوپرادمین مجاز است.')
         ref=get_object_or_404(PropertyReferral,pk=pk)
-        PropertyRecord.objects.select_for_update(of=('self',)).get(pk=ref.property_id)
+        row = PropertyRecord.objects.select_for_update(of=('self',)).get(pk=ref.property_id)
         ref=PropertyReferral.objects.select_for_update(of=('self',)).get(pk=pk)
+        if request_is_closed(row):
+            raise ValidationError('این درخواست بسته شده است و امکان ارجاع مجدد ندارد.')
         if ref.status=='accepted':raise ValidationError('ارجاع پذیرفته‌شده بدون بررسی پرونده قابل انتقال نیست.')
         if ref.status in ('pending','market'):ref.status='rejected';ref.save(update_fields=['status','updated_at'])
         expert=get_object_or_404(User,pk=ident(request.data.get('expert_id')),role='expert',is_active=True)
