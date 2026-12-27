@@ -438,11 +438,13 @@ def slot_overlaps(expert_id, start, end, exclude=None):
 class VisitSlotsView(APIView):
     permission_classes=[IsAuthenticated]
     def get(self,request):
-        feature('visits', request.user);qs=VisitSlot.objects.filter(active=True,is_public=True,starts_at__gt=timezone.now()).select_related('property')
+        feature('visits', request.user);qs=VisitSlot.objects.filter(active=True,is_public=True,starts_at__gt=timezone.now(),property__kind='file',property__archived_at__isnull=True).select_related('property')
         if request.query_params.get('property_id'):
             row=view_property(request.user,ident(request.query_params['property_id']));qs=qs.filter(property=row)
         elif not is_superadmin(request.user):qs=qs.filter(Q(property__publication_state='published')|Q(expert=request.user))
-        return envelope(results(qs,slot_json,request))
+        response = envelope(results(qs,slot_json,request))
+        response['Cache-Control'] = 'no-store'
+        return response
     @transaction.atomic
     def post(self,request):
         feature('visits', request.user);row=get_object_or_404(PropertyRecord.objects.select_for_update(of=('self',)),pk=ident(request.data.get('property_id')),kind='file',archived_at=None);can_manage(request.user,row)

@@ -7,8 +7,13 @@ const dayKey=(value:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Teh
 const datePart=(value:string,options:Intl.DateTimeFormatOptions)=>new Date(value).toLocaleDateString('fa-IR-u-ca-persian',{...options,timeZone:'Asia/Tehran'})
 const time=(value:string)=>new Date(value).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tehran'})
 
+export const bookableVisitSlots=(slots:WorkflowRow[],now=Date.now())=>slots.filter(row=>
+ Number(row.available)>0 && row.active!==false && !row.archived &&
+ +new Date(row.starts_at)>now && +new Date(row.ends_at)>+new Date(row.starts_at)
+)
+
 export function VisitSlotCalendar({slots,value,onChange}:{slots:WorkflowRow[];value:string|number;onChange:(id:string)=>void}){
- const available=slots.filter(row=>Number(row.available)>0).sort((a,b)=>+new Date(a.starts_at)-+new Date(b.starts_at))
+ const available=bookableVisitSlots(slots).sort((a,b)=>+new Date(a.starts_at)-+new Date(b.starts_at))
  const selected=available.find(row=>String(row.id)===String(value))
  const activeKey=selected?dayKey(selected.starts_at):available[0]?dayKey(available[0].starts_at):''
  const days=Array.from(new Map(available.map(row=>[dayKey(row.starts_at),row])).entries())
