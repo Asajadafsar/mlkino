@@ -634,6 +634,9 @@ class OffersView(APIView):
                 qs = qs.filter(Q(property_id__in=visible_properties) | Q(request_id__in=visible_properties))
             else:
                 qs = qs.filter(Q(created_by=user) | Q(request__created_by=user) | Q(request__assigned_expert=user))
+        request_id = request.query_params.get('request_id')
+        if request_id is not None:
+            qs = qs.filter(request_id=ident(request_id))
         return envelope(results(qs,lambda r:{'id':r.pk,'request_id':r.request_id,'property_id':r.property_id,'message':r.message,'created_by':r.created_by_id,'created_at':r.created_at.isoformat(),'property':public_serialize(r.property, request)},request))
     def post(self,request):
         feature('offers');target=get_object_or_404(public_rows(),pk=ident(request.data.get('request_id')),kind='request')

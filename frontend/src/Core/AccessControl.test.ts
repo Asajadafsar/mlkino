@@ -1,4 +1,4 @@
-import {canAccessUserRoute, canCreatePropertyFile, canCreatePropertyRequest} from './AccessControl'
+import {canAccessUserRoute, canCreatePropertyFile, canCreatePropertyRequest, canCreateFollowUp} from './AccessControl'
 import {UserRole} from '../redux/RoleSlice'
 
 test.each(['/users', '/users/user', '/users/agencies/42', '/users/super-users/create', '/users/expert/42'])('superadmin can manage %s', path => {
@@ -64,4 +64,17 @@ test('expert request permissions do not affect file or read access', () => {
 test('disabled request creation is independent of the file creation feature', () => {
     expect(canCreatePropertyRequest(UserRole.USER, undefined, {requests: false})).toBe(false)
     expect(canCreatePropertyRequest(UserRole.USER, undefined, {files: false, fileCreation: false})).toBe(true)
+})
+
+
+test.each([[UserRole.SUPERADMIN, true], [UserRole.AGENCY, true], [UserRole.EXPERT, true], [UserRole.USER, false], [null, false]])('follow-up creation honors role %s', (role, expected) => {
+    expect(canCreateFollowUp(role as UserRole | null)).toBe(expected)
+})
+test('follow-up creation honors expert permissions and feature availability', () => {
+    expect(canCreateFollowUp(UserRole.EXPERT, {can_manage_followups: false})).toBe(false)
+    expect(canCreateFollowUp(UserRole.AGENCY, {can_manage_followups: false})).toBe(true)
+    expect(canCreateFollowUp(UserRole.EXPERT, {can_manage_followups: true})).toBe(true)
+    for (const role of [UserRole.SUPERADMIN, UserRole.AGENCY, UserRole.EXPERT]) {
+        expect(canCreateFollowUp(role, undefined, {'follow-ups': false})).toBe(false)
+    }
 })
