@@ -13,6 +13,16 @@ difference is allowed when all requirements and their runtime dependencies
 are already satisfied. Missing or conflicting packages stop deployment;
 the live venv and both releases' manifests are preserved.
 
+Manual releases default to `MLKINO_PRESERVE_LIVE_STATE=1`. This skips SMS/TURN
+and referral timer provisioning and the office-role backfill. The migration
+controller also rejects the exceptional national-code uniqueness change in
+this mode; it needs a separate maintenance review. The previous release and
+runtime paths are recorded under `/var/backups/mlkino/manual-<sha>.*` before
+building. Roll back with `MLKINO_PRESERVE_LIVE_STATE=1
+/usr/local/libexec/mlkino-deploy --rollback`; a legacy SMS protocol transition
+stops for review instead of changing the environment file. Use mode `0` only
+for separately reviewed auxiliary provisioning.
+
 The pipeline targets the **single-domain** configuration documented in
 [the previous release](../../docs/auth-profile-release-20261117.md) and
 [the service and Nginx files](../single-domain/). It expects Debian 12 x64,

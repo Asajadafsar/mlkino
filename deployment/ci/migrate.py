@@ -55,6 +55,8 @@ def allowed_operation(operation):
 
 
 def allowed_identity_index_change(migration, operation, state):
+    if os.environ.get("MLKINO_PRESERVE_LIVE_STATE") == "1":
+        return False
     if (migration.app_label, migration.name) != ('accounts', '0023_allow_verified_shared_national_code'):
         return False
     if type(operation) is not migrations.AlterField or (operation.model_name, operation.name) != ('user', 'national_code'):
