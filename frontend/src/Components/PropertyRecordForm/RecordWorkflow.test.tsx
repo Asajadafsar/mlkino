@@ -39,6 +39,26 @@ beforeEach(() => {
     URL.revokeObjectURL = jest.fn()
 })
 
+describe('purchase request registration', () => {
+    test.each(['expert', 'user'])('%s selects purchase and submits the buyer with the API transaction value', async role => {
+        render(<Form mode="request" role={role} overrides={{contractType: '', customerName: 'متقاضی خرید', customerPhone: '09120000789'}}/>)
+        expect(screen.queryByRole('button', {name: 'فروش', exact: true})).not.toBeInTheDocument()
+        expect(screen.getAllByText('خرید یا رهن و اجاره').length).toBeGreaterThan(0)
+        fireEvent.click(screen.getByRole('button', {name: 'خرید', exact: true}))
+        jump('اطلاعات متقاضی')
+        expect(screen.getByRole('textbox', {name: 'نام و نام خانوادگی خریدار'})).toHaveValue('متقاضی خرید')
+        jump('مرور و ثبت')
+        expect(screen.getByText('خرید', {selector: 'dd'})).toBeVisible()
+        expect(screen.queryByText('فروش', {selector: 'dd'})).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', {name: role === 'user' ? 'ارسال برای بررسی' : 'ثبت درخواست', exact: true}))
+        await waitFor(() => expect(DataProvider.post).toHaveBeenCalledWith('requests/', {data: expect.objectContaining({
+            contractType: 'فروش', customerName: 'متقاضی خرید', customerPhone: '09120000789',
+            ...(role === 'user' ? {publicationStatus: 'pending'} : {}),
+        })}))
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(role === 'user' ? '/assignments' : '/requests'))
+    })
+})
+
 describe('BUG-11 requested budget ranges', () => {
     test.each([
         ['agency', 'فروش', 'totalPrice', 'قیمت کل'], ['expert', 'فروش', 'totalPrice', 'قیمت کل'], ['user', 'فروش', 'totalPrice', 'قیمت کل'],

@@ -127,7 +127,7 @@ export function PropertyRecordForm({property, setProperty, resource, mode = 'fil
     const quickSave = editMode && !last && Boolean(submission)
     const content = () => {
         switch (current.id) {
-            case 'contract': return <TypeGate workflow value={property.contractType} hint={contractField?.hint}
+            case 'contract': return <TypeGate workflow request={mode === 'request'} value={property.contractType} hint={contractField?.hint}
                 title={contractField?.label || (mode === 'request' ? 'نوع درخواست را انتخاب کنید' : 'نوع فایل را انتخاب کنید')} onSelect={chooseContract}/>
             case 'base': return <BaseStep {...stepProps} mode={mode} editMode={editMode}/>
             case 'financial': return <FinancialStep {...stepProps} mode={mode}/>

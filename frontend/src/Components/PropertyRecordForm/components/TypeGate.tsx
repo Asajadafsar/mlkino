@@ -52,14 +52,18 @@ export function TypeGate({
     hint,
     onSelect,
     workflow = false,
+    request = false,
 }: {
     value: string
     title: string
     hint?: string
     onSelect: (value: string) => void
     workflow?: boolean
+    request?: boolean
 }) {
-    if (workflow) return <div className="record-contract-step"><Typography fontWeight={700}>{title}</Typography><Typography color="text.secondary" fontSize={13}>{hint || 'نوع معامله را انتخاب کنید تا اطلاعات متناسب با آن نمایش داده شود.'}</Typography><div className="record-type-choices" role="group" aria-label="انتخاب نوع معامله">{GATE_OPTIONS.map(({value: optionValue,title:optionTitle,Icon})=><Button type="button" key={optionValue} className={'record-contract-option'+(value===optionValue?' is-selected':'')} aria-label={optionTitle} aria-pressed={value===optionValue} onClick={()=>onSelect(optionValue)}><span className="record-contract-icon"><Icon/></span><strong>{optionTitle}</strong><small>{optionValue==='فروش'?'قیمت و مشخصات خرید و فروش':'مبالغ رهن و اجاره و شرایط سکونت'}</small><span className="record-contract-check">{value===optionValue&&<CheckRoundedIcon/>}</span></Button>)}</div></div>
+    // The API uses the same transaction value for a sale listing and a purchase request.
+    const options = GATE_OPTIONS.map(option => ({...option, title: request && option.value === 'فروش' ? 'خرید' : option.title}))
+    if (workflow) return <div className="record-contract-step"><Typography fontWeight={700}>{title}</Typography><Typography color="text.secondary" fontSize={13}>{hint || 'نوع معامله را انتخاب کنید تا اطلاعات متناسب با آن نمایش داده شود.'}</Typography><div className="record-type-choices" role="group" aria-label="انتخاب نوع معامله">{options.map(({value: optionValue,title:optionTitle,Icon})=><Button type="button" key={optionValue} className={'record-contract-option'+(value===optionValue?' is-selected':'')} aria-label={optionTitle} aria-pressed={value===optionValue} onClick={()=>onSelect(optionValue)}><span className="record-contract-icon"><Icon/></span><strong>{optionTitle}</strong><small>{optionValue==='فروش'?(request?'بودجه و مشخصات ملک موردنظر خریدار':'قیمت و مشخصات ملک برای فروش'):'مبالغ رهن و اجاره و شرایط سکونت'}</small><span className="record-contract-check">{value===optionValue&&<CheckRoundedIcon/>}</span></Button>)}</div></div>
     return (
         <Stack spacing={4} alignItems="center" sx={{py: {xs: 4, sm: 7}}}>
             <Typography
@@ -76,7 +80,7 @@ export function TypeGate({
                 spacing={2.5}
                 sx={{width: '100%', maxWidth: 520}}
             >
-                {GATE_OPTIONS.map(({value: optionValue, title: optionTitle, Icon}, index) => {
+                {options.map(({value: optionValue, title: optionTitle, Icon}, index) => {
                     const isSelected = value === optionValue
 
                     return (
