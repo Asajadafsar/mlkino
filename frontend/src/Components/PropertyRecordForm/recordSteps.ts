@@ -4,7 +4,7 @@ export type RecordStep = {id: RecordStepId; title: string; hint: string; section
 export function recordSteps(mode: 'file' | 'request', hideContract: boolean): RecordStep[] {
     const request = mode === 'request'
     return [
-        ...(!hideContract ? [{id: 'contract' as const, title: 'نوع معامله', hint: 'فروش یا رهن و اجاره'}] : []),
+        ...(!hideContract ? [{id: 'contract' as const, title: 'نوع معامله', hint: request ? 'خرید یا رهن و اجاره' : 'فروش یا رهن و اجاره'}] : []),
         {id: 'base', title: 'مشخصات و موقعیت', hint: 'نوع ملک و محدوده جغرافیایی', section: 'base'},
         {id: 'financial', title: request ? 'متراژ و بودجه' : 'اطلاعات مالی', hint: request ? 'بازه متراژ و بودجه موردنظر' : 'متراژ، قیمت و شرایط پرداخت', section: 'financial'},
         ...(!request ? [{id: 'owner' as const, title: 'اطلاعات مالک', hint: 'مشخصات مالک یا موجر'}] : []),

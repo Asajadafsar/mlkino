@@ -23,7 +23,8 @@ test.each([
 ] as const)('going back in the %s form preserves the draft', async (mode, last, previous) => {
  ;(api.get as jest.Mock).mockResolvedValue({data:{data:{results:[]}}})
  render(<ListingForm mode={mode}/>)
- fireEvent.click(screen.getByRole('button',{name:'فروش',exact:true}))
+ const transaction = mode === 'request' ? 'خرید' : 'فروش'
+ fireEvent.click(screen.getByRole('button',{name:transaction,exact:true}))
  fireEvent.click(screen.getByRole('button',{name:new RegExp('^مرحله.*'+last)}))
  fireEvent.change(screen.getByRole('textbox',{name:'توضیحات'}),{target:{value:'یادداشت آزمایشی'}})
  fireEvent.click(screen.getByRole('button',{name:'بازگشت به مرحلهٔ قبل'}))
@@ -32,8 +33,8 @@ test.each([
  expect(screen.getByRole('textbox',{name:'توضیحات'})).toHaveValue('یادداشت آزمایشی')
  fireEvent.click(screen.getByRole('button',{name:/^مرحله.*مشخصات و موقعیت/}))
  fireEvent.click(screen.getByRole('button',{name:'بازگشت به مرحلهٔ قبل'}))
- expect(screen.getByRole('button',{name:'فروش',exact:true})).toBeVisible()
- fireEvent.click(screen.getByRole('button',{name:'فروش',exact:true}))
+ expect(screen.getByRole('button',{name:transaction,exact:true})).toBeVisible()
+ fireEvent.click(screen.getByRole('button',{name:transaction,exact:true}))
  fireEvent.click(screen.getByRole('button',{name:new RegExp('^مرحله.*'+last)}))
  expect(screen.getByRole('textbox',{name:'توضیحات'})).toHaveValue('یادداشت آزمایشی')
 })

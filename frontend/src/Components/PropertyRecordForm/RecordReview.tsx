@@ -39,7 +39,7 @@ export function RecordReview({property, mode, onEdit, customFields}: {
     }, [property.images])
     const groups: {id: RecordStepId; title: string; rows: [string, string, unknown][]}[] = [
         {id: 'base', title: 'مشخصات و موقعیت', rows: [
-            ['propertyType', 'نوع ملک', property.propertyType], ['contractType', 'نوع معامله', property.contractType],
+            ['propertyType', 'نوع ملک', property.propertyType], ['contractType', 'نوع معامله', request && property.contractType === 'فروش' ? 'خرید' : property.contractType],
             ['province', 'استان', property.province], ['county', 'شهرستان', property.county], ['city', 'شهر', property.city],
             ['district', 'منطقه', property.district], ['neighborhood', 'محله', property.neighborhood],
             ['landUse','کاربری زمین',property.landUse], ['priority','سطح درخواست',property.priority], ['status','وضعیت ملک',property.status],
