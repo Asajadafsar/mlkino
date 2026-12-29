@@ -87,6 +87,7 @@ import axios from 'axios'
 import { LogsEdit } from '../Logs/Edit/LogsEdit'
 
 const ProfessionalReviewQueue=lazy(()=>import('../Profile/ProfessionalReviewQueue'))
+const MyAnnouncements=lazy(()=>import('../Announcement/MyAnnouncements'))
 const Onboarding=lazy(()=>import('../Onboarding/Onboarding'))
 const PlansList=lazy(()=>import('../Plans/PlansList'))
 const PlanEditor=lazy(()=>import('../Plans/PlanEditor'))
@@ -253,7 +254,7 @@ export function Home(props) {
                         !['/role-applications', '/users/expert/collaboration', '/my-announcements', '/profile'].includes(location.pathname)
                         ? <Button sx={{mt: 2}} component={Link} to="/role-applications?request=expert">درخواست همکاری با دفتر جدید</Button>
                         : <Suspense fallback={<PanelLoading label="در حال بارگذاری صفحه"/>}><Routes key={location.pathname}>
-                        <Route path="my-announcements" element={<Navigate to="/profile?tab=notifications" replace/>}/>
+                        <Route path="my-announcements" element={<MyAnnouncements/>}/>
                         <Route path="profile-review" element={<ProfessionalReviewQueue/>}/>
                         <Route path="role-applications" element={<Onboarding/>}/>
                         <Route path="users/expert/collaboration" element={<Onboarding/>}/>
