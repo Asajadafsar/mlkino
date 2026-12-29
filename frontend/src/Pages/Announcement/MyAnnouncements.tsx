@@ -18,7 +18,7 @@ type Notice = {id: number; title: string; body: string; link: string; created_at
 type Notices = {results: Notice[]; unread_count: number}
 
 function noticeLink(value: string) {
-    if (!value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u0020]/.test(value)) return null
+    if (!value.startsWith('/') || value.startsWith('//') || Array.from(value).some(char => char === '\\' || char.charCodeAt(0) <= 32)) return null
     const path = value.replace(/^\/panel(?=\/|[?#]|$)/, '') || '/'
     return path.startsWith('//') ? null : path.startsWith('/') ? path : '/' + path
 }

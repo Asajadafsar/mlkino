@@ -87,7 +87,7 @@ test('hides removed sections and rejects unsafe links while normalizing panel li
     ;(api.get as jest.Mock).mockResolvedValue(data([
         {...notice, id: 1, link: '/panel/role-applications?request=expert'},
         {...notice, id: 2, title: 'بخش حذف‌شده', link: '/panel/seller-requests/1'},
-        ...['javascript:alert(1)', '//example.invalid', '/panel//example.invalid', '/\\example.invalid'].map((link, index) => ({...notice, id: 3 + index, link})),
+        ...['javascript:alert(1)', '//example.invalid', '/panel//example.invalid', '/\\example.invalid', '/\nrole-applications', '/\u0000role-applications'].map((link, index) => ({...notice, id: 3 + index, link})),
     ]))
     render(<Page/>)
     const link = await screen.findByRole('link', {name: 'مشاهدهٔ جزئیات'})
