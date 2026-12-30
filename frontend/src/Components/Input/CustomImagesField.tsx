@@ -32,6 +32,11 @@ export function CustomImagesField({
             setError('حداکثر ۱۵ تصویر، هرکدام تا ۵ مگابایت، قابل ثبت است.')
             return
         }
+        const totalBytes = [...images, ...selected].reduce((total, image) => total + (image instanceof File ? image.size : 0), 0)
+        if (totalBytes > 40 * 1024 * 1024) {
+            setError('حجم مجموع تصاویر جدید باید حداکثر ۴۰ مگابایت باشد.')
+            return
+        }
         setError('')
         setData((prev: any) => ({...prev, [name]: [...images, ...selected]}))
     }
@@ -44,6 +49,7 @@ export function CustomImagesField({
     return (
         <Stack spacing={1.5}>
             <Typography variant="subtitle2">{label}</Typography>
+            <Typography variant="caption" color="text.secondary">حداکثر ۱۵ تصویر، هر تصویر تا ۵ مگابایت و مجموع تصاویر جدید تا ۴۰ مگابایت.</Typography>
 
             <Button
                 component="label"

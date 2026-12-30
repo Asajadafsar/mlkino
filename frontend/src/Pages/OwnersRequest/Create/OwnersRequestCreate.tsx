@@ -2,7 +2,7 @@ import {type Dispatch, type SetStateAction, useContext, useRef, useState} from '
 import {useNavigate} from 'react-router-dom'
 import {Alert} from '@mui/material'
 import {PropertyRecordForm} from '../../../Components/PropertyRecordForm'
-import {recordPayload} from '../../../Components/PropertyRecordForm/payload'
+import {recordPayload, RECORD_UPLOAD_TIMEOUT} from '../../../Components/PropertyRecordForm/payload'
 import api from '../../../Core/Request'
 import {CurrentUserContext} from '../../../Core/CurrentUser'
 import {usePanelSettings} from '../../../Core/PanelSettingsContext'
@@ -20,8 +20,13 @@ export function OwnersRequestCreate({data,setData}: {data:any;setData:Dispatch<S
         pending.current=true;setBusy(true);setError('')
         try {
             const payload=recordPayload({...property,requesterType:'owner',publicationStatus:draft?'draft':'pending'})
-            const response=savedId?await api.patch(`files/${savedId}/`,payload):await api.post('workflows/owner-submissions/',payload)
-            setSavedId(response.data.data.id);setNotice(draft?'پیش‌نویس روی حساب شما ذخیره شد.':'ملک برای بررسی ثبت شد.')
+            const response=payload instanceof FormData
+                ? savedId?await api.patch(`files/${savedId}/`,payload,{timeout:RECORD_UPLOAD_TIMEOUT}):await api.post('workflows/owner-submissions/',payload,{timeout:RECORD_UPLOAD_TIMEOUT})
+                : savedId?await api.patch(`files/${savedId}/`,payload):await api.post('workflows/owner-submissions/',payload)
+            const saved=response.data.data
+            setSavedId(saved.id)
+            setData(previous=>({...previous,...saved}))
+            setNotice(draft?'پیش‌نویس روی حساب شما ذخیره شد.':'ملک برای بررسی ثبت شد.')
             if(!draft)navigate(settings.features.assignments !== false ? '/assignments' : '/files')
         }catch(reason){setError(workflowError(reason))}finally{pending.current=false;setBusy(false)}
     }

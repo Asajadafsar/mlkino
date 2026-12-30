@@ -145,7 +145,7 @@ class GeocodeView(APIView):
     throttle_classes=[GeoThrottle]
     def post(self,request):
         parts=[str(request.data.get(k) or '').strip() for k in ('province','city','address')]
-        if not parts[-1] or any(len(p)>1000 for p in parts):return envelope(message='نشانی دفتر را تکمیل کنید.',code=400)
+        if not parts[-1] or any(len(p)>1000 for p in parts):return envelope(message='نشانی را کامل و معتبر وارد کنید.',code=400)
         query='، '.join(dict.fromkeys(p for p in parts if p));key='mlkino:geocode:'+hashlib.sha256(query.encode()).hexdigest()
         result=cache.get(key)
         if result:return envelope(result)
@@ -153,12 +153,12 @@ class GeocodeView(APIView):
             response=requests.get(getattr(settings,'MLKINO_GEOCODER_URL','https://photon.komoot.io/api/'),params={'q':query,'limit':3,'bbox':'44,25,63.5,40'},headers={'User-Agent':'Melkino/1.0 (+https://panel.mlkino.com)'},timeout=12)
             response.raise_for_status();features=response.json().get('features',[])
             valid=[f for f in features if 44<=f['geometry']['coordinates'][0]<=63.5 and 25<=f['geometry']['coordinates'][1]<=40]
-            if not valid:return envelope(message='نشانی دقیق روی نقشه پیدا نشد؛ محل دفتر را با لمس نقشه مشخص کنید.',code=404)
+            if not valid:return envelope(message='نشانی دقیق روی نقشه پیدا نشد؛ نقطهٔ موردنظر را با لمس نقشه مشخص کنید.',code=404)
             feature=valid[0];lon,lat=feature['geometry']['coordinates'];properties=feature.get('properties',{})
             exact=bool(properties.get('housenumber'))
             result={'latitude':lat,'longitude':lon,'accuracy':'building' if exact else 'approximate','label':properties.get('name',query),'source':'OpenStreetMap / Photon','needs_confirmation':not exact}
             cache.set(key,result,86400*7);return envelope(result)
-        except (requests.RequestException,ValueError,KeyError,TypeError):return envelope(message='مکان‌یابی خودکار در دسترس نیست؛ با لمس نقشه محل دفتر را انتخاب کنید.',code=503)
+        except (requests.RequestException,ValueError,KeyError,TypeError):return envelope(message='مکان‌یابی خودکار در دسترس نیست؛ نقطهٔ موردنظر را با لمس نقشه انتخاب کنید.',code=503)
 
 class MapTileView(APIView):
     permission_classes=[IsAuthenticated]
