@@ -14,6 +14,7 @@ from .geography_api import IranLocationsView, GeocodeView, MapTileView
 from .property_api import PropertyListView, PropertyDetailView
 from .call_config import CallConfigView
 from .sms_api import SmsMonitoringView
+from .promotion_api import FeaturedPolicyView, PropertyPromotionView, PropertyPromotionCheckout, PropertyPromotionCallback
 
 from .divar_api import (DivarAssetsView, DivarCallbackView, DivarConnectionView, DivarCopyView,
                         DivarListingDetailView, DivarListingView, DivarOperationView)
@@ -27,6 +28,10 @@ app_name = "panel"
 from .settings_api import PanelAppearanceView
 
 urlpatterns = [
+    path('featured-policy/', FeaturedPolicyView.as_view()),
+    path('files/<int:pk>/featured/', PropertyPromotionView.as_view()),
+    path('files/<int:pk>/featured/checkout/', PropertyPromotionCheckout.as_view()),
+    path('featured-payments/<uuid:order>/callback/', PropertyPromotionCallback.as_view(), name='featured-payment-callback'),
     path('advertisements/', DivarListingView.as_view()),
     path('advertisements/connection/', DivarConnectionView.as_view()),
     path('advertisements/connection/callback/', DivarCallbackView.as_view()),

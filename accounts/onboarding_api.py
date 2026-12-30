@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 import os
 import secrets
 
@@ -302,6 +303,7 @@ class Applications(APIView):
         records = RoleApplication.objects.select_related('applicant__agency_profile', 'office__agency_profile')
         incoming = records.none()
         subscription = None
+        from panel.property_promotions import office_featured_ids, weekly_quota
         plans = catalog()
         admin = is_superadmin(user)
         if admin:
@@ -314,9 +316,9 @@ class Applications(APIView):
             subscription = {'office_name': profile.agency_name if profile else user.full_name,
                             'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
                             'code': sub.collaboration_code, 'tier': sub.tier, 'active_tier': code_for(plan['id']), 'paid_until': sub.paid_until,
-                            'promoted_files': list(sub.promoted_files.values_list('id', flat=True)),
-                            'promotion_limit': promotion_limit(plan, plans),
-                            'ai_entitled': bool(entitlement(plan, 'ai_copy', data=plans)),
+                            'promoted_files': office_featured_ids(user),
+                            'promotion_limit': max(3, promotion_limit(plan, plans)),
+                            **weekly_quota(user), 'ai_entitled': bool(entitlement(plan, 'ai_copy', data=plans)),
                             'ai_available': bool(os.environ.get('OPENAI_API_KEY') and os.environ.get('MLKINO_AD_COPY_MODEL'))}
         managed = getattr(request._request, 'impersonation_session', None) is not None
         office_active = user.role == User.Role.AGENCY and active_offices().filter(pk=user.pk).exists()
@@ -369,7 +371,7 @@ class Applications(APIView):
             ).select_related('office__agency_profile').order_by('reopen_requested_at')[:100]] if admin and not managed else [],
             'plans': [{
                 'id': code_for(plan['id']), 'label': plan['name'], 'price': plan['monthly_price'],
-                'promotions': promotion_limit(plan, plans), 'ai_copy': bool(entitlement(plan, 'ai_copy', data=plans)),
+                'promotions': max(3, promotion_limit(plan, plans)), 'ai_copy': bool(entitlement(plan, 'ai_copy', data=plans)),
                 'color': plan['color'], 'description': plan['description'], 'accesses': plan['accesses'],
                 'features': [cap['name'] for cap in plans['capabilities'] if cap['is_active']
                              and entitlement(plan, cap['code'], data=plans)],
@@ -683,28 +685,15 @@ class OfficePromotions(APIView):
         files = PropertyRecord.objects.filter(office=request.user, kind='file', publication_state='published', archived_at=None)
         return Response([{'id': row.pk, 'title': row.data.get('title') or str(row.pk)} for row in files[:200]])
 
-    @transaction.atomic
     def post(self, request):
-        if active_impersonation(request):
+        from panel.property_promotions import effective_featured, office_featured_ids, set_featured, weekly_quota
+        if active_impersonation(request) or not active_offices().filter(pk=request.user.pk).exists():
             raise PermissionDenied()
-        if not active_offices().filter(pk=request.user.pk).exists():
-            raise PermissionDenied()
-        sub = OfficeSubscription.objects.select_for_update().filter(office=request.user).first()
-        plans = catalog()
-        limit = promotion_limit(effective_plan(sub, plans), plans)
-        if not sub or not limit:
-            raise PermissionDenied('ویژه‌کردن فایل در پلن فعال دفتر در دسترس نیست.')
         file_id = serializers.IntegerField(min_value=1).run_validation(request.data.get('file_id'))
-        row = PropertyRecord.objects.filter(office=request.user, kind='file', publication_state='published', archived_at=None, pk=file_id).first()
-        if not row:
-            raise NotFound()
-        if sub.promoted_files.filter(pk=row.pk).exists():
-            sub.promoted_files.remove(row)
-        else:
-            if sub.promoted_files.filter(office=request.user, publication_state='published', archived_at=None).count() >= limit:
-                raise ValidationError('سقف فایل‌های ویژهٔ پلن پر شده است.')
-            sub.promoted_files.add(row)
-        return Response({'promoted_files': list(sub.promoted_files.values_list('id', flat=True))})
+        row = get_object_or_404(PropertyRecord, pk=file_id, office=request.user, kind='file')
+        # The old onboarding endpoint uses exactly the same authorization/ledger.
+        set_featured(request.user, file_id, not effective_featured(row))
+        return Response({'promoted_files': office_featured_ids(request.user), **weekly_quota(request.user)})
 
 
 class DiamondCopyThrottle(UserRateThrottle):

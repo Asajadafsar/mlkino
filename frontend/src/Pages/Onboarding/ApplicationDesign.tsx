@@ -84,7 +84,7 @@ export function PlanComparison({plans}: {plans: Plan[]; active?: string}) {
     const features = Array.from(new Set(plans.flatMap(plan => plan.features || [])))
     return <div className="application-comparison-scroll"><table><caption>مقایسه امکانات پلن‌ها</caption><thead><tr><th>امکانات</th>{plans.map(plan => <th key={plan.id} className={'plan-' + plan.id}>{planLabel(plan)}</th>)}</tr></thead><tbody>
         {features.map(feature => <tr key={feature}><th>{feature}</th>{plans.map(plan => <td key={plan.id}>{plan.features?.includes(feature) ? <CheckCircleOutline aria-label="دارد" className="feature-enabled"/> : <LockOutlined aria-label="ندارد"/>}</td>)}</tr>)}
-        <tr><th>فایل ویژه هم‌زمان</th>{plans.map(plan => <td key={plan.id}>{number(plan.promotions)}</td>)}</tr>
+        <tr><th>سهمیه فایل ویژه در هفته</th>{plans.map(plan => <td key={plan.id}>{number(plan.promotions)}</td>)}</tr>
         <tr><th>پیشنهاد متن آگهی</th>{plans.map(plan => <td key={plan.id}>{plan.ai_copy ? <CheckCircleOutline aria-label="دارد" className="feature-enabled"/> : <LockOutlined aria-label="ندارد"/>}</td>)}</tr>
     </tbody></table></div>
 }

@@ -55,7 +55,8 @@ def require_estate_write(user):
         raise PermissionDenied('دسترسی سوپرادمین در این بخش فقط برای مشاهده است.')
 
 def scope(user):
-    qs = PropertyRecord.objects.all()
+    from .property_promotions import with_promotions
+    qs = with_promotions(PropertyRecord.objects.all())
     if is_superadmin(user): return qs
     if user.role not in ('agency','expert'):
         from .models import WorkflowEvent
@@ -356,7 +357,8 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
     return data
 
 def serialize(row,user=None):
-    result={**{key:value for key,value in row.data.items() if key not in PARTY_IDS | {'privateDocuments'}},**({'requesterName':row.created_by.full_name,'requesterPhone':row.created_by.phone} if row.kind=='request' else {}),'id':row.pk,'created_at':row.created_at.isoformat(),'updated_at':row.updated_at.isoformat(),'publication_state':row.publication_state,'assigned_expert_id':row.assigned_expert_id,'office_id':row.office_id,'featured':row.featured,'archived':bool(row.archived_at)}
+    from .property_promotions import effective_featured
+    result={**{key:value for key,value in row.data.items() if key not in PARTY_IDS | {'privateDocuments'}},**({'requesterName':row.created_by.full_name,'requesterPhone':row.created_by.phone} if row.kind=='request' else {}),'id':row.pk,'created_at':row.created_at.isoformat(),'updated_at':row.updated_at.isoformat(),'publication_state':row.publication_state,'assigned_expert_id':row.assigned_expert_id,'office_id':row.office_id,'featured':effective_featured(row),'archived':bool(row.archived_at)}
     if not result.get('county') and result.get('province') and result.get('city'):
         from .geography_api import county_name
         if county := county_name(str(result['province']), str(result['city'])):

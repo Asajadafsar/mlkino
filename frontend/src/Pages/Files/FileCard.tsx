@@ -1,7 +1,7 @@
 import FileImage from './FileImage'
 import './propertyFileCards.css'
 import {useEffect, useState} from 'react'
-import {Avatar, Button, IconButton, Menu, MenuItem, Tooltip} from '@mui/material'
+import {Avatar, Button, Chip, IconButton, Menu, MenuItem, Tooltip} from '@mui/material'
 import ApartmentOutlined from '@mui/icons-material/ApartmentOutlined'
 import FavoriteBorder from '@mui/icons-material/FavoriteBorder'
 import Favorite from '@mui/icons-material/Favorite'
@@ -80,6 +80,7 @@ export default function FileCard({ file, handlers }: {
    <div className="file-image-labels"><span className={`file-status is-${fileTone(file)}`}>{fileStatus(file)}</span><span className="file-code">{fileCode(file)}</span></div>
   </div>
   <div className="file-card-body">
+   {file.featured && <Chip size="small" color="warning" variant="outlined" label="ویژه" sx={{alignSelf:'flex-start'}}/>}
    {(file.propertyType || file.contractType) && <div className="file-card-category"><span>{file.propertyType}</span>{file.contractType && <span className="file-card-contract">{file.contractType}</span>}</div>}
    <button className="file-title-button" onClick={() => handlers.onView(file)}>{fileTitle(file)}</button>
    <p className="file-location"><PlaceOutlined />{location || 'موقعیت ثبت نشده'}</p>

@@ -160,7 +160,7 @@ class DashboardEstateTests(TestCase):
         self.assertNotIn('featured_files', self.get(self.expert, include_featured='1').data['data'])
         sub.paid_until = timezone.now() - timedelta(days=1)
         sub.save(update_fields=['paid_until'])
-        self.assertNotIn('featured_files', self.get(self.agency, include_featured='1').data['data'])
+        self.assertEqual(self.get(self.agency, include_featured='1').data['data']['featured_files'], [])
 
     def test_chart_data_and_map_layers_follow_agency_scope(self):
         self.file.data.update(area=100);self.file.save(update_fields=['data'])

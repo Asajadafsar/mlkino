@@ -21,7 +21,7 @@ export type WorkflowState = {
     office_transition?: {rules: string[]; version: string} | null
     payment_provider?: 'manual' | 'zibal'
     demo_gateway: GatewayOptions; own: Application[]; incoming: Application[]; reviewed: Application[]; plans: Plan[]; terms: string
-    subscription?: {office_name?: string; logo?: string; code: string; tier: string; active_tier: string; paid_until?: string; started_at?: string; ai_available: boolean; ai_entitled?: boolean; promotion_limit?: number; promoted_files: number[]}
+    subscription?: {office_name?: string; logo?: string; code: string; tier: string; active_tier: string; paid_until?: string; started_at?: string; ai_available: boolean; ai_entitled?: boolean; weekly_remaining?: number; weekly_limit?: number; promotion_limit?: number; promoted_files: number[]}
 }
 export const applicationNames = {expert: 'درخواست همکاری', office: 'درخواست دفتر املاک', upgrade: 'تمدید یا ارتقای اشتراک'}
 export const statuses = {pending: 'در انتظار بررسی', await_pay: 'در انتظار پرداخت', fix: 'نیاز به اطلاعات بیشتر', approved: 'تأیید شده', rejected: 'رد شده'}

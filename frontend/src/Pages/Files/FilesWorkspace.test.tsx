@@ -9,7 +9,7 @@ import type {FileRecord} from './filePresentation'
 jest.mock('../../Core/DataProvider',()=>({DataProvider:{get:jest.fn(),post:jest.fn(),patch:jest.fn(),delete:jest.fn()}}))
 jest.mock('../../Core/FavoritesContext',()=>({useFavorites:()=>({ids:new Set(),loading:false,toggle:jest.fn().mockResolvedValue(undefined)})}))
 jest.mock('./PropertyCard/ImageGallery',()=>({ImageGallery:()=>null}))
-jest.mock('../../Core/Request',()=>({__esModule:true,default:{get:async(path:string)=>({data:{data:path.endsWith('/documents/')?[]:{results:[]}}})}}))
+jest.mock('../../Core/Request',()=>({__esModule:true,default:{get:async(path:string)=>({data:path.endsWith('/featured/')?{mode:'office',featured:false,duration_days:7,eligible:false,can_activate:false,owner_price_toman:null,payment_available:false}:{data:path.endsWith('/documents/')?[]:{results:[]}}})}}))
 jest.setTimeout(20000)
 const first:FileRecord={id:1,title:'واحد نمونه',propertyType:'آپارتمان',contractType:'فروش',city:'قم',status:'فعال',area:112,totalPrice:5000000000,roomCount:2,floor:4,images:['/front.jpg','/room.jpg'],amenities:['پارکینگ','آسانسور'],created_at:'2026-11-01T10:00:00Z',updated_at:'2026-11-10T10:00:00Z',ownerName:'مالک نمونه'}
 const second:FileRecord={id:2,title:'زمین نمونه',propertyType:'زمین',contractType:'فروش',city:'تهران',status:'در انتظار بررسی',area:200,images:[]}
@@ -88,4 +88,12 @@ test.each(['agency','expert'])('archived file detail disables booking for %s but
  expect(within(dialog).queryByRole('button',{name:'تعیین زمان بازدید'})).not.toBeInTheDocument()
  expect(within(dialog).getByText('برای فایل بایگانی‌شده امکان رزرو بازدید وجود ندارد.')).toBeVisible()
  expect(within(dialog).getByRole('tab',{name:/بازدید/})).toBeEnabled()
+})
+
+test('featured status returned by backend is visible in both card and list views',async()=>{
+ (DataProvider.get as jest.Mock).mockResolvedValue({data:{results:[{...first,featured:true}],total_results:1}})
+ show()
+ expect(await screen.findByText('ویژه')).toBeVisible()
+ selectView('نمای لیستی')
+ expect(await screen.findByText('ویژه')).toBeVisible()
 })

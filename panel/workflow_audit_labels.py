@@ -1,5 +1,12 @@
 """Human-readable workflow operations shared by stored descriptions and the API."""
 WORKFLOW_ACTIVITY_LABELS = {
+    'property.featured.activated': 'ویژه‌کردن هفت‌روزه فایل',
+    'property.featured.removed': 'حذف فایل از ویژه‌ها',
+    'property.featured.policy.updated': 'تغییر تعرفه فایل ویژه',
+    'property.featured.payment.started': 'آغاز پرداخت ویژه‌کردن فایل',
+    'property.featured.payment.verified': 'تأیید پرداخت و ویژه‌کردن فایل',
+    'property.featured.payment.review': 'ارجاع پرداخت فایل ویژه برای بررسی',
+
     'property.created': 'ثبت پرونده ملکی',
     'property.owner.submitted': 'ثبت ملک توسط مالک',
     'property.document.attached': 'افزودن مدرک ملک',
