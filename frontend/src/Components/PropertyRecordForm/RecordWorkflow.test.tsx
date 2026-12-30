@@ -358,6 +358,7 @@ describe('saving edits without completing the stepper', () => {
         fireEvent.click(screen.getByRole('button', {name: 'ذخیره تغییرات', exact: true}))
         await waitFor(() => expect(DataProvider.patch).toHaveBeenCalledTimes(1))
         const [endpoint, {data}] = (DataProvider.patch as jest.Mock).mock.calls[0]
+        expect((DataProvider.patch as jest.Mock).mock.calls[0][1].timeout).toBe(300000)
         expect(endpoint).toBe('files/37/')
         expect(data).toBeInstanceOf(FormData)
         expect(JSON.parse(data.get('payload') as string)).toMatchObject({images: ['/media/existing.webp'], address: 'نشانی به‌روزشده'})
@@ -392,6 +393,7 @@ test('mixed saved and newly selected images survive review and use the existing 
     fireEvent.click(screen.getByRole('button', {name: 'ثبت فایل', exact: true}))
     await waitFor(() => expect(DataProvider.post).toHaveBeenCalled())
     const payload = (DataProvider.post as jest.Mock).mock.calls[0][1].data as FormData
+    expect((DataProvider.post as jest.Mock).mock.calls[0][1].timeout).toBe(300000)
     expect(payload).toBeInstanceOf(FormData)
     expect(JSON.parse(payload.get('payload') as string).images).toEqual(['/media/existing.webp'])
     expect(payload.getAll('images')).toEqual([image])
@@ -419,6 +421,29 @@ function OwnerForm({overrides = {}}: {overrides?: Partial<PropertyType>}) {
         <OwnersRequestCreate data={property} setData={setProperty}/><Location/>
     </CurrentUserContext.Provider></MemoryRouter>
 }
+test('owner submissions and edits keep the longer timeout when photos are present', async () => {
+    ;(api.post as jest.Mock).mockResolvedValue({data:{data:{id:51}}})
+    ;(api.patch as jest.Mock).mockResolvedValue({data:{data:{id:51}}})
+    render(<OwnerForm overrides={{images:[new File(['image'], 'photo.jpg', {type:'image/jpeg'})]}}/>)
+    fireEvent.click(screen.getByRole('button',{name:'ذخیره پیش‌نویس',exact:true}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/owner-submissions/',expect.any(FormData),{timeout:300000}))
+    await screen.findByText('پیش‌نویس روی حساب شما ذخیره شد.')
+    jump('مرور و ثبت')
+    fireEvent.click(screen.getByRole('button',{name:'ارسال برای بررسی',exact:true}))
+    await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('files/51/',expect.any(FormData),{timeout:300000}))
+})
+test('owner draft keeps server image URLs so the final submission does not upload the same photos again', async () => {
+    const savedImage='https://mlkino.com/media/properties/saved.webp'
+    ;(api.post as jest.Mock).mockResolvedValue({data:{data:{id:51,images:[savedImage]}}})
+    ;(api.patch as jest.Mock).mockResolvedValue({data:{data:{id:51,images:[savedImage]}}})
+    render(<OwnerForm overrides={{images:[new File(['image'], 'photo.jpg', {type:'image/jpeg'})]}}/>)
+    fireEvent.click(screen.getByRole('button',{name:'ذخیره پیش‌نویس',exact:true}))
+    await screen.findByText('پیش‌نویس روی حساب شما ذخیره شد.')
+    jump('مرور و ثبت')
+    expect(screen.getByRole('img',{name:'تصویر ملک 1'})).toHaveAttribute('src',savedImage)
+    fireEvent.click(screen.getByRole('button',{name:'ارسال برای بررسی',exact:true}))
+    await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('files/51/',expect.objectContaining({images:[savedImage],publicationStatus:'pending'})))
+})
 test('owner can save a draft and submit the same record using profile contact details', async () => {
     ;(api.post as jest.Mock).mockResolvedValue({data:{data:{id:51}}})
     ;(api.patch as jest.Mock).mockResolvedValue({data:{data:{id:51}}})

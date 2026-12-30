@@ -320,20 +320,39 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
     if len(json.dumps(data,ensure_ascii=False))>100000: raise ValidationError('حجم اطلاعات بیش از حد مجاز است.')
     uploads=request.FILES.getlist('images') if hasattr(request,'FILES') and 'images' not in hidden else []
     if len(uploads)>15: raise ValidationError({'images':'حداکثر ۱۵ تصویر مجاز است.'})
+    if sum(upload.size for upload in uploads)>40*1024*1024:
+        raise ValidationError({'images':'حجم مجموع تصاویر جدید باید حداکثر ۴۰ مگابایت باشد.'})
+    for key,minimum,maximum in [('latitude',24,40),('longitude',44,64)]:
+        if key in data and not minimum<=data[key]<=maximum:raise ValidationError({key:'موقعیت باید داخل محدوده ایران باشد.'})
     for upload in uploads:
         if upload.size>5*1024*1024: raise ValidationError({'images':'حجم تصویر باید کمتر از ۵ مگابایت باشد.'})
-        serializers.ImageField().run_validation(upload)
+        try:
+            serializers.ImageField().run_validation(upload)
+        except ValidationError as error:
+            raise ValidationError({'images':error.detail}) from error
     if uploads:
         from accounts.media_processing import store_property_image
         images=list(data.get('images',[]))
         if len(images)+len(uploads)>15:raise ValidationError({'images':'مجموع تصاویر حداکثر ۱۵ مورد است.'})
         variants=dict((previous or {}).get('image_variants',{}))
-        for upload in uploads:
-            stored=store_property_image(upload,request)
-            images.append(stored['url']);variants[stored['url']]=stored['variants']
+        stored_paths=[]
+        try:
+            for upload in uploads:
+                stored=store_property_image(upload,request)
+                stored_paths.extend(stored['stored_paths'])
+                images.append(stored['url']);variants[stored['url']]=stored['variants']
+        except Exception as error:
+            # Only delete derivatives created by this failed batch, never saved images.
+            for path in stored_paths:
+                try:
+                    default_storage.delete(path)
+                except OSError:
+                    import logging
+                    logging.getLogger(__name__).exception('Could not remove an incomplete property image derivative')
+            if isinstance(error,ValidationError):
+                raise ValidationError({'images':error.detail}) from error
+            raise
         data['images']=images;data['image_variants']=variants
-    for key,minimum,maximum in [('latitude',24,40),('longitude',44,64)]:
-        if key in data and not minimum<=data[key]<=maximum:raise ValidationError({key:'موقعیت باید داخل محدوده ایران باشد.'})
     return data
 
 def serialize(row,user=None):

@@ -11,6 +11,7 @@ function isAction(config?: AxiosRequestConfig) {
         return /^\/(panel|accounts)\//.test(path) &&
             !/^\/accounts\/(csrf|token|session|logout)(\/|$)/.test(path) &&
             !/^\/panel\/chats\/\d+\/read\/?$/.test(path) &&
+            !/^\/panel\/locations\/geocode\/?$/.test(path) &&
             !/\/advertisements\/\d+\/(status|quote)\/?$/.test(path)
     } catch {
         return false

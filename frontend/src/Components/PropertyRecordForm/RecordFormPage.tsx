@@ -7,7 +7,7 @@ import {DataProvider} from '../../Core/DataProvider'
 import {apiErrorMessage} from '../../Core/ApiError'
 import {setUtil} from '../../redux/UtilSlice'
 import {PropertyRecordForm, type RecordSubmission} from './PropertyRecordForm'
-import {recordPayload} from './payload'
+import {recordRequest} from './payload'
 import type {PropertyType} from './types'
 
 export function RecordFormPage({property, setProperty, mode, initialData, notice, tools}: {
@@ -42,8 +42,9 @@ export function RecordFormPage({property, setProperty, mode, initialData, notice
         setBusy(true); setFailure(null)
         try {
             const values = !edit && mode === 'request' && user.role === 'user' ? {...property, publicationStatus: 'pending'} : property
-            const result = await (edit ? DataProvider.patch(`${resource}/${property.id}/`, {data: recordPayload(values)})
-                : DataProvider.post(`${resource}/`, {data: recordPayload(values)}))
+            const params = recordRequest(values)
+            const result = await (edit ? DataProvider.patch(`${resource}/${property.id}/`, params)
+                : DataProvider.post(`${resource}/`, params))
             dispatch(setUtil({open: true, message: result.message, severity: 'success'}))
             navigate(!edit && mode === 'request' && user.role === 'user' && settings.features.assignments !== false ? '/assignments' : '/' + resource)
         } catch (reason: any) {
