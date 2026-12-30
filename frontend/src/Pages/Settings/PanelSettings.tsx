@@ -1,3 +1,5 @@
+import FeaturedPromotionSettings from './FeaturedPromotionSettings'
+import {useSearchParams} from 'react-router-dom'
 import PresentationSettings from './PresentationSettings'
 import GatewaySettings from './GatewaySettings'
 import OfficeTransitionSettings from './OfficeTransitionSettings'
@@ -35,7 +37,8 @@ export default function PanelSettings() {
     const {settings: saved, loading, error, save} = usePanelSettings()
     const isAdmin = useSelector(selectIsSuperAdmin)
     const [settings, setSettings] = useState<PanelSettingsState>(saved)
-    const [section, setSection] = useState('general')
+    const [params] = useSearchParams()
+    const [section, setSection] = useState(params.get('section') || 'general')
     const [saving, setSaving] = useState(false)
     const [message, setMessage] = useState('')
     const [saveError, setSaveError] = useState('')
@@ -94,6 +97,7 @@ export default function PanelSettings() {
         {id:'theme',title:'رنگ و ظاهر',description:'رنگ‌های اصلی و پیش‌نمایش',icon:<PaletteOutlinedIcon/>},
         {id:'seo',title:'موتورهای جستجو',description:'عنوان، توضیحات و اشتراک‌گذاری',icon:<SearchOutlinedIcon/>},
         {id:'contact',title:'اطلاعات تماس',description:'آدرس و شبکه‌های اجتماعی',icon:<ContactMailOutlinedIcon/>},
+        {id:'featured',title:'فایل‌های ویژه',description:'تعرفه مالک و سهمیه هفتگی',icon:<TuneRoundedIcon/>},
         {id:'gateway',title:'درگاه پرداخت',description:'روش پرداخت و مرچنت زیبال',icon:<SettingsOutlinedIcon/>},
         {id:'office-transition',title:'قوانین تبدیل کارشناس',description:'بندهای پذیرش هنگام تبدیل به املاکی',icon:<SettingsOutlinedIcon/>},
         {id:'geography',title:'مناطق و محله‌ها',description:'ثبت منطقه و محله هر شهر',icon:<TuneRoundedIcon/>},
@@ -117,6 +121,7 @@ export default function PanelSettings() {
                     {section==='theme' && <ThemeSettings settings={settings} setSettings={setSettings} target={themeTarget} setTarget={setThemeTarget}/>}
                     {section==='seo' && <SeoSettings settings={settings} setSettings={setSettings}/>}
                     {section==='contact' && <ContactSettings settings={settings} setSettings={setSettings}/>}
+                    {section==='featured' && isAdmin && <FeaturedPromotionSettings/>}
                     {section==='gateway' && isAdmin && <GatewaySettings/>}
                     {section==='office-transition' && isAdmin && <OfficeTransitionSettings/>}
                     {section==='geography' && isAdmin && <GeographySettings/>}
@@ -124,7 +129,7 @@ export default function PanelSettings() {
                     {section==='technical-fields' && <RecordFormSettings settings={settings} setSettings={setSettings}/>}
                     {section==='features' && <FeatureSettings settings={settings} setSettings={setSettings}/>}
                 </Stack>
-                {!['geography', 'gateway', 'office-transition'].includes(section) && <Paper className="account-save-bar" variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction="row" justifyContent="flex-end" gap={1} flexWrap="wrap">{section==='theme' && isAdmin && <Button startIcon={<RestartAltRounded/>} onClick={()=>setConfirmThemeReset(true)} disabled={saving||loading}>بازنشانی رنگ و ظاهر</Button>}<Button variant="outlined" onClick={resetSettings} disabled={saving||loading}>بازگرداندن تغییرات ذخیره‌نشده</Button>{isAdmin&&<Button variant="contained" startIcon={<SaveOutlinedIcon/>} onClick={saveChanges} disabled={saving||loading}>{saving ? 'در حال ذخیره…' : section === 'theme' ? 'ذخیره رنگ‌های ' + (themeTarget === 'theme' ? 'پنل' : 'لندینگ') : 'ذخیره تنظیمات'}</Button>}</Stack></Paper>}
+                {!['geography', 'gateway', 'office-transition', 'featured'].includes(section) && <Paper className="account-save-bar" variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction="row" justifyContent="flex-end" gap={1} flexWrap="wrap">{section==='theme' && isAdmin && <Button startIcon={<RestartAltRounded/>} onClick={()=>setConfirmThemeReset(true)} disabled={saving||loading}>بازنشانی رنگ و ظاهر</Button>}<Button variant="outlined" onClick={resetSettings} disabled={saving||loading}>بازگرداندن تغییرات ذخیره‌نشده</Button>{isAdmin&&<Button variant="contained" startIcon={<SaveOutlinedIcon/>} onClick={saveChanges} disabled={saving||loading}>{saving ? 'در حال ذخیره…' : section === 'theme' ? 'ذخیره رنگ‌های ' + (themeTarget === 'theme' ? 'پنل' : 'لندینگ') : 'ذخیره تنظیمات'}</Button>}</Stack></Paper>}
             </Stack>
         </Box>
         <Dialog open={confirmThemeReset} onClose={()=>setConfirmThemeReset(false)} fullWidth maxWidth="xs">

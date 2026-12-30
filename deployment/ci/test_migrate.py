@@ -44,6 +44,15 @@ class MigrationControllerTests(unittest.TestCase):
                     raise
         return executor, targets, output.getvalue()
 
+    def test_featured_ledger_only_creates_new_tables_and_passes_preservation_guard(self):
+        module = import_module("panel.migrations.0015_propertypromotionpayment_propertypromotion_and_more")
+        migration = module.Migration("0015_propertypromotionpayment_propertypromotion_and_more", "panel")
+        self.assertEqual([type(op).__name__ for op in migration.operations], ['CreateModel', 'CreateModel'])
+        with patch.dict("os.environ", {"MLKINO_PRESERVE_LIVE_STATE": "1"}):
+            for mode in ('--plan', '--apply'):
+                with self.subTest(mode=mode):
+                    self.run_controller(migration, mode)
+
     def test_existing_office_migration_passes_plan_and_apply_with_unbound_field(self):
         module = import_module("accounts.migrations.0022_officesubscription_paused_at")
         migration = module.Migration("0022_officesubscription_paused_at", "accounts")

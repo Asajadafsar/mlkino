@@ -1,3 +1,4 @@
+import FeaturedPromotionSettings from '../Settings/FeaturedPromotionSettings'
 import ExpertPublicProfile from '../Expert/ExpertPublicProfile'
 import {FavoritesProvider} from '../../Core/FavoritesContext'
 import {lazy,Suspense} from 'react'
@@ -346,6 +347,7 @@ export function Home(props) {
                         <Route path="announcements/:id" element={<AnnouncementEdit />} />
                         {/* ...........Settings.......... */}
                         <Route path="settings" element={<PanelSettings />} />
+                        <Route path="settings/featured" element={<FeaturedPromotionSettings />} />
                         {/* ...........files.......... */}
                         <Route
                             path="files/create"

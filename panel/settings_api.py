@@ -276,7 +276,7 @@ class PanelSettingsView(APIView):
         obj, _ = PanelSettings.objects.select_for_update().get_or_create(pk=1, defaults={"data": copy.deepcopy(DEFAULTS)})
         updated = appearance_settings(obj.data)
         if isinstance(obj.data,dict):
-            for retained in ('geography','workflow','demo_gateway','plan_catalog','office_transition_rules'):
+            for retained in ('geography','workflow','demo_gateway','plan_catalog','office_transition_rules','featured_policy'):
                 if retained in obj.data:updated[retained]=obj.data[retained]
         inherit_fields(updated, obj.data if obj else {})
         typography = incoming.get('typography', {})

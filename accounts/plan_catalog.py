@@ -22,7 +22,7 @@ PROMOTIONS = [0, 3, 10, 25, 50]
 
 def initial_catalog():
     capabilities = [
-        dict(id=1, code='featured_limit', name='تعداد فایل ویژه هم‌زمان', category='تبلیغات',
+        dict(id=1, code='featured_limit', name='سهمیه هفتگی فایل ویژه (حداقل ۳ فایل)', category='تبلیغات',
              access_type='limit', description='', is_active=True, order=1),
         dict(id=2, code='ai_copy', name='پیشنهاد متن آگهی با هوش مصنوعی', category='هوش مصنوعی',
              access_type='toggle', description='', is_active=True, order=2),
@@ -39,7 +39,11 @@ def initial_catalog():
 
 def catalog():
     data = PanelSettings.objects.filter(pk=1).values_list('data', flat=True).first() or {}
-    return deepcopy(data.get('plan_catalog') or initial_catalog())
+    result = deepcopy(data.get('plan_catalog') or initial_catalog())
+    for capability in result['capabilities']:
+        if capability['code'] == 'featured_limit' and capability.get('name') == 'تعداد فایل ویژه هم‌زمان':
+            capability['name'] = 'سهمیه هفتگی فایل ویژه (حداقل ۳ فایل)'
+    return result
 
 
 def code_for(plan_id):

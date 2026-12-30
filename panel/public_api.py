@@ -1,7 +1,7 @@
 """Anonymous catalog intentionally excludes owner/contact/internal and draft data."""
 from decimal import Decimal,InvalidOperation
 from django.utils import timezone
-from accounts.models import ExpertOfficeHandover, OfficeSubscription
+from accounts.models import ExpertOfficeHandover
 from accounts.office_availability import paused_experts, paused_offices
 from django.shortcuts import get_object_or_404
 from django.db.models import Q,Exists,OuterRef,F,Count
@@ -19,16 +19,11 @@ SAFE_FIELDS=('title','propertyType','landUse','contractType','province','county'
 ACTIVE_BOOKINGS = ('pending', 'confirmed')
 def public_rows():
     membership=AgencyExpertLink.objects.filter(agency_id=OuterRef('office_id'),expert_id=OuterRef('assigned_expert_id'))
-    from accounts.office_entitlements import public_promotion_policy
-    from accounts.plan_catalog import catalog as plan_catalog
     pending_handover = ExpertOfficeHandover.objects.filter(
         office_id=OuterRef('office_id'), former_expert_id=OuterRef('assigned_expert_id'), successor__isnull=True,
     )
-    promotions = OfficeSubscription.objects.filter(
-        public_promotion_policy(plan_catalog()), promoted_files=OuterRef('pk'), office_id=OuterRef('office_id'),
-        office__role='agency', office__is_active=True, office__account_status='active',
-    )
-    return PropertyRecord.objects.annotate(paid_promotion=Exists(promotions)).filter(
+    from .property_promotions import with_promotions
+    return with_promotions(PropertyRecord.objects.all()).filter(
         publication_state='published', archived_at=None,
     ).filter(
         # Cancellation is independent of publication; legacy rows may have no status.
@@ -66,6 +61,7 @@ def public_image_variants(images, source):
 
 
 def public_serialize(row, request=None):
+    from .property_promotions import effective_featured
     result={k:row.data[k] for k in SAFE_FIELDS if k in row.data}
     for key in ('propertyType', 'landUse'):
         if (value := record_field(row.data, key)) is not None:
@@ -76,7 +72,7 @@ def public_serialize(row, request=None):
     if not isinstance(result.get('images',[]),list):result['images']=[]
     result['images']=[x for x in result.get('images',[]) if isinstance(x,str) and x.startswith(('https://','http://'))][:15]
     result['image_variants'] = public_image_variants(result['images'], row.data.get('image_variants'))
-    result.update(id=row.pk,kind=row.kind,featured=row.featured or getattr(row, "paid_promotion", False),created_at=row.created_at.isoformat(),title=row.data.get('title') or f'{row.data.get("propertyType", "ملک")} {row.data.get("city", "")}')
+    result.update(id=row.pk,kind=row.kind,featured=effective_featured(row),created_at=row.created_at.isoformat(),title=row.data.get('title') or f'{row.data.get("propertyType", "ملک")} {row.data.get("city", "")}')
     expert = property_contact(row) if row.kind == 'file' else (
         property_responsible_user(row) if row.assigned_expert_id or row.office_id else None
     )
@@ -245,8 +241,8 @@ class PublicCatalogView(APIView):
         if ordering not in PUBLIC_ORDERINGS:
             raise ValidationError({'ordering': 'روش مرتب‌سازی معتبر نیست.'})
         qs=public_rows().filter(kind=kind)
-        if request.query_params.get('featured') in ('true','1'):qs=qs.filter(Q(featured=True) | Q(paid_promotion=True))
-        elif request.query_params.get('featured') in ('false','0'):qs=qs.filter(featured=False,paid_promotion=False)
+        if request.query_params.get('featured') in ('true','1'):qs=qs.filter(effective_promotion=True)
+        elif request.query_params.get('featured') in ('false','0'):qs=qs.filter(effective_promotion=False)
         try:page=max(1,int(request.query_params.get('page',1)));size=min(60,max(1,int(request.query_params.get('page_size',24))))
         except ValueError:raise ValidationError('صفحه معتبر نیست.')
         filters={k:v for k,v in request.query_params.items() if k not in ('kind','featured','page','page_size','ordering') and v}

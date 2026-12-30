@@ -330,8 +330,8 @@ class OfficeOnboardingTests(TestCase):
         self.assertTrue(public_rows().get(pk=file.pk).paid_promotion)
         self.subscription.paid_until = timezone.now() - timedelta(seconds=1)
         self.subscription.save(update_fields=['paid_until'])
-        self.assertFalse(public_rows().get(pk=file.pk).paid_promotion)
-        self.assertEqual(self.client.post('/accounts/office-promotions/', {'file_id': file.id}).status_code, 403)
+        self.assertTrue(public_rows().get(pk=file.pk).paid_promotion)  # its seven-day grant survives plan expiry
+        self.assertEqual(self.client.post('/accounts/office-promotions/', {'file_id': file.id}).status_code, 200)  # removal stays available
         self.assertEqual(self.client.post('/accounts/diamond-ad-copy/', {'facts': 'آپارتمان دو خوابه'}).status_code, 403)
         response = self.client.post(self.url, {'kind': 'upgrade', 'tier': 'pro', 'accept_terms': True}, format='json')
         self.as_user(self.admin)
@@ -339,7 +339,8 @@ class OfficeOnboardingTests(TestCase):
         self.assertEqual(self.decision(renewal).data['status'], 'await_pay')
         self.as_user(self.office)
         self.assertEqual(self.client.post(f'{self.url}{renewal}/payment/', {'payment_reference': 'bank-id-001'}).status_code, 400)
-        self.assertEqual(self.subscription.promoted_files.count(), 1)
+        self.assertEqual(file.promotions.count(), 1)  # history is retained even after removal
+        self.assertEqual(self.subscription.promoted_files.count(), 0)
         self.office.refresh_from_db()
         self.assertEqual(self.office.role, 'agency')
 
