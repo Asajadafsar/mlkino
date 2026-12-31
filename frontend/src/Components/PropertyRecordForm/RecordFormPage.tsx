@@ -1,3 +1,6 @@
+import {Alert} from '@mui/material'
+import {resolveRecordRules} from '../../Core/RecordFormTypes'
+import {fieldVisible} from './FieldScope'
 import {useContext, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction} from 'react'
 import {useDispatch} from 'react-redux'
 import {useNavigate} from 'react-router-dom'
@@ -19,6 +22,17 @@ export function RecordFormPage({property, setProperty, mode, initialData, notice
     const dispatch = useDispatch(), navigate = useNavigate()
     const resource = mode === 'file' ? 'files' : 'requests'
     const edit = Boolean(initialData)
+    const professionalFile = mode === 'file' && ['agency', 'expert'].includes(user.role)
+    const canPublish = user.role === 'agency' || (user.role === 'expert' && user.permissions?.can_publish !== false)
+    const publicationRule = resolveRecordRules(settings.recordForms?.config || {}, settings.technicalFields?.config || {},
+        mode, property.propertyType).builtins?.publicationStatus
+    const publicationVisible = !(publicationRule?.hidden ?? !fieldVisible(settings.fields,
+        `file.${property.contractType === 'رهن و اجاره' ? 'rent' : 'sale'}`, 'publicationStatus'))
+    useEffect(() => {
+        if (!edit && professionalFile && publicationVisible && !property.publicationStatus) {
+            setProperty(previous => previous.publicationStatus ? previous : {...previous, publicationStatus: canPublish ? 'published' : 'draft'})
+        }
+    }, [edit, professionalFile, publicationVisible, property.publicationStatus, canPublish, setProperty])
     const pending = useRef(false)
     const [busy, setBusy] = useState(false)
     const [failure, setFailure] = useState<{values: PropertyType; message: string; fields: Record<string, string>} | null>(null)
@@ -65,5 +79,10 @@ export function RecordFormPage({property, setProperty, mode, initialData, notice
     const submission: RecordSubmission = {onSubmit: save, busy, error, fieldErrors, disabled: !changed,
         label: edit ? 'ذخیره تغییرات' : mode === 'request' && user.role === 'user' ? 'ارسال برای بررسی' : mode === 'file' ? 'ثبت فایل' : 'ثبت درخواست'}
     return <PropertyRecordForm property={property} setProperty={setProperty} mode={mode} resource={resource}
-        editMode={edit} submission={submission} notice={notice} tools={tools}/>
+        editMode={edit} submission={submission} notice={<>{notice}{professionalFile && publicationVisible && <Alert severity="info">
+            {property.status === 'کنسل شد' ? 'فایل کنسل‌شده در لندینگ نمایش داده نمی‌شود، حتی اگر وضعیت انتشار آن منتشرشده باشد.'
+                : property.publicationStatus === 'published' ? 'پس از ذخیره، فایل در لندینگ منتشر می‌شود. وضعیت فعال فایل و انتشار عمومی دو گزینهٔ جدا هستند.'
+                : property.publicationStatus === 'pending' ? 'فایل تا تأیید انتشار، در لندینگ نمایش داده نمی‌شود.'
+                : 'فایل به‌صورت پیش‌نویس ذخیره می‌شود و در لندینگ نمایش داده نمی‌شود.'}
+        </Alert>}</>} tools={tools}/>
 }

@@ -80,20 +80,25 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                               defaultValue={property.virtualTourLink?.instagram ?? ''}
                               change={e=>setProperty(prev=>({...prev,virtualTourLink:{...prev.virtualTourLink,instagram:e.target.value}}))}
                           />,
-                          user.role!=='user' && <CustomSelectField
-                              key="publicationStatus"
-                              name="publicationStatus"
-                              setData={setProperty}
-                              resource={resource}
-                              label="وضعیت انتشار"
-                              defaultValue={property.publicationStatus}
-                              options={[{label:'منتشرشده',value:'published'},{label:'پیش‌نویس',value:'draft'},{label:'در انتظار بررسی',value:'pending'}]}
-                          />,
+
     ]
     return (
         <><GridProducer
             sx={{marginBottom: '16px'}}
             data={[
+                ...(mode === 'file' && ['agency', 'expert'].includes(user.role) ? [
+                    <CustomSelectField key="publicationStatus" name="publicationStatus" setData={setProperty} resource={resource}
+                        label="وضعیت انتشار" value={property.publicationStatus || property.publication_state || 'draft'}
+                        disabled={user.role === 'expert' && user.permissions?.can_publish === false && property.publication_state === 'published'}
+                        helperText={user.role === 'expert' && user.permissions?.can_publish === false
+                            ? 'انتشار عمومی و خارج‌کردن فایل منتشرشده از لندینگ در اختیار مدیر دفتر است.'
+                            : 'برای نمایش در لندینگ «منتشرشده» را انتخاب کنید؛ فعال‌بودن فایل به‌تنهایی کافی نیست.'}
+                        options={[
+                            ...(user.role !== 'expert' || user.permissions?.can_publish !== false || property.publication_state === 'published'
+                                ? [{label:'منتشرشده',value:'published'}] : []),
+                            {label:'پیش‌نویس',value:'draft'}, {label:'در انتظار بررسی',value:'pending'},
+                        ]}/>,
+                ] : []),
                 // «وضعیت» فقط برای ثبت فایل معنا دارد
                 ...(mode === 'file' && editMode
                     ? [
