@@ -1,4 +1,4 @@
-"""Weekly office entitlements and seven-day, auditable file promotions."""
+"""Weekly office entitlements and auditable file promotions."""
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -14,10 +14,10 @@ from accounts.office_entitlements import effective_plan, promotion_limit, public
 from accounts.plan_catalog import catalog
 from .models import AgencyExpertLink, PropertyPromotion, PropertyRecord
 from .settings_api import is_superadmin
-from .settings_models import PanelSettings
+from .promotion_policy import featured_policy
 
-DURATION_DAYS = 7
-BASE_WEEKLY_LIMIT = 3
+# The migration grace period is fixed and must never be extended by policy changes.
+LEGACY_DURATION_DAYS = 7
 TEHRAN = ZoneInfo('Asia/Tehran')
 LEDGER_MIGRATION = '0015_propertypromotionpayment_propertypromotion_and_more'
 
@@ -29,15 +29,18 @@ def week_bounds(now=None):
 
 
 def owner_price():
-    data = PanelSettings.objects.filter(pk=1).values_list('data', flat=True).first() or {}
-    value = data.get('featured_policy', {}).get('owner_price_toman')
-    return value if type(value) is int and 0 < value <= 10**12 else None
+    return featured_policy()['owner_price_toman']
 
 
-def weekly_quota(office):
+def weekly_promotion_limit(plan, plans, policy=None):
+    policy = featured_policy() if policy is None else policy
+    return max(policy['base_weekly_limit'], promotion_limit(plan, plans))
+
+
+def weekly_quota(office, policy=None):
     plans = catalog()
     sub = OfficeSubscription.objects.filter(office=office).first()
-    limit = max(BASE_WEEKLY_LIMIT, promotion_limit(effective_plan(sub, plans), plans))
+    limit = weekly_promotion_limit(effective_plan(sub, plans), plans, policy)
     start, reset = week_bounds()
     used = PropertyPromotion.objects.filter(office=office, week_start=start, source='office').count()
     return {'weekly_limit': limit, 'weekly_used': used, 'weekly_remaining': max(0, limit-used),
@@ -63,7 +66,7 @@ def with_promotions(rows):
     # to this migration's actual installation time. No old flag is deleted and
     # neither subscription renewal nor property edits can restart this window.
     legacy_window = Exists(MigrationRecorder.Migration.objects.filter(
-        app='panel', name=LEDGER_MIGRATION, applied__gt=timezone.now()-timedelta(days=DURATION_DAYS)))
+        app='panel', name=LEDGER_MIGRATION, applied__gt=timezone.now()-timedelta(days=LEGACY_DURATION_DAYS)))
     current = Exists(active_grants().filter(property_id=OuterRef('pk')))
     legacy_active = legacy_window & ~Exists(history)
     return rows.annotate(paid_promotion=current | (legacy_active & Exists(legacy)),
@@ -116,24 +119,29 @@ def is_publishable(row):
 
 def promotion_status(user, row):
     mode = require_property(user, row)
+    policy = featured_policy()
     grant = active_grants().filter(property=row).order_by('-expires_at').first()
     featured = effective_featured(row)
     eligible = is_publishable(row)
     legacy_start = None if grant or not featured else MigrationRecorder.Migration.objects.filter(
         app='panel', name=LEDGER_MIGRATION).values_list('applied', flat=True).first()
-    expires = grant.expires_at if grant else legacy_start+timedelta(days=DURATION_DAYS) if legacy_start else None
+    expires = grant.expires_at if grant else legacy_start+timedelta(days=LEGACY_DURATION_DAYS) if legacy_start else None
     result = {'mode': mode, 'featured': featured, 'expires_at': expires.isoformat() if expires else None,
-              'duration_days': DURATION_DAYS, 'eligible': eligible,
+              'duration_days': policy['duration_days'], 'eligible': eligible,
               'can_activate': mode == 'admin' or mode == 'office' and eligible,
               'owner_price_toman': None, 'payment_available': False}
     if mode == 'office':
-        result.update(weekly_quota(user))
+        result.update(weekly_quota(user, policy))
         start, _ = week_bounds()
-        already_used = PropertyPromotion.objects.filter(office=user, property=row, week_start=start, source='office').exists()
-        result['can_activate'] = eligible and (already_used or result['weekly_remaining'] > 0)
+        previous = PropertyPromotion.objects.filter(office=user, property=row, week_start=start, source='office').first()
+        expired = bool(previous and previous.expires_at <= timezone.now())
+        result['can_activate'] = eligible and not expired and (bool(previous) or result['weekly_remaining'] > 0)
+        result['weekly_file_expired'] = expired
+        result['reactivation_expires_at'] = (previous.expires_at.isoformat()
+            if previous and not expired and not featured else None)
     if mode == 'owner':
         from accounts.zibal import configured_merchant, gateway_configuration, GatewayUnavailable
-        price = owner_price()
+        price = policy['owner_price_toman']
         config = gateway_configuration()
         try:
             ready = config.provider == 'zibal' and bool(configured_merchant(config))
@@ -141,7 +149,8 @@ def promotion_status(user, row):
             ready = False
         pending = row.promotion_payments.filter(payer=user, status='pending', track_id__isnull=False).first()
         review = row.promotion_payments.filter(payer=user, review_required_at__isnull=False).exists()
-        result.update(owner_price_toman=pending.amount//10 if pending else price,
+        result.update(duration_days=pending.duration_days if pending else policy['duration_days'],
+                      owner_price_toman=pending.amount//10 if pending else price,
                       checkout_pending=bool(pending), payment_review_required=review,
                       payment_available=bool((pending or price and ready) and eligible and not featured and not review))
     return result
@@ -170,10 +179,11 @@ def set_featured(user, property_id, active):
         return row
     if mode != 'admin' and not is_publishable(row):
         raise ValidationError('فقط فایل منتشرشده و فعال را می‌توان ویژه کرد.')
-    # Repeated clicks cannot consume quota or extend the seven-day expiry.
+    # Repeated clicks cannot consume quota or extend the existing expiry.
     if active_grants().filter(property=row).exists():
         return row
     now = timezone.now()
+    policy = featured_policy()
     if mode == 'office':
         start, _ = week_bounds(now)
         grant = PropertyPromotion.objects.filter(office=user, property=row, week_start=start, source='office').first()
@@ -183,13 +193,13 @@ def set_featured(user, property_id, active):
             grant.revoked_at = None
             grant.save(update_fields=['revoked_at'])
         else:
-            if weekly_quota(user)['weekly_remaining'] <= 0:
+            if weekly_quota(user, policy)['weekly_remaining'] <= 0:
                 raise ValidationError('سهمیهٔ هفتگی ویژه‌کردن تکمیل شده است. برای افزایش سهمیه، پلن دفتر را ارتقا دهید.')
             PropertyPromotion.objects.create(property=row, actor=user, office=user, source='office', week_start=start,
-                                             activated_at=now, expires_at=now+timedelta(days=DURATION_DAYS))
+                                             activated_at=now, expires_at=now+timedelta(days=policy['duration_days']))
     else:
         PropertyPromotion.objects.create(property=row, actor=user, source='admin', activated_at=now,
-                                         expires_at=now+timedelta(days=DURATION_DAYS))
+                                         expires_at=now+timedelta(days=policy['duration_days']))
     row.featured = False
     row.save(update_fields=['featured'])
     from .workflow_services import audit

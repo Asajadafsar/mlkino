@@ -38,7 +38,7 @@ from .models import PaymentGatewayConfiguration, ZibalCheckout
 from panel.workflow_services import audit
 
 from .plan_catalog import CatalogPrices, catalog, code_for, plan_by_code, entitlement
-from .office_entitlements import effective_plan, promotion_limit, require_plan_capacity, require_plan_feature
+from .office_entitlements import effective_plan, require_plan_capacity, require_plan_feature
 PLANS = CatalogPrices()
 TERMS = "اطلاعات دفتر و مدارک باید صحیح باشند. اشتراک پولی پس از تأیید پرداخت فعال می‌شود. با پایان اعتبار، امکانات پایه باقی می‌ماند و امکانات پولی تا تمدید غیرفعال می‌شود."
 DECISION_ACTIONS = {'pending': ('approve', 'reject', 'fix'), 'await_pay': ('confirm_payment', 'reject', 'fix')}
@@ -303,7 +303,9 @@ class Applications(APIView):
         records = RoleApplication.objects.select_related('applicant__agency_profile', 'office__agency_profile')
         incoming = records.none()
         subscription = None
-        from panel.property_promotions import office_featured_ids, weekly_quota
+        from panel.property_promotions import office_featured_ids, weekly_quota, weekly_promotion_limit
+        from panel.promotion_policy import featured_policy
+        policy = featured_policy()
         plans = catalog()
         admin = is_superadmin(user)
         if admin:
@@ -317,8 +319,8 @@ class Applications(APIView):
                             'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
                             'code': sub.collaboration_code, 'tier': sub.tier, 'active_tier': code_for(plan['id']), 'paid_until': sub.paid_until,
                             'promoted_files': office_featured_ids(user),
-                            'promotion_limit': max(3, promotion_limit(plan, plans)),
-                            **weekly_quota(user), 'ai_entitled': bool(entitlement(plan, 'ai_copy', data=plans)),
+                            'promotion_limit': weekly_promotion_limit(plan, plans, policy),
+                            **weekly_quota(user, policy), 'promotion_duration_days': policy['duration_days'], 'ai_entitled': bool(entitlement(plan, 'ai_copy', data=plans)),
                             'ai_available': bool(os.environ.get('OPENAI_API_KEY') and os.environ.get('MLKINO_AD_COPY_MODEL'))}
         managed = getattr(request._request, 'impersonation_session', None) is not None
         office_active = user.role == User.Role.AGENCY and active_offices().filter(pk=user.pk).exists()
@@ -371,7 +373,7 @@ class Applications(APIView):
             ).select_related('office__agency_profile').order_by('reopen_requested_at')[:100]] if admin and not managed else [],
             'plans': [{
                 'id': code_for(plan['id']), 'label': plan['name'], 'price': plan['monthly_price'],
-                'promotions': max(3, promotion_limit(plan, plans)), 'ai_copy': bool(entitlement(plan, 'ai_copy', data=plans)),
+                'promotions': weekly_promotion_limit(plan, plans, policy), 'ai_copy': bool(entitlement(plan, 'ai_copy', data=plans)),
                 'color': plan['color'], 'description': plan['description'], 'accesses': plan['accesses'],
                 'features': [cap['name'] for cap in plans['capabilities'] if cap['is_active']
                              and entitlement(plan, cap['code'], data=plans)],

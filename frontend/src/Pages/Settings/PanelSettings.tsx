@@ -33,12 +33,34 @@ import {FeatureSettings} from './FeatureSettings'
 import {SETTINGS_DEFAULTS} from './defaults'
 import RestartAltRounded from '@mui/icons-material/RestartAltRounded'
 
+const categories = [
+    {id:'general',title:'تنظیمات عمومی',description:'نام پنل، زبان و زمان',icon:<SettingsOutlinedIcon/>},
+    {id:'branding',title:'لوگو و هویت بصری',description:'لوگو، نسخه موبایل و آیکون',icon:<ImageOutlinedIcon/>},
+    {id:'presentation',title:'متن، اندازه و تصویر بخش‌ها',description:'نام بخش‌ها، عنوان صفحه‌ها و تصاویر',icon:<TuneRoundedIcon/>},
+    {id:'theme',title:'رنگ و ظاهر',description:'رنگ‌های اصلی و پیش‌نمایش',icon:<PaletteOutlinedIcon/>},
+    {id:'seo',title:'موتورهای جستجو',description:'عنوان، توضیحات و اشتراک‌گذاری',icon:<SearchOutlinedIcon/>},
+    {id:'contact',title:'اطلاعات تماس',description:'آدرس و شبکه‌های اجتماعی',icon:<ContactMailOutlinedIcon/>},
+    {id:'featured',title:'فایل‌های ویژه',description:'تعرفه، سهمیه هفتگی و مدت اعتبار',icon:<TuneRoundedIcon/>},
+    {id:'gateway',title:'درگاه پرداخت',description:'روش پرداخت و مرچنت زیبال',icon:<SettingsOutlinedIcon/>},
+    {id:'office-transition',title:'قوانین تبدیل کارشناس',description:'بندهای پذیرش هنگام تبدیل به املاکی',icon:<SettingsOutlinedIcon/>},
+    {id:'geography',title:'مناطق و محله‌ها',description:'ثبت منطقه و محله هر شهر',icon:<TuneRoundedIcon/>},
+    {id:'fields',title:'فیلدهای فرم‌ها',description:'نمایش فیلدها در هر بخش',icon:<TuneRoundedIcon/>},
+    {id:'technical-fields',title:'فرم ثبت فایل و درخواست',description:'ویرایش مراحل، فیلدها و نوع ورودی',icon:<TuneRoundedIcon/>},
+    {id:'features',title:'بخش‌های پنل',description:'نمایش امکانات در منو',icon:<TuneRoundedIcon/>},
+]
+
 export default function PanelSettings() {
     const {settings: saved, loading, error, save} = usePanelSettings()
     const isAdmin = useSelector(selectIsSuperAdmin)
     const [settings, setSettings] = useState<PanelSettingsState>(saved)
-    const [params] = useSearchParams()
-    const [section, setSection] = useState(params.get('section') || 'general')
+    const [params, setParams] = useSearchParams()
+    const requestedSection = params.get('section') || 'general'
+    const section = categories.some(item => item.id === requestedSection) ? requestedSection : 'general'
+    const setSection = (value: string) => {
+        const next = new URLSearchParams(params)
+        next.set('section', value)
+        setParams(next)
+    }
     const [saving, setSaving] = useState(false)
     const [message, setMessage] = useState('')
     const [saveError, setSaveError] = useState('')
@@ -90,21 +112,6 @@ export default function PanelSettings() {
         }
     }
 
-    const categories = [
-        {id:'general',title:'تنظیمات عمومی',description:'نام پنل، زبان و زمان',icon:<SettingsOutlinedIcon/>},
-        {id:'branding',title:'لوگو و هویت بصری',description:'لوگو، نسخه موبایل و آیکون',icon:<ImageOutlinedIcon/>},
-        {id:'presentation',title:'متن، اندازه و تصویر بخش‌ها',description:'نام بخش‌ها، عنوان صفحه‌ها و تصاویر',icon:<TuneRoundedIcon/>},
-        {id:'theme',title:'رنگ و ظاهر',description:'رنگ‌های اصلی و پیش‌نمایش',icon:<PaletteOutlinedIcon/>},
-        {id:'seo',title:'موتورهای جستجو',description:'عنوان، توضیحات و اشتراک‌گذاری',icon:<SearchOutlinedIcon/>},
-        {id:'contact',title:'اطلاعات تماس',description:'آدرس و شبکه‌های اجتماعی',icon:<ContactMailOutlinedIcon/>},
-        {id:'featured',title:'فایل‌های ویژه',description:'تعرفه مالک و سهمیه هفتگی',icon:<TuneRoundedIcon/>},
-        {id:'gateway',title:'درگاه پرداخت',description:'روش پرداخت و مرچنت زیبال',icon:<SettingsOutlinedIcon/>},
-        {id:'office-transition',title:'قوانین تبدیل کارشناس',description:'بندهای پذیرش هنگام تبدیل به املاکی',icon:<SettingsOutlinedIcon/>},
-        {id:'geography',title:'مناطق و محله‌ها',description:'ثبت منطقه و محله هر شهر',icon:<TuneRoundedIcon/>},
-        {id:'fields',title:'فیلدهای فرم‌ها',description:'نمایش فیلدها در هر بخش',icon:<TuneRoundedIcon/>},
-        {id:'technical-fields',title:'فرم ثبت فایل و درخواست',description:'ویرایش مراحل، فیلدها و نوع ورودی',icon:<TuneRoundedIcon/>},
-        {id:'features',title:'بخش‌های پنل',description:'نمایش امکانات در منو',icon:<TuneRoundedIcon/>},
-    ]
     return <Stack spacing={2.5} className="account-workspace settings-workspace">
         <AccountHero/>
         {loading && <LinearProgress/>}

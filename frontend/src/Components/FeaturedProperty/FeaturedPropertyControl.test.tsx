@@ -58,7 +58,7 @@ test('owner confirms displayed price; server validates expected price and owns p
     fireEvent.click(await screen.findByRole('button',{name:'پرداخت و ویژه‌کردن'}))
     expect(api.post).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button',{name:'ورود به درگاه'}))
-    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('files/4/featured/checkout/',{expected_price_toman:125000}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('files/4/featured/checkout/',{expected_price_toman:125000,expected_duration_days:7}))
     expect(await screen.findByRole('button',{name:'ورود به درگاه'})).toBeEnabled()
 })
 
@@ -88,4 +88,25 @@ test('price conflict lets owner reload the server quote before trying payment ag
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'بازخوانی'}))
     await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(await screen.findByText('هزینه: ۲۵۰٬۰۰۰ تومان')).toBeVisible()
+})
+
+
+test('activation label and confirmation use the configured duration',async()=>{
+    show('agency',{...base,duration_days:14,weekly_limit:5,weekly_remaining:5})
+    fireEvent.click(await screen.findByRole('button',{name:'ویژه‌کردن برای ۱۴ روز'}))
+    expect(within(screen.getByRole('dialog')).getByText(/فایل برای ۱۴ روز ویژه می‌شود/)).toBeVisible()
+})
+
+test('reactivation explains original expiry instead of promising a fresh duration',async()=>{
+    show('agency',{...base,duration_days:14,reactivation_expires_at:'2027-01-02T12:00:00Z'})
+    fireEvent.click(await screen.findByRole('button',{name:'فعال‌سازی دوبارهٔ ویژه'}))
+    expect(within(screen.getByRole('dialog')).getByText(/مدت اعتبار قبلی تمدید نمی‌شود/)).toBeVisible()
+    expect(screen.queryByRole('button',{name:'ویژه‌کردن برای ۱۴ روز'})).not.toBeInTheDocument()
+})
+
+test('expired same-week allocation explains waiting rather than suggesting an upgrade',async()=>{
+    show('agency',{...base,can_activate:false,weekly_file_expired:true})
+    expect(await screen.findByRole('button',{name:'ویژه‌کردن برای ۷ روز'})).toBeDisabled()
+    expect(screen.getByText(/برای همین فایل در هفتهٔ بعد دوباره اقدام کنید/)).toBeVisible()
+    expect(screen.queryByRole('link',{name:'ارتقای پلن دفتر'})).not.toBeInTheDocument()
 })

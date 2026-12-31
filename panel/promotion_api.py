@@ -21,33 +21,42 @@ from accounts.permissions import IsSuperAdmin
 from accounts.zibal import (GatewayUnavailable, ZIBAL_URL, configured_merchant, decrypt, encrypt,
                             gateway_configuration, positive_number, provider_request)
 from .models import PropertyPromotion, PropertyPromotionPayment, PropertyRecord
-from .property_promotions import (BASE_WEEKLY_LIMIT, DURATION_DAYS, effective_featured, is_publishable,
-                                  owner_price, promotion_status, require_actor, require_property, set_featured)
+from .property_promotions import (effective_featured, is_publishable, promotion_status,
+                                  require_actor, require_property, set_featured)
+from .promotion_policy import (DEFAULT_DURATION_DAYS, MAX_BASE_WEEKLY_LIMIT, MAX_DURATION_DAYS,
+                               MAX_OWNER_PRICE_TOMAN, featured_policy)
 from .settings_models import PanelSettings
 from .workflow_services import audit
 
 
 class FeaturedPolicySerializer(serializers.Serializer):
-    owner_price_toman = serializers.IntegerField(min_value=1, max_value=10**12, allow_null=True)
+    owner_price_toman = serializers.IntegerField(min_value=1, max_value=MAX_OWNER_PRICE_TOMAN, allow_null=True, required=False)
+    duration_days = serializers.IntegerField(min_value=1, max_value=MAX_DURATION_DAYS, required=False)
+    base_weekly_limit = serializers.IntegerField(min_value=0, max_value=MAX_BASE_WEEKLY_LIMIT, required=False)
+
+    def to_internal_value(self, data):
+        if not isinstance(data, dict) or not data or set(data) - set(self.fields):
+            raise ValidationError({'non_field_errors': ['فیلد تنظیمات معتبر ارسال کنید.']})
+        if any(isinstance(value, bool) for value in data.values()):
+            raise ValidationError({'non_field_errors': ['مقدار عددی معتبر وارد کنید.']})
+        return super().to_internal_value(data)
 
 
 class FeaturedPolicyView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def get(self, request):
-        return Response({'owner_price_toman': owner_price(), 'duration_days': DURATION_DAYS,
-                         'base_weekly_limit': BASE_WEEKLY_LIMIT})
+        return Response(featured_policy(), headers={'Cache-Control': 'private, no-store'})
 
     @transaction.atomic
     def patch(self, request):
         if active_impersonation(request) or not request.user.is_active:
             raise PermissionDenied()
-        if isinstance(request.data.get('owner_price_toman'), bool):
-            raise ValidationError('مبلغ معتبر وارد کنید.')
         value = FeaturedPolicySerializer(data=request.data)
         value.is_valid(raise_exception=True)
         row, _ = PanelSettings.objects.select_for_update().get_or_create(pk=1, defaults={'data': {}})
-        row.data = {**row.data, 'featured_policy': dict(value.validated_data)}
+        previous = row.data.get('featured_policy', {})
+        row.data = {**row.data, 'featured_policy': {**(previous if isinstance(previous, dict) else {}), **value.validated_data}}
         row.save(update_fields=['data'])
         audit(request.user, 'property.featured.policy.updated', 'settings', row.pk)
         return self.get(request)
@@ -97,7 +106,8 @@ class PropertyPromotionCheckout(APIView):
             return Response({'url': f'{ZIBAL_URL}/start/{previous.track_id}'})
         if row.promotion_payments.filter(payer=user, review_required_at__isnull=False).exists():
             raise ValidationError('پرداخت این فایل نیاز به بررسی پشتیبانی دارد؛ دوباره پرداخت نکنید.')
-        price = owner_price()
+        policy = featured_policy()
+        price = policy['owner_price_toman']
         config = gateway_configuration()
         merchant = configured_merchant(config)
         if not price or config.provider != 'zibal' or not merchant:
@@ -105,18 +115,23 @@ class PropertyPromotionCheckout(APIView):
         confirmed = serializers.IntegerField(min_value=1).run_validation(request.data.get('expected_price_toman'))
         if confirmed != price:
             raise ValidationError('تعرفه تغییر کرده است؛ وضعیت فایل را بازخوانی و مبلغ جدید را تأیید کنید.')
+        # Older clients can only have confirmed the original seven-day offer.
+        duration = serializers.IntegerField(min_value=1, max_value=MAX_DURATION_DAYS).run_validation(
+            request.data.get('expected_duration_days', DEFAULT_DURATION_DAYS))
+        if duration != policy['duration_days']:
+            raise ValidationError('مدت اعتبار تغییر کرده است؛ وضعیت فایل را بازخوانی و شرایط جدید را تأیید کنید.')
         order = uuid.uuid4()
         callback = reverse('panel:featured-payment-callback', args=[order])
         origin = getattr(settings, 'PANEL_SETTINGS_PUBLIC_BASE_URL', '').rstrip('/')
         result = provider_request('request', {'merchant': merchant, 'amount': price*10, 'orderId': str(order),
             'callbackUrl': f'{origin}{callback}' if origin else request.build_absolute_uri(callback),
-            'description': 'ویژه‌کردن هفت‌روزهٔ فایل ملکی در ملکینو'})
+            'description': f'ویژه‌کردن فایل ملکی در ملکینو برای {duration} روز'})
         track = positive_number(result.get('trackId'))
         if str(result.get('result')) != '100' or track is None:
             raise GatewayUnavailable('درخواست پرداخت پذیرفته نشد؛ دوباره تلاش کنید.')
         PropertyPromotionPayment.objects.create(property=row, payer=user, amount=price*10, public_id=order,
                                                  encrypted_merchant=encrypt(merchant), track_id=track,
-                                                 duration_days=DURATION_DAYS)
+                                                 duration_days=duration)
         audit(user, 'property.featured.payment.started', 'property', row.pk, property=row)
         return Response({'url': f'{ZIBAL_URL}/start/{track}'})
 
