@@ -2,7 +2,7 @@
 WORKFLOW_ACTIVITY_LABELS = {
     'property.featured.activated': 'ویژه‌کردن هفت‌روزه فایل',
     'property.featured.removed': 'حذف فایل از ویژه‌ها',
-    'property.featured.policy.updated': 'تغییر تعرفه فایل ویژه',
+    'property.featured.policy.updated': 'تغییر تنظیمات فایل ویژه',
     'property.featured.payment.started': 'آغاز پرداخت ویژه‌کردن فایل',
     'property.featured.payment.verified': 'تأیید پرداخت و ویژه‌کردن فایل',
     'property.featured.payment.review': 'ارجاع پرداخت فایل ویژه برای بررسی',

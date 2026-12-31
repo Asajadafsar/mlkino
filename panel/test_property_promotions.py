@@ -361,3 +361,147 @@ class PropertyPromotionTests(TestCase):
             self.as_user(self.admin)
             self.assertEqual(self.client.patch('/api/panel/featured-policy/',{'owner_price_toman':1000},format='json').status_code,403)
         self.assertFalse(PropertyPromotion.objects.exists())
+
+    def change_policy(self, **values):
+        response = self.as_user(self.admin).patch('/api/panel/featured-policy/', values, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data
+
+    def test_policy_partial_updates_preserve_siblings_and_other_settings(self):
+        self.configure()
+        row = PanelSettings.objects.get(pk=1)
+        row.data['unrelated'] = {'keep': True}
+        row.data['featured_policy']['future_setting'] = 'keep'
+        row.save()
+        self.assertEqual(self.change_policy(base_weekly_limit=5, duration_days=14), {
+            'owner_price_toman':125000, 'base_weekly_limit':5, 'duration_days':14})
+        self.change_policy(owner_price_toman=None)
+        row.refresh_from_db()
+        self.assertEqual(row.data['unrelated'], {'keep':True})
+        self.assertEqual(row.data['featured_policy'], {
+            'owner_price_toman':None, 'base_weekly_limit':5, 'duration_days':14, 'future_setting':'keep'})
+        self.assertIn('no-store', self.as_user(self.admin).get('/api/panel/featured-policy/')['Cache-Control'])
+
+    def test_policy_rejects_invalid_terms_without_partial_writes(self):
+        self.change_policy(base_weekly_limit=4, duration_days=10)
+        before = PanelSettings.objects.get(pk=1).data
+        invalid = [{}, {'unknown':1}]
+        for key, values in [('base_weekly_limit', [-1,10001,1.5,True,None,'bad']),
+                            ('duration_days', [0,-1,366,2.5,False,None]),
+                            ('owner_price_toman', [0,-1,10**12+1,True])]:
+            invalid.extend({key:value} for value in values)
+        for payload in invalid:
+            with self.subTest(payload=payload):
+                r = self.as_user(self.admin).patch('/api/panel/featured-policy/', payload, format='json')
+                self.assertEqual(r.status_code, 400, r.data)
+                self.assertEqual(PanelSettings.objects.get(pk=1).data, before)
+
+    def test_policy_boundaries_allow_zero_base_and_validate_roles(self):
+        self.change_policy(base_weekly_limit=0, duration_days=1)
+        self.assertEqual(self.activate().status_code, 400)
+        for user in (self.office,self.expert,self.owner,self.other):
+            for method in ('get','patch'):
+                with self.subTest(role=user.role,method=method):
+                    self.as_user(user)
+                    r = getattr(self.client,method)('/api/panel/featured-policy/', {'duration_days':5}, format='json')
+                    self.assertEqual(r.status_code, 403)
+        self.change_policy(base_weekly_limit=10000, duration_days=365)
+
+    def test_quota_increase_and_decrease_do_not_remove_allocated_files(self):
+        self.change_policy(base_weekly_limit=1)
+        self.assertEqual(self.activate().status_code, 200)
+        self.assertEqual(self.activate(self.rows[1]).status_code, 400)
+        self.change_policy(base_weekly_limit=2)
+        self.assertEqual(self.activate(self.rows[1]).status_code, 200)
+        self.change_policy(base_weekly_limit=0)
+        status = self.as_user(self.office).get(self.url()).data
+        self.assertEqual((status['weekly_limit'],status['weekly_used'],status['weekly_remaining']), (0,2,0))
+        self.assertTrue(status['featured'])
+        self.assertEqual(self.featured_ids(), {self.rows[0].pk,self.rows[1].pk})
+
+    def test_new_office_and_admin_durations_apply_without_rewriting_existing_expiry(self):
+        self.activate()
+        original = PropertyPromotion.objects.get()
+        self.change_policy(duration_days=14)
+        self.activate(self.rows[1])
+        self.activate(self.rows[2], self.admin)
+        for row in self.rows[1:3]:
+            grant = PropertyPromotion.objects.get(property=row)
+            self.assertEqual(grant.expires_at-grant.activated_at, timedelta(days=14))
+        self.activate(active=False)
+        status = self.as_user(self.office).get(self.url()).data
+        self.assertEqual(status['reactivation_expires_at'], original.expires_at.isoformat())
+        self.assertEqual(self.activate().status_code, 200)
+        original.refresh_from_db()
+        self.assertEqual(original.expires_at-original.activated_at, timedelta(days=7))
+
+    def test_short_duration_expiry_in_same_week_does_not_offer_unusable_activation(self):
+        saturday = datetime(2026,12,26,1,tzinfo=dt_timezone.utc)
+        self.change_policy(duration_days=1)
+        with patch('django.utils.timezone.now', return_value=saturday):
+            self.activate()
+        with patch('django.utils.timezone.now', return_value=saturday+timedelta(days=1)):
+            status = self.as_user(self.office).get(self.url()).data
+            self.assertTrue(status['weekly_file_expired'])
+            self.assertFalse(status['can_activate'])
+            self.assertFalse(status['featured'])
+            self.assertIsNone(status['reactivation_expires_at'])
+            self.assertEqual(self.activate().status_code, 400)
+            self.assertEqual(self.activate(self.rows[1]).status_code, 200)
+
+    def test_owner_confirms_duration_and_pending_payment_keeps_original_terms(self):
+        self.configure()
+        self.change_policy(duration_days=14)
+        with patch('panel.promotion_api.provider_request', return_value={'result':100,'trackId':123456}) as provider:
+            # An old client only confirmed seven days; never silently charge new terms.
+            self.assertEqual(self.checkout().status_code, 400)
+            self.assertEqual(self.checkout(expected_duration_days=7).status_code, 400)
+            provider.assert_not_called()
+            self.assertEqual(self.checkout(expected_duration_days=14).status_code, 200)
+        payment = PropertyPromotionPayment.objects.get()
+        self.assertEqual(payment.duration_days, 14)
+        self.change_policy(duration_days=2, owner_price_toman=250000)
+        status = self.as_user(self.owner).get(self.url(self.own)).data
+        self.assertEqual(status['duration_days'], 14)
+        self.assertEqual(status['owner_price_toman'], 125000)
+        with patch('panel.promotion_api.provider_request') as provider:
+            self.assertEqual(self.checkout(expected_duration_days=14).status_code, 200)
+            provider.assert_not_called()
+        with patch('panel.promotion_api.provider_request', return_value=self.receipt()):
+            self.assertEqual(self.callback().status_code, 302)
+        grant = PropertyPromotion.objects.get(payment=payment)
+        self.assertEqual(grant.expires_at-grant.activated_at, timedelta(days=14))
+
+    def test_custom_duration_cannot_revive_legacy_featured_flags(self):
+        from django.db.migrations.recorder import MigrationRecorder
+        from .property_promotions import LEDGER_MIGRATION
+        MigrationRecorder.Migration.objects.update_or_create(app='panel',name=LEDGER_MIGRATION,
+            defaults={'applied':timezone.now()-timedelta(days=8)})
+        self.rows[0].featured = True
+        self.rows[0].save()
+        self.change_policy(duration_days=365)
+        self.assertFalse(effective_featured(self.rows[0]))
+
+
+    def test_office_and_plan_metadata_use_configured_base_and_duration(self):
+        self.change_policy(base_weekly_limit=6, duration_days=12)
+        response = self.as_user(self.office).get('/accounts/role-applications/')
+        self.assertEqual(response.status_code, 200, response.data)
+        sub = response.data['subscription']
+        self.assertEqual((sub['promotion_limit'],sub['weekly_limit'],sub['promotion_duration_days']), (6,6,12))
+        self.assertEqual(response.data['plans'][0]['promotions'], 6)
+        subscription = OfficeSubscription.objects.get(office=self.office)
+        subscription.tier='pro-plus'
+        subscription.paid_until=timezone.now()+timedelta(days=30)
+        subscription.save()
+        response = self.as_user(self.office).get('/accounts/role-applications/')
+        self.assertEqual(response.data['subscription']['promotion_limit'], 10)
+        self.change_policy(base_weekly_limit=15)
+        response = self.as_user(self.office).get('/accounts/role-applications/')
+        self.assertEqual(response.data['subscription']['weekly_limit'], 15)
+
+    def test_general_settings_save_cannot_reset_configured_policy(self):
+        expected=self.change_policy(base_weekly_limit=8, duration_days=21, owner_price_toman=50000)
+        response=self.as_user(self.admin).patch('/api/panel/settings/', {'general':{'panelName':'ملکینو'}}, format='json')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(self.client.get('/api/panel/featured-policy/').data,expected)
