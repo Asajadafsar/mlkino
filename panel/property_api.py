@@ -116,12 +116,53 @@ def require_file_fields(data, rules=None):
         raise ValidationError(missing)
 
 
-def validate_payload(request, kind, previous=None, *, require_complete=False):
+def property_payload(request):
     if 'payload' in request.data:
         try: incoming=json.loads(request.data['payload'])
         except (TypeError,ValueError): raise ValidationError('اطلاعات فرم معتبر نیست.')
     else: incoming=request.data
     if not isinstance(incoming,dict): raise ValidationError('اطلاعات فرم معتبر نیست.')
+    return incoming
+
+
+def file_publication_choice(request, row=None):
+    """Honor an explicit professional choice without publishing an unrelated edit."""
+    current = row.publication_state if row else 'draft'
+    incoming = property_payload(request)
+    if 'publicationStatus' not in incoming:
+        return current
+    common = record_rules('file', '')
+    type_rule = common['builtins'].get('propertyType', {})
+    saved_type = property_type(row.data.get('propertyType')) if row else ''
+    chosen_type = property_type(incoming.get('propertyType') or saved_type)
+    if type_rule.get('hidden'):
+        chosen_type = saved_type or type_rule.get('defaultValue') or 'آپارتمان'
+    elif type_rule.get('required') is False and not chosen_type:
+        chosen_type = type_rule.get('defaultValue') or 'آپارتمان'
+    if 'publicationStatus' in record_rules('file', chosen_type)['hiddenBuiltins']:
+        return current
+    target = incoming['publicationStatus']
+    if target not in ('draft', 'pending', 'published'):
+        raise ValidationError({'publicationStatus': 'وضعیت انتشار معتبر انتخاب کنید.'})
+    if target == current:
+        return current
+    # Authorize before validating/storing uploads, including the multipart path.
+    from .workflow_services import require_expert_permission
+    if row:
+        from .workflow_api import can_manage
+        can_manage(request.user, row)
+    if request.user.role == 'expert' and 'published' in (current, target):
+        require_expert_permission(request.user, 'can_publish', row.office_id if row else None)
+    if target == 'published' and row:
+        if row.archived_at:
+            raise ValidationError({'publicationStatus': 'ابتدا فایل را از بایگانی بازیابی کنید.'})
+        if not property_contact(row):
+            raise ValidationError({'publicationStatus': 'ابتدا مسئول فایل را مشخص کنید.'})
+    return target
+
+
+def validate_payload(request, kind, previous=None, *, require_complete=False):
+    incoming = property_payload(request)
     data={**{key:value for key,value in (previous or {}).items() if key not in PARTY_IDS}, **{key:value for key,value in incoming.items() if key in FIELDS}}
     existing = previous or {}
     common = record_rules(kind, '')
@@ -359,6 +400,8 @@ def validate_payload(request, kind, previous=None, *, require_complete=False):
 def serialize(row,user=None):
     from .property_promotions import effective_featured
     result={**{key:value for key,value in row.data.items() if key not in PARTY_IDS | {'privateDocuments'}},**({'requesterName':row.created_by.full_name,'requesterPhone':row.created_by.phone} if row.kind=='request' else {}),'id':row.pk,'created_at':row.created_at.isoformat(),'updated_at':row.updated_at.isoformat(),'publication_state':row.publication_state,'assigned_expert_id':row.assigned_expert_id,'office_id':row.office_id,'featured':effective_featured(row),'archived':bool(row.archived_at)}
+    if row.kind == 'file':
+        result['publicationStatus'] = row.publication_state
     if not result.get('county') and result.get('province') and result.get('city'):
         from .geography_api import county_name
         if county := county_name(str(result['province']), str(result['city'])):
@@ -511,19 +554,24 @@ class PropertyListView(APIView):
                 User.objects.select_for_update().get(pk=office_id)
                 require_plan_capacity(office_id, 'files_limit' if kind == 'file' else 'requests_limit',
                                       PropertyRecord.objects.filter(office_id=office_id, kind=kind, archived_at=None))
+        publication = file_publication_choice(request) if kind == 'file' else None
         data=validate_payload(request,kind,require_complete=True)
         professional=request.user.role in ('agency','expert')
+        if kind == 'file' and 'publicationStatus' in data:
+            data['publicationStatus'] = publication
         data['source']='panel' if professional else 'landing'
         if kind=='request':data['selfServiceRequest']=not professional;data['requesterType']='customer'
         if not professional and kind == 'request':
             data['publicationStatus'] = 'draft' if data.get('publicationStatus') == 'draft' else 'pending'
         row=PropertyRecord.objects.create(kind=kind,created_by=request.user,data=data,
-            publication_state='pending' if not professional and data.get('publicationStatus') == 'pending' else 'draft',
+            publication_state=publication if kind == 'file' else 'pending' if not professional and data.get('publicationStatus') == 'pending' else 'draft',
             office_id=workspace(request.user) if professional else None,
             assigned_expert=request.user if request.user.role=='expert' else None)
         if professional and (kind != 'file' or data.get('ownerPhone')):
             touch_contact(row,request.user)
         audit(request.user,'property.created','property',row.pk,property=row)
+        if kind == 'file' and row.publication_state == 'published':
+            audit(request.user,'property.publication','property',row.pk,property=row,status='published')
         if kind=='request' and not professional and data.get('publicationStatus')!='draft':dispatch(row.pk,request.user)
         return envelope(serialize(row,request.user),message='اطلاعات ثبت شد.',code=201)
 
@@ -554,7 +602,15 @@ class PropertyDetailView(APIView):
         elif row.referrals.filter(status='market').exists():
             raise PermissionDenied('ابتدا پرونده را از کارتابل سیستم ارجاع بپذیرید.')
         if row.created_by_id!=request.user.pk and row.assigned_expert_id!=request.user.pk and not (request.user.role=='agency' and row.office_id==request.user.pk): raise PermissionDenied('ویرایش این پرونده مجاز نیست.')
-        data = validate_payload(request, kind, row.data)
+        previous_publication = row.publication_state
+        professional_file = kind == 'file' and request.user.role in ('agency', 'expert')
+        publication = file_publication_choice(request, row) if professional_file else row.publication_state
+        data = validate_payload(request, kind, row.data,
+                                require_complete=professional_file and publication == 'published' and previous_publication != 'published')
+        if professional_file:
+            row.publication_state = publication
+            if 'publicationStatus' in data:
+                data['publicationStatus'] = publication
         old_data = row.data
         if kind == 'file' and (
             old_data.get('publicationStatus') == 'draft' and data.get('publicationStatus') == 'pending'
@@ -569,6 +625,9 @@ class PropertyDetailView(APIView):
             data['publicationStatus'] = row.publication_state
         row.data = data
         row.save(update_fields=['data', 'publication_state', 'updated_at'])
+        if professional_file and row.publication_state != previous_publication:
+            from .workflow_services import audit
+            audit(request.user,'property.publication','property',row.pk,property=row,status=row.publication_state)
         if request_is_closed(row):
             from .workflow_services import cancel_closed_request_referrals
             cancel_closed_request_referrals(row, request.user)

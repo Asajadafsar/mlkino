@@ -19,11 +19,11 @@ jest.mock('../Location/OfficeMap', () => ({OfficeMap: () => <div>نقشه ملک
 const base = {id: 37, contractType: 'فروش', propertyType: 'آپارتمان', province: 'قم', county: 'قم', city: 'قم', area: 90,
     totalPrice: 9000000, ownerName: 'مالک نمونه', ownerPhone: '09120000000', address: 'نشانی نمونه', description: 'توضیحات قبلی', images: [], amenities: []} as unknown as PropertyType
 function Location() {return <output data-testid="location">{useLocation().pathname}</output>}
-function Form({mode, edit = false, images = [], role = 'agency', overrides = {}}: {mode: 'file' | 'request'; edit?: boolean; images?: (string | File)[]; role?: string; overrides?: Partial<PropertyType>}) {
+function Form({mode, edit = false, images = [], role = 'agency', overrides = {}, permissions = {}}: {mode: 'file' | 'request'; edit?: boolean; images?: (string | File)[]; role?: string; overrides?: Partial<PropertyType>; permissions?: Record<string, boolean>}) {
     const [initial] = useState<PropertyType>({...base, images, district: mode === 'request' ? [] : '', neighborhood: mode === 'request' ? [] : '', ...overrides})
     const [property, setProperty] = useState<PropertyType>(initial)
     return <MemoryRouter initialEntries={['/' + (mode === 'file' ? 'files' : 'requests') + (edit ? '/37' : '/create')]}>
-        <CurrentUserContext.Provider value={{user: {role} as any, setUser: jest.fn()}}>
+        <CurrentUserContext.Provider value={{user: {role, permissions} as any, setUser: jest.fn()}}>
             <RecordFormPage mode={mode} property={property} setProperty={setProperty} initialData={edit ? initial : undefined}/><Location/>
         </CurrentUserContext.Provider>
     </MemoryRouter>
@@ -718,4 +718,80 @@ test('BUG-27 clears a non-field rejection on editing without resurrecting it on 
     expect(screen.queryByText('خطای عمومی ثبت')).not.toBeInTheDocument()
     fireEvent.change(phone, {target: {value: '09120000000'}})
     expect(screen.queryByText('خطای عمومی ثبت')).not.toBeInTheDocument()
+})
+
+
+describe('professional file publication', () => {
+    test.each([['agency','فروش'],['agency','رهن و اجاره'],['expert','فروش'],['expert','رهن و اجاره']])('%s submits an explicit public choice for %s',async(role,contractType)=>{
+        render(<Form mode="file" role={role} overrides={{contractType,mortgagePrice:100000000,monthlyRent:0,status:'فعال'}}/>)
+        jump('مرور و ثبت')
+        expect(screen.getByText('منتشرشده',{selector:'dd'})).toBeVisible()
+        expect(screen.getByText(/پس از ذخیره، فایل در لندینگ منتشر می‌شود/)).toBeVisible()
+        fireEvent.click(screen.getByRole('button',{name:'ثبت فایل',exact:true}))
+        await waitFor(()=>expect(DataProvider.post).toHaveBeenCalledWith('files/',{data:expect.objectContaining({publicationStatus:'published'})}))
+    })
+
+    test('publication choice is visible outside collapsed additional fields and can opt out',async()=>{
+        render(<Form mode="file" overrides={{status:'فعال'}}/>)
+        jump('مشخصات و موقعیت')
+        const field=screen.getByRole('combobox',{name:'وضعیت انتشار'})
+        expect(field).toBeVisible()
+        expect(field).toHaveTextContent('منتشرشده')
+        fireEvent.mouseDown(field)
+        fireEvent.click(screen.getByRole('option',{name:'پیش‌نویس'}))
+        jump('مرور و ثبت')
+        expect(screen.getByText('پیش‌نویس',{selector:'dd'})).toBeVisible()
+        fireEvent.click(screen.getByRole('button',{name:'ثبت فایل',exact:true}))
+        await waitFor(()=>expect(DataProvider.post).toHaveBeenCalledWith('files/',{data:expect.objectContaining({publicationStatus:'draft',status:'فعال'})}))
+    })
+
+    test('explicit draft is preserved even when business status is active',async()=>{
+        render(<Form mode="file" overrides={{publicationStatus:'draft',status:'فعال'}}/>)
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button',{name:'ثبت فایل',exact:true}))
+        await waitFor(()=>expect(DataProvider.post).toHaveBeenCalledWith('files/',{data:expect.objectContaining({publicationStatus:'draft'})}))
+    })
+
+    test('expert without publish permission defaults to draft and cannot select published',()=>{
+        render(<Form mode="file" role="expert" permissions={{can_publish:false}}/>)
+        jump('مشخصات و موقعیت')
+        const field=screen.getByRole('combobox',{name:'وضعیت انتشار'})
+        expect(field).toHaveTextContent('پیش‌نویس')
+        fireEvent.mouseDown(field)
+        expect(screen.queryByRole('option',{name:'منتشرشده'})).not.toBeInTheDocument()
+        expect(screen.getByRole('option',{name:'پیش‌نویس'})).toBeVisible()
+    })
+
+    test('editing a draft can explicitly publish it through the normal save',async()=>{
+        render(<Form mode="file" edit overrides={{publicationStatus:'draft',publication_state:'draft'}}/>)
+        jump('مشخصات و موقعیت')
+        fireEvent.mouseDown(screen.getByRole('combobox',{name:'وضعیت انتشار'}))
+        fireEvent.click(screen.getByRole('option',{name:'منتشرشده'}))
+        fireEvent.click(screen.getByRole('button',{name:'ذخیره تغییرات',exact:true}))
+        await waitFor(()=>expect(DataProvider.patch).toHaveBeenCalledWith('files/37/',{data:expect.objectContaining({publicationStatus:'published'})}))
+    })
+
+    test('existing draft is never switched to public merely by opening edit',()=>{
+        render(<Form mode="file" edit overrides={{publicationStatus:'draft',publication_state:'draft'}}/>)
+        jump('مشخصات و موقعیت')
+        expect(screen.getByRole('combobox',{name:'وضعیت انتشار'})).toHaveTextContent('پیش‌نویس')
+        expect(DataProvider.patch).not.toHaveBeenCalled()
+    })
+
+    test('expert without publication permission cannot withdraw an already public file',()=>{
+        render(<Form mode="file" role="expert" permissions={{can_publish:false}} edit overrides={{publicationStatus:'published',publication_state:'published'}}/>)
+        jump('مشخصات و موقعیت')
+        expect(screen.getByRole('combobox',{name:'وضعیت انتشار'})).toHaveAttribute('aria-disabled','true')
+    })
+
+    test('a hidden publication field does not silently publish the file',async()=>{
+        ;(usePanelSettings as jest.Mock).mockReturnValue({settings:{...SETTINGS_DEFAULTS,recordForms:{config:{file:{'*':{builtins:{publicationStatus:{hidden:true}}}}}}}})
+        render(<Form mode="file"/>)
+        jump('مشخصات و موقعیت')
+        expect(screen.queryByRole('combobox',{name:'وضعیت انتشار'})).not.toBeInTheDocument()
+        jump('مرور و ثبت')
+        fireEvent.click(screen.getByRole('button',{name:'ثبت فایل',exact:true}))
+        await waitFor(()=>expect(DataProvider.post).toHaveBeenCalled())
+        expect((DataProvider.post as jest.Mock).mock.calls[0][1].data).not.toHaveProperty('publicationStatus')
+    })
 })

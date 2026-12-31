@@ -1,10 +1,14 @@
+import {redirect} from 'next/navigation'
+import {legacyPropertyPath} from '../Core/publicDetailLink'
 import LoadingView from "../LoadingView";
 import React, { Suspense } from 'react'
 import TitleHeader from '../Components/PropertyDetail/TitleHeader'
 import { Container } from '@mui/material'
 import FilesList from './FilesList'
 
-export default function FilesPage() {
+export default async function FilesPage({searchParams}: {searchParams: Promise<{detail?: string | string[]}>}) {
+  const target = legacyPropertyPath((await searchParams).detail)
+  if (target) redirect(target)
   return (
      <Container
       maxWidth={false}
