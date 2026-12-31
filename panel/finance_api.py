@@ -30,6 +30,8 @@ def finance_scope(user):
     qs=FinancialDocument.objects.select_related('created_by','party','activity','rate_version')
     if is_superadmin(user):return qs
     if user.role=='agency':return qs.filter(workspace=user)
+    # Office accounting exposes each expert's projection through its dedicated API.
+    qs=qs.filter(Q(data__office_accounting__isnull=True)|~Q(data__office_accounting=True))
     granted=UserBusinessRole.objects.filter(user=user,role='finance').values_list('workspace_id',flat=True)
     if user.role=='expert' and not expert_permissions(user).get('can_manage_finance',False):return qs.none()
     return qs.filter(Q(workspace_id__in=granted)|Q(kind='settlement',party__user=user)) if user.role=='expert' else qs.filter(workspace_id__in=granted)
@@ -187,7 +189,8 @@ class FinancialDocumentView(APIView):
             if kind=='invoice' and amount!=Decimal(calculation['invoice_total']):raise ValidationError('مبلغ صورتحساب باید با جمع کمیسیون و مالیات محاسبه‌شده برابر باشد.')
         if kind=='reversal':
             reverses=get_object_or_404(FinancialDocument.objects.select_for_update(of=('self',)),pk=positive_id(d.get('reverses_id')),workspace_id=ws,status='posted')
-            if reverses.data.get('office_accounting') is True and reverses.kind != 'expense':
+            if reverses.data.get('office_accounting') is True and not (is_superadmin(request.user) or request.user.role=='agency' and request.user.pk==ws):raise PermissionDenied('ثبت یا برگشت اسناد دفتر فقط برای مدیر دفتر و سوپرادمین مجاز است.')
+            if reverses.data.get('office_accounting') is True and reverses.kind not in ('expense','income'):
                 raise ValidationError('اسناد مرتبط با کمیسیون دفتر برای حفظ ماندهٔ طرفین و سهم کارشناس از این مسیر قابل برگشت نیستند.')
             if hasattr(reverses,'reversal'):raise ValidationError('این سند قبلاً برگشت خورده است.')
             amount=reverses.amount;direction='credit' if reverses.direction=='debit' else 'debit';entries=[{'account':e['account'],'debit':e['credit'],'credit':e['debit']} for e in reverses.entries]
@@ -221,6 +224,7 @@ class FinancialPostView(APIView):
     @transaction.atomic
     def post(self,request,pk):
         feature('finance');row=get_object_or_404(finance_scope(request.user).select_for_update(of=('self',)),pk=pk);can_finance(request.user,row.workspace_id)
+        if row.kind=='reversal' and row.reverses_id and row.reverses.data.get('office_accounting') is True and not (is_superadmin(request.user) or request.user.role=='agency' and request.user.pk==row.workspace_id):raise PermissionDenied()
         if row.status=='posted':return envelope(serialize(row))
         if row.status!='draft':raise ValidationError('این سند قابل ثبت نهایی نیست.')
         if row.kind=='payment' and row.data.get('invoice_id'):
