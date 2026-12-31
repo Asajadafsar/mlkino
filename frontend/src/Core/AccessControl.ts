@@ -34,7 +34,8 @@ export function canAccessUserRoute(role: UserRole | string | null, pathname: str
     if (pathname.replace(/\/+$/, '') === '/profile-review') return role === UserRole.SUPERADMIN || role === UserRole.AGENCY
     if (['/workspace-roles','/sms-monitoring'].includes(pathname)) return role === UserRole.SUPERADMIN
     if(pathname==='/reports')return role===UserRole.SUPERADMIN||role===UserRole.AGENCY||permissions?.can_finance===true
-    if (pathname==='/finance'||pathname.startsWith('/finance/')) return role===UserRole.SUPERADMIN||role===UserRole.AGENCY||permissions?.can_finance===true
+    if(/^\/commission-agreements(?:\/|$)/.test(pathname))return role===UserRole.SUPERADMIN||role===UserRole.AGENCY||role===UserRole.EXPERT
+    if (pathname==='/finance'||pathname.startsWith('/finance/')) return role===UserRole.SUPERADMIN||role===UserRole.AGENCY||role===UserRole.EXPERT
     if (['/financial-settings'].some(path=>pathname===path||pathname.startsWith(path+'/'))) return role===UserRole.SUPERADMIN||role===UserRole.AGENCY
     if (['/crm','/visit-slots','/customers','/owners','/landlord-tenant','/archives'].some(path=>pathname===path||pathname.startsWith(path+'/'))) return role===UserRole.SUPERADMIN||role===UserRole.AGENCY||role===UserRole.EXPERT
     if (pathname === '/settings' || pathname.startsWith('/settings/')) return role === UserRole.SUPERADMIN

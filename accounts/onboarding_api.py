@@ -118,7 +118,8 @@ def office_info(office, request):
     profile = getattr(office, 'agency_profile', None)
     experts = request_expert_links().filter(agency=office)
     office_name = (profile.agency_name if profile else None) or office.full_name or 'دفتر املاک'
-    return {'name': office_name,
+    from panel.commission_agreements import offer_for
+    return {'commission_offer': offer_for(office.pk), 'name': office_name,
             'logo': request.build_absolute_uri(profile.logo.url) if profile and profile.logo else None,
             'address': profile.office_address if profile else '', 'active_experts': experts.count(),
             'province': (profile.office_province if profile else None) or office.province,
@@ -415,6 +416,14 @@ class Applications(APIView):
             if request.data.get('confirm_office') not in (True, 'true'):
                 raise ValidationError('ابتدا دفتر انتخاب‌شده را تأیید کنید.')
             application.office = find_office(request.data.get('code'))
+            User.objects.select_for_update().get(pk=application.office_id)
+            from panel.commission_agreements import offer_for
+            commission_offer = offer_for(application.office_id)
+            if commission_offer['percent'] is not None and (
+                not (request.data.get('accept_commission') is True or request.data.get('accept_commission')=='true') or
+                request.data.get('commission_version')!=commission_offer['version']
+            ):
+                raise ValidationError({'commission': 'درصد کمیسیون فعلی دفتر را بازخوانی کنید و صریحاً بپذیرید.'})
             if application.office_id == user.pk:
                 raise ValidationError('برای تغییر نقش، دفتر دیگری را انتخاب کنید.')
             reuse = request.data.get('reuse_profile') in (True, 'true')
@@ -439,6 +448,11 @@ class Applications(APIView):
                 resume.is_valid(raise_exception=True)
                 application.details = dict(resume.validated_data)
                 application.resume = application.details.pop('resume', None)
+            if commission_offer['percent'] is not None:
+                application.terms_accepted_at = timezone.now()
+                application.details['commission_consent'] = {**commission_offer,
+                    'accepted_at':application.terms_accepted_at.isoformat(), 'accepted_by':user.pk,
+                    'office_id':application.office_id, 'office_name':office_info(application.office,request)['name']}
             if paused:
                 source_id = current_office_id(user)
                 if not source_id or source_id == application.office_id:
@@ -467,8 +481,13 @@ class Applications(APIView):
                 profile = serializer.save(manager=user)
                 application.details['office_completion_percent'] = serializer.completion_percent(profile)
                 application.details['office_submission'] = snapshot_office_submission(profile)
+                if request.data.get('commission_default_percent') not in (None,''):
+                    from panel.commission_agreements import percent
+                    application.details['commission_default_percent']=str(percent(request.data['commission_default_percent']))
         application.details["applicant_role"] = user.role
         application.save()
+        if application.details.get('commission_consent'):
+            audit(user,'commission.hiring.accepted','role_application',application.pk,office_id=application.office_id)
         if kind in ('expert', 'office'):
             notify_reviewers(application)
         return Response(application_data(application, request), status=201)
@@ -537,9 +556,17 @@ class ApplicationDecision(APIView):
                     profile = {key: row.details[key] for key in profile_fields if key in row.details}
                     if not row.details.get('reuse_profile'):
                         ExpertProfile.objects.update_or_create(user=applicant, defaults=profile)
+                    # An old office's profile percentage must not seed new employment terms.
+                    ExpertProfile.objects.filter(user=applicant).update(commission_share_rate=None)
                     AgencyExpert.objects.update_or_create(expert=applicant, defaults={'agency_id': row.office_id, 'is_active': True})
                     AgencyExpertLink.objects.filter(expert=applicant).exclude(agency_id=row.office_id).delete()
                     AgencyExpertLink.objects.get_or_create(expert=applicant, agency_id=row.office_id)
+                    consent = row.details.get('commission_consent')
+                    if consent:
+                        from panel.commission_agreements import set_agreement
+                        agreement = set_agreement(office,applicant,consent['percent'],reviewer,source='hiring',
+                            details={**consent,'application_id':row.pk},force=True)
+                        ExpertProfile.objects.filter(user=applicant).update(commission_share_rate=agreement.share_percent)
             elif decision == 'approve' and row.details.get('monthly_price'):
                 if row.kind == 'office':
                     OfficeSubscription.objects.get_or_create(office=applicant)
@@ -583,6 +610,13 @@ class ApplicationDecision(APIView):
                         activate_office_role(applicant, now)
                     except HandoverConflict as exc:
                         raise ValidationError(str(exc)) from exc
+        if row.kind=='office' and applicant.role==User.Role.AGENCY and row.details.get('commission_default_percent') is not None:
+            from panel.commission_agreements import default_for
+            from panel.models import OfficeCommissionDefault
+            if default_for(applicant.pk) is None:
+                default=OfficeCommissionDefault.objects.create(workspace=applicant,created_by=reviewer,
+                    share_percent=row.details['commission_default_percent'],reason=f'درصد اولیهٔ فرم دفتر؛ درخواست {row.pk}')
+                audit(reviewer,'commission.default.created','office_commission_default',default.pk,office_id=applicant.pk)
         row.status = next_status
         row.reviewer = reviewer
         row.reviewed_at = now

@@ -287,3 +287,5 @@ from .workflow_models import (CRMContact,ExpertPermission,PropertyPin,PropertyRe
 
 from .divar_models import DivarConnection, DivarListing
 from .promotion_models import PropertyPromotion, PropertyPromotionPayment
+
+from .commission_models import OfficeCommissionDefault, ExpertCommissionEvidence

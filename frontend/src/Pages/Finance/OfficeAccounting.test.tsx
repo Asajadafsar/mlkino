@@ -19,7 +19,7 @@ beforeEach(() => {
     ;(api.get as jest.Mock).mockImplementation(async (_path, config) => ({data: {data: config?.params?.options ? {offices: [{id: 2, name: 'دفتر نمونه'}]} : {
         results: config?.params?.view === 'experts' ? [{id: 3, name: 'کارشناس نمونه', share: '1200', earned: '400', received: '100', balance: '300', count: 1}] : [commission],
         total_results: 1, summary: {received: '1000', expenses: '50', expert_paid: '100', cash_balance: '850'},
-        experts: [{id: 3, name: 'کارشناس نمونه'}], can_manage: managed,
+        experts:[{id:3,name:'کارشناس نمونه'},{id:4,name:'کارشناس دوم'}], partner_offices:[{id:5,name:'دفتر همکار نمونه'}], tax_mode:'included', can_manage:managed,
     }}}))
     ;(api.post as jest.Mock).mockResolvedValue({data: {data: {id: 50}}})
 })
@@ -123,7 +123,7 @@ test('creates a two-party commission with independent introductions and expert s
     input('معرف خریدار / مستأجر', 'معرف دو');input('کمیسیون خریدار / مستأجر (تومان)', '2000000')
     await select('کارشناس پرونده', 'کارشناس نمونه');input('سهم کارشناس (درصد)', '40')
     fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({kind: 'commission', expert_id: 3, share_mode: 'percent', share_value: '40',
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({kind:'commission', allocations:[{kind:'expert',beneficiary_id:3,mode:'percent',value:'40'}], expected_tax_mode:'included',
         owner: expect.objectContaining({name: 'مالک تازه', referrer: 'معرف یک', commission: '1000000'}),
         customer: expect.objectContaining({referrer: 'معرف دو', commission: '2000000'})})))
 })
@@ -208,8 +208,8 @@ describe('BUG-35 immediate commission share validation', () => {
         fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
         await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
         const submitted = (api.post as jest.Mock).mock.calls[0][1]
-        expect(submitted.share_mode).toBe('percent')
-        expect(Number(submitted.share_value)).toBe(Number(value === '۴۰٫۵۰' ? '40.50' : value))
+        expect(submitted.allocations[0].mode).toBe('percent')
+        expect(Number(submitted.allocations[0].value)).toBe(Number(value === '۴۰٫۵۰' ? '40.50' : value))
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
@@ -254,7 +254,7 @@ describe('BUG-35 immediate commission share validation', () => {
         expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeDisabled()
         input('سهم کارشناس (تومان)', '3000')
         fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
-        await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({share_mode: 'amount', share_value: '3000'})))
+        await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({allocations:[{kind:'expert',beneficiary_id:3,mode:'amount',value:'3000'}]})))
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     }, 15000)
 
@@ -277,8 +277,74 @@ describe('BUG-35 immediate commission share validation', () => {
         expect(screen.getByLabelText('سهم کارشناس (تومان)')).toHaveAttribute('aria-invalid', 'false')
         expect(screen.getByRole('button', {name: 'ثبت نهایی'})).toBeEnabled()
         fireEvent.click(screen.getByRole('button', {name: 'ثبت نهایی'}))
-        await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({share_mode: 'amount', share_value: '0.80'})))
+        await waitFor(() => expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/', expect.objectContaining({allocations:[{kind:'expert',beneficiary_id:3,mode:'amount',value:'0.80'}]})))
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     }, 15000)
 
+})
+
+
+test('allows a one-sided commission without forcing an expert or empty optional components',async()=>{
+    show();fireEvent.click(await screen.findByRole('button',{name:'ثبت کمیسیون'}))
+    input('شرح','کمیسیون بدون کارشناس');input('نام مالک / فروشنده','فروشنده');input('موبایل مالک / فروشنده','09120000011');input('کمیسیون مالک / فروشنده (تومان)','1000')
+    expect(screen.getByRole('button',{name:'ثبت نهایی'})).toBeEnabled()
+    fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/',expect.objectContaining({kind:'commission',allocations:[],customer:expect.objectContaining({commission:'0'})})))
+})
+
+test('submits independent expert, partner and tax allocations and leaves office remainder automatic',async()=>{
+    await readyCommission()
+    input('سهم کارشناس (درصد)','40')
+    fireEvent.click(screen.getByRole('button',{name:'افزودن کارشناس'}))
+    await select('کارشناس ردیف 2','کارشناس دوم');input('مقدار سهم ردیف 2 (درصد)','10')
+    fireEvent.click(screen.getByRole('button',{name:'افزودن دفتر همکار'}))
+    await select('دفتر همکار ردیف 3','دفتر همکار نمونه');input('مقدار سهم ردیف 3 (درصد)','20')
+    input('مالیات (درصد)','10')
+    fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/',expect.objectContaining({allocations:[
+        {kind:'expert',beneficiary_id:3,mode:'percent',value:'40'},
+        {kind:'expert',beneficiary_id:4,mode:'percent',value:'10'},
+        {kind:'partner_office',beneficiary_id:5,mode:'percent',value:'20'},
+        {kind:'tax',mode:'percent',value:'10'},
+    ]})))
+})
+
+test('duplicate beneficiaries and excessive combined shares block submission before API calls',async()=>{
+    await readyCommission();input('سهم کارشناس (درصد)','70');input('مالیات (درصد)','40')
+    expect(screen.getByRole('button',{name:'ثبت نهایی'})).toBeDisabled()
+    expect(screen.getByText(/جمع سهم‌ها از کمیسیون بیشتر است/)).toBeVisible()
+    input('مالیات (درصد)','10');fireEvent.click(screen.getByRole('button',{name:'افزودن کارشناس'}))
+    await select('کارشناس ردیف 2','کارشناس نمونه');input('مقدار سهم ردیف 2 (درصد)','10')
+    expect(screen.getByRole('button',{name:'ثبت نهایی'})).toBeDisabled()
+    expect(screen.getByText(/برای هر دریافت‌کننده فقط یک ردیف سهم/)).toBeVisible()
+    expect(api.post).not.toHaveBeenCalled()
+})
+
+test('records an independent cash inflow with a separate document kind',async()=>{
+    show();fireEvent.click(await screen.findByRole('button',{name:'ثبت ورودی مالی'}))
+    input('شرح','ورودی خدمات دفتر');input('دستهٔ ورودی','خدمات');input('مبلغ (تومان)','1500.50')
+    fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/',expect.objectContaining({kind:'income',amount:'1500.50',category:'خدمات'})))
+})
+
+test('selecting an expert uses the server agreement automatically and sends its version',async()=>{
+    const get=(api.get as jest.Mock).getMockImplementation()!
+    ;(api.get as jest.Mock).mockImplementation(async(...args)=>{const r=await get(...args);if(r.data.data.experts)r.data.data.experts[0].commission_offer={percent:'40.1234',version:'a:8',source:'agreement'};return r})
+    show();fireEvent.click(await screen.findByRole('button',{name:'ثبت کمیسیون'}))
+    input('شرح','کمیسیون با توافق');input('نام مالک / فروشنده','مالک');input('موبایل مالک / فروشنده','09120000011');input('کمیسیون مالک / فروشنده (تومان)','1000000')
+    await select('کارشناس پرونده','کارشناس نمونه')
+    expect(screen.getByLabelText('سهم طبق توافق دفتر (درصد)')).toHaveValue('40.1234')
+    expect(screen.getByLabelText('سهم طبق توافق دفتر (درصد)')).toHaveAttribute('readonly')
+    fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/',expect.objectContaining({allocations:[{kind:'expert',beneficiary_id:3,mode:'agreement',value:'40.1234',agreement_version:'a:8'}]})))
+})
+
+test('manager deducts an earned share into the office with a recorded reason',async()=>{
+    const get=(api.get as jest.Mock).getMockImplementation()!
+    ;(api.get as jest.Mock).mockImplementation(async(...args)=>{const r=await get(...args);if(r.data.data.results&&r.data.data.results[0]?.owner)r.data.data.results[0]={...commission,allocations:[{key:'expert:3',kind:'expert',beneficiary_id:3,name:'کارشناس نمونه',amount:'1200',earned:'400',paid:'100',balance:'300',can_settle:true}]};return r})
+    show();fireEvent.click(await screen.findByRole('button',{name:'جزئیات و گردش‌ها'}))
+    fireEvent.click(screen.getByRole('button',{name:'کسر و انتقال از این سهم'}))
+    input('مبلغ (تومان)','50');input('علت کسر و انتقال','اصلاح سهم خدمات')
+    fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/31/transfer/',expect.objectContaining({source_key:'expert:3',target_kind:'office',amount:'50',reason:'اصلاح سهم خدمات'})))
 })
