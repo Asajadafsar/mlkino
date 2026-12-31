@@ -1,21 +1,23 @@
-"""Capture share agreement versions without rewriting historical calculations."""
+"""Capture per-office expert share versions with actor and evidence."""
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-from django.utils import timezone
 from accounts.models import ExpertProfile
-from panel.models import AgencyExpertLink,ExpertShareAgreement
+from panel.models import AgencyExpertLink
+
 
 def capture(profile,workspace_id):
-    if profile.commission_share_rate is None:return
-    if not 0<=profile.commission_share_rate<=100:return
-    latest=ExpertShareAgreement.objects.filter(workspace_id=workspace_id,expert_id=profile.user_id).first()
-    if latest and latest.share_percent==profile.commission_share_rate:return
-    ExpertShareAgreement.objects.create(workspace_id=workspace_id,expert_id=profile.user_id,share_percent=profile.commission_share_rate,valid_from=timezone.localdate())
+    from panel.commission_agreements import capture_profile
+    capture_profile(profile,workspace_id)
+
+
 @receiver(post_save,sender=ExpertProfile)
 def profile_agreement(sender,instance,**kwargs):
+    if kwargs.get('raw') or kwargs.get('update_fields') is not None and 'commission_share_rate' not in kwargs['update_fields']:return
     for workspace_id in AgencyExpertLink.objects.filter(expert_id=instance.user_id).values_list('agency_id',flat=True):capture(instance,workspace_id)
+
+
 @receiver(post_save,sender=AgencyExpertLink)
 def link_agreement(sender,instance,created,**kwargs):
-    if created:
+    if created and not kwargs.get('raw'):
         profile=ExpertProfile.objects.filter(user_id=instance.expert_id).first()
         if profile:capture(profile,instance.agency_id)

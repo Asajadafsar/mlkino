@@ -353,3 +353,23 @@ test('subscription reviews show plan information without office document require
     expect(dialog.queryByText('نشانی دفتر')).not.toBeInTheDocument()
     expect(dialog.getByRole('button', {name: 'تأیید درخواست'})).toBeEnabled()
 })
+
+test('hiring shows the exact office commission and requires explicit acceptance',async()=>{
+    show('user',base)
+    fireEvent.click(await screen.findByRole('button',{name:'درخواست کارشناسی'}))
+    ;(api.get as jest.Mock).mockResolvedValueOnce({data:{name:'دفتر نمونه',address:'تهران',active_experts:1,commission_offer:{percent:'35.0000',version:'d:7',source:'default',base:'مجموع کمیسیون بدون مالیات افزوده'}}})
+    fireEvent.change(screen.getByLabelText('کد دفتر املاک'),{target:{value:'0001'}})
+    fireEvent.click(screen.getByRole('button',{name:'بررسی کد'}))
+    expect(await screen.findByText(/کمیسیون شما در این دفتر: ۳۵٪/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'تأیید دفتر و ادامه'}))
+    const form=screen.getByRole('form',{name:'رزومه کارشناس'})
+    expect(within(form).getByRole('button',{name:'ارسال درخواست همکاری'})).toBeDisabled()
+    fireEvent.click(within(form).getByRole('checkbox',{name:'درصد کمیسیون و مبنای محاسبهٔ این دفتر را خواندم و می‌پذیرم.'}))
+    fireEvent.click(within(form).getByRole('checkbox',{name:'مذاکره'}))
+    fireEvent.change(within(form).getByLabelText('توضیحات',{exact:false}),{target:{value:'همکاری با دفتر'}})
+    fireEvent.submit(form)
+    await waitFor(()=>expect(api.post).toHaveBeenCalled())
+    const payload=(api.post as jest.Mock).mock.calls[0][1] as FormData
+    expect(payload.get('accept_commission')).toBe('true')
+    expect(payload.get('commission_version')).toBe('d:7')
+})

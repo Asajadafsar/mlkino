@@ -1,13 +1,14 @@
+import type {CommissionOffer} from '../Finance/CommissionAgreements'
 import type {GatewayOptions} from '../Settings/GatewaySettings'
 export type Plan = {id: string; label: string; price: number; promotions: number; ai_copy?: boolean; color?: string; description?: string; features?: string[]}
-export type Office = {name: string; logo?: string; address: string; active_experts: number; province?: string; city?: string; district?: string}
+export type Office = {commission_offer?:CommissionOffer;name: string; logo?: string; address: string; active_experts: number; province?: string; city?: string; district?: string}
 export type ApplicationDocumentKind = 'logo' | 'license' | 'resume'
 export type Application = {
     id: number; created_at: string; kind: 'expert' | 'office' | 'upgrade'; status: 'pending' | 'await_pay' | 'fix' | 'approved' | 'rejected'
     tier: string; name: string; phone: string; office_name?: string; terms_accepted_at?: string
     documents?: Partial<Record<ApplicationDocumentKind, string>>
     review_actions?: Array<'approve' | 'reject' | 'fix' | 'confirm_payment'>
-    details: {office_approved?: boolean; job_title?: string; specialties?: string[]; experience_years?: number; job_details?: string; monthly_price?: number; review_note?: string; payment_reference?: string; payment_provider?: string; office_transition_rules?: string[]; focus_areas?: string; property_types?: string}
+    details: {commission_default_percent?:string;commission_consent?:CommissionOffer&{accepted_at:string;accepted_by:number};office_approved?: boolean; job_title?: string; specialties?: string[]; experience_years?: number; job_details?: string; monthly_price?: number; review_note?: string; payment_reference?: string; payment_provider?: string; office_transition_rules?: string[]; focus_areas?: string; property_types?: string}
     profile?: Record<string, string | boolean | null>
     completion_percent?: number
     awaiting_office_review?: boolean

@@ -782,8 +782,10 @@ class ExpertPermissionsView(APIView):
         if not AgencyExpertLink.objects.filter(agency_id=workspace_id,expert=expert).exists():raise PermissionDenied('این کارشناس عضو دفتر انتخاب‌شده نیست.')
         return expert,workspace_id
     def response(self,expert,workspace_id):
-        values=expert_permissions(expert,workspace_id);profile=getattr(expert,'expert_profile',None)
-        return {'expert_id':expert.pk,'workspace_id':workspace_id,'permissions':values,'expert_share_percent':str(profile.commission_share_rate) if profile and profile.commission_share_rate is not None else '0'}
+        values=expert_permissions(expert,workspace_id)
+        from .commission_agreements import offer_for
+        offer=offer_for(workspace_id,expert.pk)
+        return {'expert_id':expert.pk,'workspace_id':workspace_id,'permissions':values,'expert_share_percent':offer['percent'] or '0','commission_offer':offer}
     def get(self,request,expert_id):
         expert,workspace_id=self.context(request,expert_id);return envelope(self.response(expert,workspace_id))
     @transaction.atomic
@@ -792,13 +794,15 @@ class ExpertPermissionsView(APIView):
         if not isinstance(values,dict) or set(values)!=self.allowed or any(not isinstance(v,bool) for v in values.values()):raise ValidationError('همه اختیارات کارشناس را با مقدار روشن یا خاموش ارسال کنید.')
         row,_=ExpertPermission.objects.update_or_create(workspace_id=workspace_id,expert=expert,defaults={'permissions':values,'updated_by':request.user})
         if 'expert_share_percent' in request.data:
+            from accounts.professional_profile_api import require_original
             from accounts.models import ExpertProfile
-            percent=money(request.data['expert_share_percent'])
-            if percent>100:raise ValidationError('سهم کارشناس باید بین صفر تا صد درصد باشد.')
-            profile,_=ExpertProfile.objects.get_or_create(user=expert);profile.commission_share_rate=percent;profile.save(update_fields=['commission_share_rate','updated_at'])
-            latest=ExpertShareAgreement.objects.filter(workspace_id=workspace_id,expert=expert,valid_from__lte=timezone.localdate()).order_by('-valid_from','-id').first()
-            if not latest or latest.share_percent!=percent:
-                ExpertShareAgreement.objects.create(workspace_id=workspace_id,expert=expert,share_percent=percent,valid_from=timezone.localdate())
+            from .commission_agreements import set_agreement
+            require_original(request)
+            office=User.objects.get(pk=workspace_id)
+            agreement=set_agreement(office,expert,request.data['expert_share_percent'],request.user,
+                details={'reason':'تغییر از تنظیم اختیارات کارشناس'})
+            profile,_=ExpertProfile.objects.get_or_create(user=expert)
+            ExpertProfile.objects.filter(pk=profile.pk).update(commission_share_rate=agreement.share_percent)
         audit(request.user,'expert.permissions.changed','expert_permission',row.pk,status='updated')
         return envelope(self.response(expert,workspace_id))
 

@@ -19,3 +19,7 @@ test.each(['-1','NaN','Infinity','1.001','100000000000000000.01'])('invalid amou
 test('manual office shares keep the remainder visibly unallocated',()=>{
     expect(distributionPreview('1000','',[{kind:'office',mode:'amount',value:'250'}],'included')).toMatchObject({entries:[{kind:'office',amount:'250.00'},{kind:'unallocated',amount:'750.00'}]})
 })
+
+test('agreement percentages preserve four decimal places when previewing exact currency',()=>{
+    expect(distributionPreview('1000000','',[{kind:'expert',beneficiary_id:1,mode:'agreement',value:'40.1234',agreement_version:'a:7'}],'included')).toMatchObject({entries:[{kind:'expert',amount:'401234.00'},{kind:'office',amount:'598766.00'}]})
+})

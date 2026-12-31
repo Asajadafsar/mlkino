@@ -1,4 +1,4 @@
-export type AllocationDraft = {kind:'expert'|'office'|'tax'|'partner_office'; beneficiary_id?:number; mode:'amount'|'percent'; value:string}
+export type AllocationDraft = {kind:'expert'|'office'|'tax'|'partner_office'; beneficiary_id?:number; mode:'amount'|'percent'|'agreement'; value:string;agreement_version?:string}
 export type Allocation = {key:string;kind:AllocationDraft['kind']|'unallocated';beneficiary_id:number|null;name:string;mode:string;value:string;amount:string;earned:string;paid:string;balance:string;can_settle:boolean}
 const zero=BigInt(0), hundred=BigInt(100), max=BigInt('10000000000000000000')
 export function moneyCents(raw:string):bigint|null {
@@ -22,13 +22,16 @@ export function distributionPreview(owner:string,customer:string,rows:Allocation
     if(total>max)return {error:'جمع کمیسیون از محدودهٔ مجاز بیشتر است.'}
     let assigned=zero,tax=zero;const entries:{kind:AllocationDraft['kind']|'unallocated';amount:string}[]=[],seen=new Set<string>()
     for(const row of rows){
-        const value=moneyCents(row.value)
+        const isPercent=row.mode==='percent'||row.mode==='agreement'
+        const match=row.value.match(/^(\d+)(?:\.(\d{1,4}))?$/)
+        const percentValue=match?BigInt(match[1])*BigInt(10000)+BigInt((match[2]||'').padEnd(4,'0')):null
+        const value=isPercent?percentValue:moneyCents(row.value)
         if(value===null)return {error:'مبلغ یا درصد سهم معتبر نیست.'}
-        if(row.mode==='percent'&&value>BigInt(10000))return {error:'درصد سهم باید بین صفر و صد باشد.'}
+        if(isPercent&&value>BigInt(1000000))return {error:'درصد سهم باید بین صفر و صد باشد.'}
         const key=row.kind+':'+(row.beneficiary_id??'')
         if(seen.has(key))return {error:'برای هر دریافت‌کننده فقط یک ردیف سهم وارد کنید.'}
         seen.add(key)
-        const amount=row.mode==='percent'?(total*value+BigInt(5000))/BigInt(10000):value
+        const amount=isPercent?(total*value+BigInt(500000))/BigInt(1000000):value
         if(row.kind==='tax')tax=amount
         if(row.kind!=='tax'||taxMode==='included')assigned+=amount
         entries.push({kind:row.kind,amount:moneyText(amount)})
