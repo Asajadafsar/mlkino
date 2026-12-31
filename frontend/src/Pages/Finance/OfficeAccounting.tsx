@@ -5,6 +5,7 @@ import {CurrentUserContext} from '../../Core/CurrentUser'
 import api from '../../Core/Request'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
 import {PanelPagination} from '../../Components/Pagination/PanelPagination'
+import {Link} from 'react-router-dom'
 import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import DatePickerFilter from '../../Components/Filter/DatePicker'
 import FileInput from '../Files/FileInput'
@@ -18,7 +19,7 @@ import AllocationSummary from './AllocationSummary'
 const endpoint = 'workflows/office-accounting/'
 type Party = {name: string; phone: string; referrer: string; commission: string; due?:string; tax?:string}
 type Commission = {
-    allocations?: Allocation[]; distribution_version?: number; tax_mode?: 'included'|'added'; id: number; title: string; expert_id: number; expert_name: string; owner: Party; customer: Party
+    transfers?:any[];allocations?: Allocation[]; distribution_version?: number; tax_mode?: 'included'|'added'; id: number; title: string; expert_id: number; expert_name: string; owner: Party; customer: Party
     amount: string; received: string; outstanding: string; expert_share: string; expert_earned: string
     expert_paid: string; expert_balance: string; owner_received: string; customer_received: string
     receipts: {id: number; amount: string; side: string; date: string; reference: string}[]
@@ -26,7 +27,7 @@ type Commission = {
 }
 type Option = {id: number; name: string}
 type Result = {results: any[]; total_results: number; summary: Record<string, string>; experts: Option[]; partner_offices?:Option[]; tax_mode?:'included'|'added'; can_manage: boolean}
-type Draft = Record<string, any> & {kind: 'commission' | 'expense' | 'income' | 'receive' | 'settle'; idempotency_key: string}
+type Draft = Record<string, any> & {kind: 'commission' | 'expense' | 'income' | 'receive' | 'settle' | 'transfer'; idempotency_key: string}
 const emptyParty = (): Party => ({name: '', phone: '', referrer: '', commission: ''})
 const currency = exactCurrency
 const balance = (row: Commission, side: 'owner' | 'customer') => Number(row[side].due ?? row[side].commission) - Number(row[`${side}_received`])
@@ -44,7 +45,7 @@ export default function OfficeAccounting() {
     const [detail, setDetail] = useState<Commission | null>(null), [saving, setSaving] = useState(false), [formError, setFormError] = useState('')
     const posting = useRef(false)
     const expenseAmount = draft && draft.kind!=='commission' ? String(draft.amount ?? '') : ''
-    const expenseAmountError = !expenseAmount ? '' : expenseAmount.startsWith('-') ? (draft?.kind==='income'?'مبلغ ورودی نمی‌تواند منفی باشد.':'مبلغ هزینه نمی‌تواند منفی باشد.') :
+    const expenseAmountError = !expenseAmount ? '' : expenseAmount.startsWith('-') ? (draft?.kind==='income'?'مبلغ ورودی نمی‌تواند منفی باشد.':draft?.kind==='expense'?'مبلغ هزینه نمی‌تواند منفی باشد.':'مبلغ نمی‌تواند منفی باشد.') :
         !Number.isFinite(Number(expenseAmount)) ? 'مبلغ هزینه معتبر وارد کنید.' : Number(expenseAmount) <= 0 ? 'مبلغ هزینه باید بیشتر از صفر باشد.' : ''
     const expenseAmountInvalid = draft && draft.kind!=='commission' && (!expenseAmount || Boolean(expenseAmountError)||moneyCents(expenseAmount)===null)
     const commissionTotal = Number((Number(draft?.owner?.commission || 0) + Number(draft?.customer?.commission || 0)).toFixed(2))
@@ -57,6 +58,7 @@ export default function OfficeAccounting() {
     const commissionShareInvalid = draft?.kind === 'commission' && ((!!draft.expert_id||!!shareValue) && (!draft.expert_id || !shareValue || Boolean(commissionShareError)))
     const shareDraft = draft?.kind==='commission' ? prepareShares(draft) : {rows:[],error:''}
     const preview = draft?.kind==='commission' ? distributionPreview(draft.owner.commission,draft.customer.commission,shareDraft.rows,result?.tax_mode||'included') : undefined
+    const transferInvalid=draft?.kind==='transfer'&&(!draft.reason.trim()||Number(draft.amount)>Number(draft.source?.balance)||draft.source?.key===(draft.target_kind==='office'?'office':draft.target_kind+':'+draft.target_id)||(draft.target_kind!=='office'&&!draft.target_id))
     const allocationInvalid = draft?.kind==='commission' && Boolean(shareDraft.error||preview?.error||!preview?.total||moneyCents(preview.total)===BigInt(0))
     useEffect(() => {
         const controller = new AbortController()
@@ -83,14 +85,14 @@ export default function OfficeAccounting() {
         return () => {clearTimeout(timer); controller.abort()}
     }, [load, refresh])
     const change = (key: string, value: any) => {setFormError('');setDraft(previous => previous ? {...previous, [key]: value} : previous)}
-    const start = (kind: Draft['kind'], row?: Commission) => {
+    const start = (kind: Draft['kind'], row?: Commission, source?:Allocation) => {
         setFormError(''); setDetail(null)
         setDraft({kind, idempotency_key: requestKey(), title: '', date: '', amount: '', category: '', payee: '', reference: '',
-            owner: emptyParty(), customer: emptyParty(), expert_id: '', share_mode: 'percent', share_value: '', extra_shares:[], tax_value:'', tax_mode_input:'percent', office_auto:true, office_mode:'amount', office_value:'', side:'owner', allocation_key:row?.allocations?.find(a=>a.can_settle&&Number(a.balance)>0)?.key||'', row})
+            owner: emptyParty(), customer: emptyParty(), expert_id: '', share_mode: 'percent', share_value: '', extra_shares:[], tax_value:'', tax_mode_input:'percent', office_auto:true, office_mode:'amount', office_value:'', side:'owner', source, target_kind:'office',target_id:'',reason:'',allocation_key:row?.allocations?.find(a=>a.can_settle&&Number(a.balance)>0)?.key||'', row})
     }
     const save = async (event: FormEvent) => {
         event.preventDefault()
-        if (!draft || posting.current || !office || expenseAmountInvalid || commissionShareInvalid || allocationInvalid) return
+        if (!draft || posting.current || !office || expenseAmountInvalid || commissionShareInvalid || allocationInvalid || transferInvalid) return
         const amount = Number(draft.amount)
         if (draft.kind !== 'commission' && (!Number.isFinite(amount) || amount <= 0)) {setFormError('مبلغ مثبت و معتبر وارد کنید.'); return}
         if (draft.kind === 'commission') {
@@ -101,6 +103,7 @@ export default function OfficeAccounting() {
         }
         if (draft.kind === 'receive' && amount > balance(draft.row, draft.side)) {setFormError('مبلغ از ماندهٔ این طرف بیشتر است.'); return}
         if (draft.kind === 'settle' && amount > Number(draft.row.allocations?.find((a:Allocation)=>a.key===draft.allocation_key)?.balance ?? draft.row.expert_balance)) {setFormError('مبلغ از سهم قابل پرداخت کارشناس بیشتر است.'); return}
+        if(draft.kind==='transfer'&&(amount>Number(draft.source?.balance)||!draft.reason.trim())){setFormError('علت را وارد کنید؛ مبلغ کسر باید در حد سهم وصول‌شده و پرداخت‌نشده باشد.');return}
         let payload: Record<string, any> = {idempotency_key: draft.idempotency_key, date: draft.date || null}
         let path = endpoint
         if (draft.kind === 'commission') payload = {...payload, kind: 'commission', workspace_id: Number(office), title: draft.title,
@@ -108,6 +111,7 @@ export default function OfficeAccounting() {
             allocations: shareDraft.rows, expected_tax_mode:result?.tax_mode||'included'}
         else if (draft.kind === 'expense'||draft.kind === 'income') payload = {...payload, kind:draft.kind, workspace_id: Number(office), title: draft.title,
             amount: draft.amount, category: draft.category, payee: draft.payee, reference: draft.reference}
+        else if(draft.kind==='transfer'){path+=draft.row.id+'/transfer/';payload={idempotency_key:draft.idempotency_key,source_key:draft.source.key,target_kind:draft.target_kind,...(draft.target_kind!=='office'?{target_id:Number(draft.target_id)}:{}),amount:draft.amount,reason:draft.reason}}
         else {
             path += draft.row.id + '/' + draft.kind + '/'
             payload = {...payload, amount: draft.amount, reference: draft.reference, ...(draft.kind === 'receive' ? {side: draft.side} : draft.row.allocations ? {allocation_key:draft.allocation_key} : {})}
@@ -123,6 +127,7 @@ export default function OfficeAccounting() {
     const managed = result?.can_manage === true && !busy
     const selected = draft?.row as Commission | undefined
     return <Box className="office-accounting" dir="rtl">
+        <Button component={Link} to="/commission-agreements" sx={{alignSelf:'flex-start'}}>توافق و تاریخچهٔ کمیسیون</Button>
         <Stack direction={{xs: 'column', sm: 'row'}} sx={{gap: 2, alignItems: {sm: 'center'}, justifyContent: 'space-between'}}>
             <Box><Typography component="h2" variant="h6" fontWeight={800}>حسابداری دفتر</Typography><Typography variant="body2" color="text.secondary">ورودی و هزینهٔ روزانه، کمیسیون طرفین و سهم دریافت‌کنندگان</Typography></Box>
             {managed && <Stack direction="row" sx={{gap: 1, flexWrap: 'wrap'}}><Button variant="contained" startIcon={<AddRounded/>} onClick={() => start('commission')}>ثبت کمیسیون</Button><Button variant="outlined" startIcon={<PaymentsOutlined/>} onClick={() => start('income')}>ثبت ورودی مالی</Button><Button variant="outlined" startIcon={<ReceiptLongOutlined/>} onClick={() => start('expense')}>ثبت هزینه</Button></Stack>}
@@ -150,10 +155,10 @@ export default function OfficeAccounting() {
             {result && result.total_results > 12 && <PanelPagination count={Math.ceil(result.total_results / 12)} page={page} total={result.total_results} pageSize={12} onChange={(_, value) => setPage(value)}/>}
         </Paper>
         <Dialog open={Boolean(draft)} onClose={() => !saving && setDraft(null)} fullWidth maxWidth={draft?.kind === 'commission' ? 'md' : 'sm'} PaperProps={{className: 'finance-dialog'}}>
-            <Box component="form" onSubmit={save} sx={{display:'flex',flexDirection:'column',minHeight:0,flex:'1 1 auto',overflow:'hidden'}}><DialogTitle>{draft?.kind === 'commission' ? 'ثبت پروندهٔ کمیسیون' : draft?.kind === 'expense' ? 'ثبت هزینهٔ پرداخت‌شدهٔ دفتر' : draft?.kind==='income'?'ثبت ورودی مالی دفتر': draft?.kind === 'receive' ? 'ثبت دریافتی از طرف معامله' : 'ثبت پرداخت به کارشناس'}</DialogTitle><DialogContent><Stack component="fieldset" disabled={saving} sx={{gap:2,pt:1,pb:0,px:0,m:0,border:0,minWidth:0}}>
+            <Box component="form" onSubmit={save} sx={{display:'flex',flexDirection:'column',minHeight:0,flex:'1 1 auto',overflow:'hidden'}}><DialogTitle>{draft?.kind === 'commission' ? 'ثبت پروندهٔ کمیسیون' : draft?.kind === 'expense' ? 'ثبت هزینهٔ پرداخت‌شدهٔ دفتر' : draft?.kind==='income'?'ثبت ورودی مالی دفتر':draft?.kind==='transfer'?'کسر و انتقال سهم': draft?.kind === 'receive' ? 'ثبت دریافتی از طرف معامله' : 'ثبت پرداخت به کارشناس'}</DialogTitle><DialogContent><Stack component="fieldset" disabled={saving} sx={{gap:2,pt:1,pb:0,px:0,m:0,border:0,minWidth:0}}>
                 {formError && <Alert severity="error" action={<Button disabled={saving} onClick={()=>{setFormError('');setRefresh(v=>v+1)}}>بازخوانی</Button>}>{formError}</Alert>}
                 {['commission', 'expense', 'income'].includes(draft?.kind || '') && <FileInput required label="شرح" value={draft?.title || ''} onChange={event => change('title', event.target.value)}/>}
-                <DatePickerFilter mode="controlled" item={{label: 'تاریخ ثبت (خالی: امروز)'}} value={draft?.date || null} onChange={value => change('date', value?.slice(0, 10) || '')}/>
+                {draft?.kind!=='transfer'&&<DatePickerFilter mode="controlled" item={{label: 'تاریخ ثبت (خالی: امروز)'}} value={draft?.date || null} onChange={value => change('date',value?.slice(0,10)||'')}/>}
                 {draft?.kind === 'commission' && <>
                     <Alert severity="info">در این مرحله مبلغ تعهد هر طرف ثبت می‌شود. دریافتی واقعی را پس از وصول از دکمهٔ «ثبت دریافتی طرفین» ثبت کنید.</Alert>
                     <Grid container spacing={2}>{(['owner', 'customer'] as const).map(side => <Grid item xs={12} md={6} key={side}><Paper variant="outlined" sx={{p: 2, borderRadius: 3}}><Stack sx={{gap: 2}}><Typography fontWeight={800}>{side === 'owner' ? 'مالک / فروشنده' : 'خریدار / مستأجر'}</Typography>
@@ -166,15 +171,17 @@ export default function OfficeAccounting() {
                     <Typography fontWeight={800}>جمع کمیسیون: {currency(preview?.total)}</Typography>
                 </>}
                 {draft && ['expense','income'].includes(draft.kind) && <><FileInput required label={draft.kind==='income'?'دستهٔ ورودی':'دستهٔ هزینه'} placeholder={draft.kind==='income'?'مثلاً خدمات دفتر یا برگشت هزینه':'مثلاً اجاره، قبوض یا تبلیغات'} value={draft.category} onChange={event => change('category', event.target.value)}/><FileInput label={draft.kind==='income'?'پرداخت‌کنندهٔ ورودی':'دریافت‌کنندهٔ هزینه'} value={draft.payee} onChange={event => change('payee', event.target.value)}/></>}
+                {draft?.kind==='transfer'&&<><Alert severity="info">مبدأ: {draft.source?.name} · ماندهٔ مجاز: {currency(draft.source?.balance)}. این عملیات سهم وصول‌شده و پرداخت‌نشده را منتقل می‌کند؛ وجه نقد و تعهد طرفین تغییر نمی‌کنند.</Alert><FileInput select label="انتقال به" value={draft.target_kind} onChange={e=>{change('target_kind',e.target.value);change('target_id','')}}><MenuItem value="office">دفتر اصلی</MenuItem><MenuItem value="expert">کارشناس دفتر</MenuItem><MenuItem value="partner_office">دفتر املاک همکار</MenuItem></FileInput>{draft.target_kind!=='office'&&<FileInput select required label="دریافت‌کنندهٔ انتقال" value={draft.target_id} onChange={e=>change('target_id',e.target.value)}><MenuItem value="">انتخاب کنید</MenuItem>{(draft.target_kind==='expert'?result?.experts:result?.partner_offices)?.map(e=><MenuItem key={e.id} value={e.id}>{e.name}</MenuItem>)}</FileInput>}<FileInput required label="علت کسر و انتقال" value={draft.reason} onChange={e=>change('reason',e.target.value)} multiline minRows={2} inputProps={{maxLength:500}}/></>}
                 {draft?.kind === 'receive' && selected && <><Typography>{selected.title}</Typography><FileInput select label="پرداخت‌کننده" value={draft.side} onChange={event => change('side', event.target.value)}><MenuItem value="owner">مالک / فروشنده: {selected.owner.name}</MenuItem><MenuItem value="customer">خریدار / مستأجر: {selected.customer.name}</MenuItem></FileInput><Alert severity="info">ماندهٔ این طرف: {currency(balance(selected, draft.side))}</Alert></>}
                 {draft?.kind==='settle'&&selected?.allocations&&<FileInput select label="دریافت‌کنندهٔ سهم" value={draft.allocation_key} onChange={event=>change('allocation_key',event.target.value)}><MenuItem value="">انتخاب دریافت‌کننده</MenuItem>{selected.allocations.filter(a=>a.can_settle).map(a=><MenuItem key={a.key} value={a.key}>{a.name} · {currency(a.balance)}</MenuItem>)}</FileInput>}
                 {draft?.kind === 'settle' && selected && <Alert severity="info">{selected.allocations?.find(a=>a.key===draft?.allocation_key)?.name||selected.expert_name} · ماندهٔ قابل پرداخت: {currency(selected.allocations?.find(a=>a.key===draft?.allocation_key)?.balance??selected.expert_balance)}. این ثبت به جمع دریافتی واقعی کارشناس اضافه می‌شود.</Alert>}
-                {draft && draft.kind !== 'commission' && <><MoneyInput required label="مبلغ (تومان)" value={draft.amount} onChange={value => change('amount', value)} allowNegative error={Boolean(expenseAmountError)} helperText={expenseAmountError || undefined}/><FileInput label="شماره پیگیری / مرجع" value={draft.reference} onChange={event => change('reference', event.target.value)}/></>}
+                {draft && draft.kind !== 'commission' && <><MoneyInput required label="مبلغ (تومان)" value={draft.amount} onChange={value => change('amount', value)} allowNegative error={Boolean(expenseAmountError)} helperText={expenseAmountError || undefined}/>{draft.kind!=='transfer'&&<FileInput label="شماره پیگیری / مرجع" value={draft.reference} onChange={event => change('reference',event.target.value)}/>}</>}
                 <Alert severity="warning">ثبت نهایی، سند حسابداری قطعی ایجاد می‌کند؛ پیش از تأیید اطلاعات را بررسی کنید.</Alert>
-            </Stack></DialogContent><DialogActions><Button disabled={saving} onClick={() => setDraft(null)}>انصراف</Button><Button variant="contained" disabled={saving || expenseAmountInvalid || commissionShareInvalid || allocationInvalid} type="submit">{saving ? 'در حال ثبت…' : 'ثبت نهایی'}</Button></DialogActions></Box>
+            </Stack></DialogContent><DialogActions><Button disabled={saving} onClick={() => setDraft(null)}>انصراف</Button><Button variant="contained" disabled={saving || expenseAmountInvalid || commissionShareInvalid || allocationInvalid || transferInvalid} type="submit">{saving ? 'در حال ثبت…' : 'ثبت نهایی'}</Button></DialogActions></Box>
         </Dialog>
         <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} fullWidth maxWidth="md"><DialogTitle>{detail?.title}</DialogTitle><DialogContent><Stack sx={{gap: 2}}>
-            {detail?.allocations?<AllocationSummary allocations={detail.allocations}/>:<Typography>کارشناس: {detail?.expert_name}</Typography>}<Typography>کل کمیسیون: {currency(detail?.amount)} · ماندهٔ طرفین: {currency(detail?.outstanding)}</Typography>
+            {detail?.allocations?<AllocationSummary allocations={detail.allocations} onTransfer={managed?a=>start('transfer',detail,a):undefined}/>:<Typography>کارشناس: {detail?.expert_name}</Typography>}<Typography>کل کمیسیون: {currency(detail?.amount)} · ماندهٔ طرفین: {currency(detail?.outstanding)}</Typography>
+            {detail&&'transfers' in detail&&Array.isArray(detail.transfers)&&detail.transfers.length>0&&<Stack spacing={1}><Typography fontWeight={800}>سوابق کسر و انتقال</Typography>{detail.transfers.map((t:any)=><Paper key={t.id} variant="outlined" sx={{p:1.5,borderRadius:2}}><Typography variant="body2">{t.source_name} ← {t.target_name} · {currency(t.amount)}</Typography><Typography variant="caption">{dateTime(t.created_at)} · علت: {t.reason}</Typography></Paper>)}</Stack>}
             <Typography fontWeight={800}>دریافتی از طرفین</Typography>{detail?.receipts.length ? detail.receipts.map(row => <Typography key={row.id} variant="body2">{row.side === 'owner' ? 'مالک / فروشنده' : 'خریدار / مستأجر'} · {currency(row.amount)} · {dateTime(row.date).split('،')[0]} {row.reference && `· پیگیری ${row.reference}`}</Typography>) : <Typography color="text.secondary">دریافتی ثبت نشده است.</Typography>}
             <Typography fontWeight={800}>پرداخت سهم‌ها</Typography>{detail?.settlements.length ? detail.settlements.map(row => <Typography key={row.id} variant="body2">{row.name||''} · {currency(row.amount)} · {dateTime(row.date).split('،')[0]} {row.reference && `· پیگیری ${row.reference}`}</Typography>) : <Typography color="text.secondary">پرداختی ثبت نشده است.</Typography>}
             <Alert severity="info">سهم قابل پرداخت متناسب با کمیسیون وصول‌شده محاسبه می‌شود؛ جمع دریافتی فقط شامل پرداخت‌های ثبت‌شده به کارشناس است.</Alert>

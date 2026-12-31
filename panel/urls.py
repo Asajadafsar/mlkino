@@ -1,3 +1,5 @@
+from .commission_transfers import CommissionTransferView
+from .commission_api import CommissionAgreementView
 from .expert_profile_api import ExpertProfileView
 from .reporting_api import WorkflowReportsView
 from .public_api import PublicAppearanceView, PublicCatalogView, PublicConfigView, PublicLocationsView, PublicMapTileView, PublicMapView, PublicVisitSlotsView
@@ -82,8 +84,10 @@ urlpatterns = [
     path('workflows/financial-settings/',FinancialSettingsView.as_view()),
     path('workflows/commission/calculate/',CommissionCalculateView.as_view()),
     path('workflows/finance/',FinancialDocumentView.as_view()),
+    path('workflows/commission-agreements/', CommissionAgreementView.as_view()),
     path('workflows/office-accounting/policy/', OfficeAccountingPolicyView.as_view()),
     path('workflows/office-accounting/', OfficeAccountingView.as_view()),
+    path('workflows/office-accounting/<int:pk>/transfer/', CommissionTransferView.as_view()),
     path('workflows/office-accounting/<int:pk>/<str:operation>/', OfficeCommissionOperationView.as_view()),
     path('workflows/finance/<int:pk>/',FinancialDocumentView.as_view()),
     path('workflows/finance/<int:pk>/post/',FinancialPostView.as_view()),

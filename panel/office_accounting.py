@@ -111,10 +111,10 @@ def posted_docs(office):
     return FinancialDocument.objects.filter(workspace=office, data__office_accounting=True, status='posted')
 
 
-def commission_data(row, receipts, settlements, viewer=None):
+def commission_data(row, receipts, settlements, viewer=None, transfers=()):
     owner = sum((r.amount for r in receipts if r.data.get('side')=='owner'), Decimal(0))
     customer = sum((r.amount for r in receipts if r.data.get('side')=='customer'), Decimal(0))
-    allocations = allocation_data(row, owner+customer, settlements)
+    allocations = allocation_data(row, owner+customer, settlements, transfers)
     visible = allocations if viewer is None else [a for a in allocations if a['kind']=='expert' and a['beneficiary_id']==viewer.pk]
     experts = [a for a in visible if a['kind']=='expert']
     expert_ids = {a['beneficiary_id'] for a in experts}
@@ -125,6 +125,10 @@ def commission_data(row, receipts, settlements, viewer=None):
         'amount':str(row.amount), 'commission_amount':str(row.calculation.get('commission_amount',row.amount)),
         'owner_received':str(owner), 'customer_received':str(customer), 'received':str(owner+customer),
         'outstanding':str(row.amount-owner-customer), 'allocations':visible,
+        'transfers':[{'id':t.pk,'amount':str(t.amount),'source_key':t.data['source_key'],
+            'source_name':t.data['source_name'],'target_key':t.data['target_key'],'target_name':t.data['target_allocation']['name'],
+            'reason':t.data['reason'],'created_at':t.created_at.isoformat(),'actor_id':t.created_by_id}
+            for t in transfers if viewer is None or t.data['source_key']==f'expert:{viewer.pk}' or t.data['target_key']==f'expert:{viewer.pk}'],
         'receipts':[{'id':r.pk, 'side':r.data.get('side'), 'amount':str(r.amount), 'date':r.data.get('date'),
                      'reference':r.data.get('reference','')} for r in receipts],
         'settlements':[{'id':r.pk, 'amount':str(r.amount), 'date':r.data.get('date'),
@@ -146,14 +150,15 @@ def commission_rows(office, user):
     invoices = list(posted_docs(office).filter(kind='invoice'))
     managed = manager(user, office)
     if not managed:
+        transferred_ids=posted_docs(office).filter(kind='share_transfer',data__target_key=f'expert:{user.pk}').values_list('data__commission_id',flat=True)
         invoices = [row for row in invoices if any(a['kind']=='expert' and a['beneficiary_id']==user.pk
-                    for a in allocation_data(row, Decimal(0), []))]
-    children = list(posted_docs(office).filter(kind__in=['payment','settlement'], data__commission_id__in=[r.pk for r in invoices]))
+                    for a in allocation_data(row,Decimal(0),[])) or row.pk in transferred_ids]
+    children = list(posted_docs(office).filter(kind__in=['payment','settlement','share_transfer'], data__commission_id__in=[r.pk for r in invoices]))
     grouped = {}
     for child in children:
-        grouped.setdefault(child.data['commission_id'], {'payment':[], 'settlement':[]})[child.kind].append(child)
+        grouped.setdefault(child.data['commission_id'], {'payment':[],'settlement':[],'share_transfer':[]})[child.kind].append(child)
     return [commission_data(row, grouped.get(row.pk,{}).get('payment',[]), grouped.get(row.pk,{}).get('settlement',[]),
-                            None if managed else user) for row in invoices]
+                            None if managed else user,grouped.get(row.pk,{}).get('share_transfer',[])) for row in invoices]
 
 
 def operation_date(raw):
@@ -191,7 +196,7 @@ def existing_operation(key, office, kind, commission=None, payload=None):
 def create_document(request, office, kind, amount, description, data, key, *, calculation=None, activity=None, accounts=None):
     debit, credit = accounts or {'invoice':('receivables','commission_income'), 'payment':('cash','receivables'),
         'income':('cash','office_other_income'), 'expense':('office_expenses','cash'),
-        'settlement':('expert_payable','cash'), 'share_accrual':('commission_income','expert_payable')}[kind]
+        'settlement':('expert_payable','cash'),'share_transfer':('expert_payable','commission_income'), 'share_accrual':('commission_income','expert_payable')}[kind]
     entries = clean_entries([{'account':debit, 'debit':str(amount), 'credit':'0.00'},
                              {'account':credit, 'debit':'0.00', 'credit':str(amount)}], amount, kind)
     row = FinancialDocument.objects.create(workspace=office, created_by=request.user, approved_by=request.user,
@@ -244,7 +249,9 @@ class OfficeAccountingView(OfficeAccountingAPIView):
                     expert[key] += Decimal(allocation[source])
         expert_rows = [{**r,**{k:str(r[k]) for k in ('share','earned','received','balance')}} for r in experts.values()]
         links = AgencyExpertLink.objects.filter(agency=office, expert__role='expert', expert__is_active=True).select_related('expert')
-        options = [{'id':r.expert_id,'name':r.expert.full_name or r.expert.phone} for r in links] if managed else []
+        from .commission_agreements import offer_for
+        options = [{'id':r.expert_id,'name':r.expert.full_name or r.expert.phone,
+                    'commission_offer':offer_for(office.pk,r.expert_id)} for r in links] if managed else []
         partners = [{'id':r.pk,'name':getattr(getattr(r,'agency_profile',None),'agency_name','') or r.full_name or f'دفتر شماره {r.pk}'} for r in User.objects.filter(role='agency',is_active=True).exclude(pk=office.pk).select_related('agency_profile').order_by('pk')] if managed else []
         rows = commissions if view=='commissions' else expert_rows if view=='experts' else [
             {'id':r.pk,'title':r.description,'amount':str(r.amount),'category':r.data['category'],
@@ -332,8 +339,9 @@ class OfficeCommissionOperationView(OfficeAccountingAPIView):
             return envelope({'id':old.pk}, 'این عملیات قبلاً ثبت شده است.')
         amount = money(d.get('amount'),True)
         children = list(posted_docs(row.workspace).filter(data__commission_id=row.pk))
-        payments = [r for r in children if r.kind=='payment'];settlements = [r for r in children if r.kind=='settlement']
-        current = commission_data(row,payments,settlements)
+        payments=[r for r in children if r.kind=='payment'];settlements=[r for r in children if r.kind=='settlement']
+        transfers=[r for r in children if r.kind=='share_transfer']
+        current = commission_data(row,payments,settlements,transfers=transfers)
         metadata = {'request_fingerprint':input_signature(d),'commission_id':row.pk,'date':operation_date(d.get('date')),'reference':text(d.get('reference',''),'شماره پیگیری')}
         accounts = None
         if operation=='receive':
@@ -356,7 +364,7 @@ class OfficeCommissionOperationView(OfficeAccountingAPIView):
         result = create_document(request,row.workspace,kind,amount,
             ('دریافت کمیسیون: ' if operation=='receive' else 'پرداخت سهم: ')+row.description,metadata,key,activity=row.activity,accounts=accounts)
         if operation=='receive':
-            updated = allocation_data(row,Decimal(current['received'])+amount,settlements)
+            updated=allocation_data(row,Decimal(current['received'])+amount,settlements,transfers)
             for before,after in zip(current['allocations'],updated):
                 accrued = Decimal(after['earned'])-Decimal(before['earned'])
                 if accrued>0 and after['kind'] in PAYABLES:

@@ -326,3 +326,25 @@ test('records an independent cash inflow with a separate document kind',async()=
     fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
     await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/',expect.objectContaining({kind:'income',amount:'1500.50',category:'خدمات'})))
 })
+
+test('selecting an expert uses the server agreement automatically and sends its version',async()=>{
+    const get=(api.get as jest.Mock).getMockImplementation()!
+    ;(api.get as jest.Mock).mockImplementation(async(...args)=>{const r=await get(...args);if(r.data.data.experts)r.data.data.experts[0].commission_offer={percent:'40.1234',version:'a:8',source:'agreement'};return r})
+    show();fireEvent.click(await screen.findByRole('button',{name:'ثبت کمیسیون'}))
+    input('شرح','کمیسیون با توافق');input('نام مالک / فروشنده','مالک');input('موبایل مالک / فروشنده','09120000011');input('کمیسیون مالک / فروشنده (تومان)','1000000')
+    await select('کارشناس پرونده','کارشناس نمونه')
+    expect(screen.getByLabelText('سهم طبق توافق دفتر (درصد)')).toHaveValue('40.1234')
+    expect(screen.getByLabelText('سهم طبق توافق دفتر (درصد)')).toHaveAttribute('readonly')
+    fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/',expect.objectContaining({allocations:[{kind:'expert',beneficiary_id:3,mode:'agreement',value:'40.1234',agreement_version:'a:8'}]})))
+})
+
+test('manager deducts an earned share into the office with a recorded reason',async()=>{
+    const get=(api.get as jest.Mock).getMockImplementation()!
+    ;(api.get as jest.Mock).mockImplementation(async(...args)=>{const r=await get(...args);if(r.data.data.results&&r.data.data.results[0]?.owner)r.data.data.results[0]={...commission,allocations:[{key:'expert:3',kind:'expert',beneficiary_id:3,name:'کارشناس نمونه',amount:'1200',earned:'400',paid:'100',balance:'300',can_settle:true}]};return r})
+    show();fireEvent.click(await screen.findByRole('button',{name:'جزئیات و گردش‌ها'}))
+    fireEvent.click(screen.getByRole('button',{name:'کسر و انتقال از این سهم'}))
+    input('مبلغ (تومان)','50');input('علت کسر و انتقال','اصلاح سهم خدمات')
+    fireEvent.click(screen.getByRole('button',{name:'ثبت نهایی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('workflows/office-accounting/31/transfer/',expect.objectContaining({source_key:'expert:3',target_kind:'office',amount:'50',reason:'اصلاح سهم خدمات'})))
+})

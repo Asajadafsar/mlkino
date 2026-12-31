@@ -46,13 +46,21 @@ def distribution(office, commission, raw, tax_mode='included'):
         raise ValidationError('حداکثر ۵۰ ردیف سهم معتبر وارد کنید.')
     allocated, seen = [], set()
     for item in raw:
-        if not isinstance(item, dict) or set(item) - {'kind', 'beneficiary_id', 'mode', 'value'}:
+        if not isinstance(item, dict) or set(item) - {'kind','beneficiary_id','mode','value','agreement_version'}:
             raise ValidationError('ردیف سهم معتبر نیست.')
         kind, mode = item.get('kind'), item.get('mode')
-        if kind not in KINDS or mode not in ('percent', 'amount'):
+        if kind not in KINDS or mode not in ('percent','amount','agreement') or mode=='agreement' and kind!='expert':
             raise ValidationError('نوع سهم و روش محاسبه را مشخص کنید.')
-        value = money(item.get('value'))
-        if mode == 'percent' and value > 100:
+        agreement_snapshot = None
+        if mode=='agreement':
+            from .commission_agreements import offer_for
+            agreement_snapshot=offer_for(office.pk,positive_id(item.get('beneficiary_id')))
+            if agreement_snapshot['percent'] is None or item.get('agreement_version')!=agreement_snapshot['version']:
+                raise ValidationError('توافق کمیسیون کارشناس تغییر کرده یا تنظیم نشده است؛ اطلاعات را بازخوانی کنید.')
+            value=Decimal(agreement_snapshot['percent'])
+        else:
+            value=money(item.get('value'))
+        if mode in ('percent','agreement') and value>100:
             raise ValidationError('درصد سهم باید بین صفر و صد باشد.')
         beneficiary_id = None
         if kind == 'expert':
@@ -76,9 +84,10 @@ def distribution(office, commission, raw, tax_mode='included'):
         if key in seen:
             raise ValidationError('سهم یک دریافت‌کننده را بیش از یک بار وارد نکنید.')
         seen.add(key)
-        amount = (commission * value / 100).quantize(CENT, ROUND_HALF_UP) if mode == 'percent' else value
+        amount = (commission * value / 100).quantize(CENT, ROUND_HALF_UP) if mode in ('percent','agreement') else value
         allocated.append({'key':key, 'kind':kind, 'beneficiary_id':beneficiary_id, 'name':name,
-                          'mode':mode, 'value':str(value), 'amount':str(amount)})
+                          'mode':mode, 'value':str(value), 'amount':str(amount),
+                          **({'agreement':agreement_snapshot} if agreement_snapshot else {})})
     tax = sum((Decimal(r['amount']) for r in allocated if r['kind']=='tax'), Decimal(0))
     assigned = sum((Decimal(r['amount']) for r in allocated if tax_mode=='included' or r['kind']!='tax'), Decimal(0))
     if assigned > commission:
@@ -107,7 +116,7 @@ def allocations_for(row):
     ]
 
 
-def allocation_data(row, collected, settlements):
+def allocation_data(row, collected, settlements, transfers=()):
     allocations = allocations_for(row)
     if row.data.get('distribution_version') == 2:
         earned = collected_shares(allocations, collected)
@@ -115,9 +124,21 @@ def allocation_data(row, collected, settlements):
         first = min(Decimal(allocations[0]['amount']),
                     (collected * Decimal(allocations[0]['amount']) / row.amount).quantize(CENT, ROUND_HALF_UP))
         earned = [first, collected-first]
+    allocations=[dict(a) for a in allocations]
+    net={}
+    for transfer in transfers:
+        source,target=transfer.data['source_key'],transfer.data['target_key']
+        net[source]=net.get(source,Decimal(0))-transfer.amount
+        net[target]=net.get(target,Decimal(0))+transfer.amount
+        if not any(a['key']==target for a in allocations):
+            allocations.append(transfer.data['target_allocation']);earned.append(Decimal(0))
     result = []
     for item, accrued in zip(allocations, earned):
+        adjustment=net.get(item['key'],Decimal(0))
+        original=Decimal(item['amount'])
+        accrued+=adjustment
         paid = sum((r.amount for r in settlements if r.data.get('allocation_key', allocations[0]['key']) == item['key']), Decimal(0))
-        result.append({**item, 'earned':str(accrued), 'paid':str(paid),
+        result.append({**item,'original_amount':str(original),'amount':str(original+adjustment),
+                       'transferred_net':str(adjustment),'earned':str(accrued),'paid':str(paid),
                        'balance':str(max(Decimal(0), accrued-paid)), 'can_settle':item['kind']!='unallocated'})
     return result

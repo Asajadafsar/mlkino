@@ -1,3 +1,4 @@
+import CommissionAgreementsPage from '../Finance/CommissionAgreements'
 import FeaturedPromotionSettings from '../Settings/FeaturedPromotionSettings'
 import ExpertPublicProfile from '../Expert/ExpertPublicProfile'
 import {FavoritesProvider} from '../../Core/FavoritesContext'
@@ -273,6 +274,7 @@ export function Home(props) {
                         <Route path="favorites" element={<WorkflowPage section="favorites"/>}/>
                         <Route path="visits" element={<WorkflowPage section="visits"/>}/>
                         <Route path="visit-slots" element={<WorkflowPage section="visit-slots"/>}/>
+                        <Route path="commission-agreements" element={<CommissionAgreementsPage/>}/>
                         <Route path="finance" element={<WorkflowPage section="finance"/>}/>
                         <Route path="financial-settings" element={<FinancialSettings/>}/>
                         <Route path="offers" element={<WorkflowPage section="offers"/>}/>

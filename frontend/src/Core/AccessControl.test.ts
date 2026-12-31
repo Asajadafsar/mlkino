@@ -84,3 +84,10 @@ test('experts can open their private accounting while ordinary finance grants do
     expect(canAccessUserRoute(UserRole.USER,'/finance',{can_finance:true})).toBe(false)
     expect(canAccessUserRoute(UserRole.USER,'/finance/123',{can_finance:true})).toBe(false)
 })
+
+test('commission history remains private for ordinary users on canonical and trailing-slash routes',()=>{
+    for(const path of ['/commission-agreements','/commission-agreements/']){
+        expect(canAccessUserRoute(UserRole.USER,path)).toBe(false)
+        for(const role of [UserRole.AGENCY,UserRole.EXPERT,UserRole.SUPERADMIN])expect(canAccessUserRoute(role,path)).toBe(true)
+    }
+})
