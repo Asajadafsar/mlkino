@@ -180,10 +180,10 @@ class OfficeAccountingTests(TestCase):
         self.assertEqual(self.op(pk, 'settle', 5).status_code, 403)
         self.assertEqual(self.get(workspace_id=self.office.pk, view='expenses')['results'], [])
 
-    def test_finance_grant_obeys_expert_finance_permission(self):
+    def test_office_expert_remains_read_only_even_with_a_generic_finance_grant(self):
         UserBusinessRole.objects.create(user=self.expert, workspace=self.office, role='finance')
         self.client.force_authenticate(self.expert)
-        self.assertTrue(self.get(workspace_id=self.office.pk)['can_manage'])
+        self.assertFalse(self.get(workspace_id=self.office.pk)['can_manage'])
         ExpertPermission.objects.create(workspace=self.office, expert=self.expert, updated_by=self.office, permissions={'can_manage_finance': False})
         self.assertFalse(self.get(workspace_id=self.office.pk)['can_manage'])
         self.assertEqual(self.client.post(self.url, self.payload(workspace_id=self.office.pk), format='json').status_code, 403)

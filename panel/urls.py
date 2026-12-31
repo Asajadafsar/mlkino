@@ -4,7 +4,7 @@ from .public_api import PublicAppearanceView, PublicCatalogView, PublicConfigVie
 from .workflow_api import PublicVisitBookingView, PropertyDocumentsView, ContactPropertiesView
 from .workflow_api import (ContactsView, ExpertPermissionsView, AssignmentsView, AssignmentRespondView, AssignmentReferView, OwnerSubmissionView, PropertyPublishView, FavoritesView, PropertyPinView, VisitSlotsView, VisitSlotDetailView, VisitsView, OffersView, PropertyChatView, ArchiveView, RoutingSettingsView, BusinessRolesView, WorkflowOverviewView, ActivityAttachmentView, SavedFiltersView, PropertyContactView)
 from .finance_api import FinancialSettingsView, CommissionCalculateView, FinancialDocumentView, FinancialPostView, LedgerView, FinancialReceiptView
-from .office_accounting import OfficeAccountingView, OfficeCommissionOperationView
+from .office_accounting import OfficeAccountingView, OfficeCommissionOperationView, OfficeAccountingPolicyView
 from .role_api import UserRoleView
 from .dashboard_estate_api import DashboardEstateView
 from .analytics_api import EstateAnalyticsView
@@ -82,6 +82,7 @@ urlpatterns = [
     path('workflows/financial-settings/',FinancialSettingsView.as_view()),
     path('workflows/commission/calculate/',CommissionCalculateView.as_view()),
     path('workflows/finance/',FinancialDocumentView.as_view()),
+    path('workflows/office-accounting/policy/', OfficeAccountingPolicyView.as_view()),
     path('workflows/office-accounting/', OfficeAccountingView.as_view()),
     path('workflows/office-accounting/<int:pk>/<str:operation>/', OfficeCommissionOperationView.as_view()),
     path('workflows/finance/<int:pk>/',FinancialDocumentView.as_view()),

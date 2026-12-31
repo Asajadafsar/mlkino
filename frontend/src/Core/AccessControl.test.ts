@@ -78,3 +78,9 @@ test('follow-up creation honors expert permissions and feature availability', ()
         expect(canCreateFollowUp(role, undefined, {'follow-ups': false})).toBe(false)
     }
 })
+
+test('experts can open their private accounting while ordinary finance grants do not open office accounting',()=>{
+    expect(canAccessUserRoute(UserRole.EXPERT,'/finance')).toBe(true)
+    expect(canAccessUserRoute(UserRole.USER,'/finance',{can_finance:true})).toBe(false)
+    expect(canAccessUserRoute(UserRole.USER,'/finance/123',{can_finance:true})).toBe(false)
+})

@@ -57,3 +57,13 @@ test('favorite sharing provides the property link when clipboard is unavailable'
  fireEvent.click(await screen.findByRole('button',{name:'اشتراک آپارتمان دلخواه'}))
  expect(await screen.findByRole('textbox',{name:'پیوند فایل'})).toHaveValue('آپارتمان دلخواه\nhttp://localhost/files?detail=31')
 })
+
+
+test('expert finance opens only personal office accounting without requesting generic journals',async()=>{
+    ;(api.get as jest.Mock).mockImplementation(async(path,config)=>({data:{data:config?.params?.options?{offices:[{id:2,name:'دفتر من'}]}:{results:[],total_results:0,summary:{},experts:[],can_manage:false,workspace_id:2,tax_mode:'included'}}}))
+    show('finance','expert','/finance')
+    expect(await screen.findByText('پروندهٔ کمیسیونی ثبت نشده است.')).toBeVisible()
+    expect((api.get as jest.Mock).mock.calls.some(([path])=>path==='workflows/finance/')).toBe(false)
+    expect(screen.queryByRole('button',{name:'＋ ثبت جدید'})).not.toBeInTheDocument()
+    expect(screen.queryByText('تراکنش‌های مالی')).not.toBeInTheDocument()
+})
