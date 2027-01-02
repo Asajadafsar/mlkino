@@ -87,11 +87,12 @@ test('support card navigates to existing support tickets', () => {
     expect(JSON.parse(localStorage.getItem('mlkino:drawer-groups')!)).toEqual(['account'])
 })
 
-test.each(Object.values(UserRole))('enabled Divarkoob remains navigable from the sidebar for %s', role => {
+test.each(Object.values(UserRole))('Divarkoob is marked as coming soon and remains navigable for %s', role => {
     show('/dashboard', false, role)
     fireEvent.click(screen.getByRole('button', {name: 'محتوا و اطلاع‌رسانی'}))
     const destination = screen.getByRole('button', {name: 'دیوارکوب'})
-    expect(within(destination).queryByText('به‌زودی')).not.toBeInTheDocument()
+    expect(within(destination).getByText('به‌زودی')).toBeVisible()
+    expect(destination).toHaveAttribute('aria-description', 'به‌زودی')
     fireEvent.click(destination)
     expect(screen.getByTestId('current-route')).toHaveTextContent('/advertisements')
     expect(canAccessUserRoute(role, '/advertisements')).toBe(true)

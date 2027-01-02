@@ -97,7 +97,7 @@ const CapabilitiesList=lazy(()=>import('../Plans/CapabilitiesList'))
 const Archives=lazy(()=>import('../Archives/ArchiveWorkspace').then(m=>({default:m.Archives})))
 const Reports=lazy(()=>import('../Workflows/Reports').then(m=>({default:m.Reports})))
 const WorkflowPage=lazy(()=>import('../Workflows/WorkflowPage').then(m=>({default:m.WorkflowPage})))
-const Divarkoob=lazy(()=>import('../Advertisements/Divarkoob'))
+const DivarkoobComingSoon=lazy(()=>import('../Advertisements/DivarkoobComingSoon'))
 const WorkflowOverview=lazy(()=>import('../Workflows/WorkflowOverview').then(m=>({default:m.WorkflowOverview})))
 const ReferralWorkspace=lazy(()=>import('../Workflows/ReferralWorkspace').then(m=>({default:m.ReferralWorkspace})))
 const RoutingSettings=lazy(()=>import('../Workflows/RoutingSettings').then(m=>({default:m.RoutingSettings})))
@@ -113,7 +113,8 @@ function FeatureRouteGuard({children}:{children:React.ReactNode}){
  if(key === 'crm' && (settings.features.crm === false || (['owners','customers'].includes(contactGroup) && settings.features[contactGroup] === false)))return <Alert severity="info">این بخش توسط مدیر سامانه غیرفعال شده است.</Alert>
  if(location.pathname === '/users/expert/collaboration' && settings.features['role-applications'] === false)
   return <Alert severity="info">درخواست همکاری موقتاً غیرفعال است.</Alert>
- if(key!=='settings'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
+ // The advertisements routes show the announcement even if publishing is disabled.
+ if(key!=='settings'&&key!=='advertisements'&&settings.features[feature]===false)return <Alert severity="info">این قابلیت توسط مدیر سامانه غیرفعال شده است. اطلاعات قبلی محفوظ است.</Alert>
  return <>{children}</>
 }
 
@@ -382,10 +383,10 @@ export function Home(props) {
                         {/* ...........advertisements.......... */}
                         <Route
                             path="advertisements/create"
-                            element={<Divarkoob/>}
+                            element={<DivarkoobComingSoon/>}
                         />
-                        <Route path="advertisements" element={<Divarkoob/>} />
-                        <Route path="advertisements/:id" element={<Divarkoob/>} />
+                        <Route path="advertisements" element={<DivarkoobComingSoon/>} />
+                        <Route path="advertisements/:id" element={<DivarkoobComingSoon/>} />
                         {/* ...........Partners.......... */}
 
                         <Route path="partners" element={<PartnersList />} />
