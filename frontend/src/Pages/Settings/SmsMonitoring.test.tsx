@@ -13,7 +13,7 @@ test('the SMS panel is restricted and requires explicit consent for a controlled
     ;(api.post as jest.Mock).mockResolvedValueOnce({data:{data:{id:'941912034008895500'}}})
         .mockResolvedValueOnce({data:{data:{state:'delivered'}}})
     render(<SmsMonitoring/>)
-    await screen.findByText(/آمادهٔ جایگزینی/)
+    await screen.findByText('سیگنال آمادهٔ ارسال است')
     fireEvent.change(screen.getByLabelText(/شمارهٔ موبایل آزمایشی/), {target:{value:'09120000000'}})
     fireEvent.change(screen.getByLabelText(/رمز سوپرادمین برای ارسال آزمون/), {target:{value:'fixture-password'}})
     const submit = screen.getByRole('button', {name:'ارسال پیامک آزمایشی'})
@@ -31,6 +31,7 @@ test('the SMS panel is restricted and requires explicit consent for a controlled
 
 const snapshot = {
     primary:'melipayamak',fallback_ready:true,
+    signalads:{sender:'+98100043449',pattern_id:'2706'},
     providers:[
         {provider:'melipayamak',key_configured:true,key_expires_at:null,last_success:'2026-12-25T10:00:00Z',last_failure:null,failures:0,last_error:'',retry_at:null},
         {provider:'signalads',key_configured:true,key_expires_at:null,last_success:null,last_failure:null,failures:0,last_error:'',retry_at:null},
@@ -56,10 +57,28 @@ test('credentials open for the selected provider and require a key and current p
     const save=screen.getByRole('button',{name:'ذخیرهٔ کلید'});expect(save).toBeDisabled()
     fireEvent.change(key,{target:{value:'fixture-new-key'}});fireEvent.change(password,{target:{value:'fixture-password'}})
     fireEvent.click(save)
-    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('sms-monitoring/',{action:'credential',provider:'signalads',key:'fixture-new-key',password:'fixture-password'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('sms-monitoring/',{
+        action:'credential',provider:'signalads',key:'fixture-new-key',password:'fixture-password',
+        sender:'+98100043449',pattern_id:'2706',
+    }))
     await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button',{name:'به‌روزرسانی کلید سیگنال'}))
     expect(screen.getByLabelText('کلید جدید API')).toHaveValue('');expect(screen.getByLabelText('رمز فعلی سوپرادمین')).toHaveValue('')
+})
+
+test('switches the preferred provider without asking for its API key again', async () => {
+    ;(api.get as jest.Mock).mockResolvedValueOnce({data:{data:snapshot}})
+        .mockResolvedValueOnce({data:{data:{...snapshot,primary:'signalads'}}})
+    render(<SmsMonitoring/>)
+    fireEvent.click(await screen.findByRole('button',{name:'انتخاب به‌عنوان فرستندهٔ اصلی'}))
+    expect(screen.getByRole('dialog',{name:'تغییر فرستندهٔ اصلی'})).toBeVisible()
+    expect(screen.queryByLabelText('کلید جدید API')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('رمز فعلی سوپرادمین'),{target:{value:'fixture-password'}})
+    fireEvent.click(screen.getByRole('button',{name:'ذخیرهٔ فرستندهٔ اصلی'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('sms-monitoring/',{
+        action:'primary',provider:'signalads',password:'fixture-password',
+    }))
+    expect(await screen.findByText('فرستندهٔ اصلی ذخیره شد.')).toBeVisible()
 })
 
 test('closing credential editing clears unsaved secrets and does not send an update',async()=>{

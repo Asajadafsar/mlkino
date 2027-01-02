@@ -43,19 +43,19 @@ def audit(request, event, provider, outcome):
                                metadata={"provider": provider, "outcome": outcome})
 
 
-def verify_signalads_key(key):
+def verify_signalads_key(key, pattern_id):
     for page in range(1, 6):
-        result = sms.signalads_request("GET", "/api_v1/patterns", key=key, params={"page": page, "page_size": 50, "status": "approved"})
+        result = sms.signalads_request("GET", "/api_v1/patterns", key=key, params={"page": page})
         rows = result.get("data")
         if result.get("success") is not True or not isinstance(rows, list):
             break
         for row in rows:
-            if isinstance(row, dict) and row.get("id") == 2706:
+            if isinstance(row, dict) and str(row.get("id")) == pattern_id:
                 variables = row.get("variables")
-                if (row.get("status") == "approved" and isinstance(variables, list)
-                        and all(isinstance(value, str) for value in variables)
-                        and sorted(variables) == sorted(sms.SIGNALADS_PARAMETERS)):
-                    return
+                if (row.get("status") == "approved" and isinstance(variables, list) and variables
+                        and all(isinstance(value, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value)
+                                for value in variables)):
+                    return variables
                 raise sms.MeliPayamakError("SIGNALADS_PATTERN_MISMATCH")
         meta = result.get("meta")
         if not isinstance(meta, dict) or type(meta.get("total_pages")) is not int or page >= meta["total_pages"]:
@@ -81,6 +81,9 @@ class SmsMonitoringView(APIView):
 
     def get(self, request):
         self.authorize(request)
+        routing = sms_state.routing_options()
+        preferred = sms.preferred_provider(routing)
+        signal = sms.signalads_options(routing)
         states = SmsProviderState.objects.in_bulk()
         providers = []
         for provider, default in ((sms_state.PRIMARY, sms.MELIPAYAMAK_API_KEY), (sms_state.FALLBACK, sms.SIGNALADS_API_KEY)):
@@ -91,6 +94,7 @@ class SmsMonitoringView(APIView):
                 key = ""
             providers.append({
                 "provider": provider, "key_configured": bool(key), "key_expires_at": token_expiry(key),
+                "ready": sms.signalads_ready(routing) if provider == sms_state.FALLBACK else sms.melipayamak_ready(key),
                 "last_success": state.last_success if state else None,
                 "last_failure": state.last_failure if state else None,
                 "failures": state.consecutive_failures if state else 0,
@@ -98,7 +102,10 @@ class SmsMonitoringView(APIView):
                 "retry_at": state.retry_at if state else None,
             })
         return envelope({
-            "primary": sms_state.PRIMARY, "fallback_ready": sms.signalads_ready(), "providers": providers,
+            "primary": preferred,
+            "fallback_ready": any(item["ready"] and item["provider"] != preferred for item in providers),
+            "signal_ready": sms.signalads_ready(routing), "providers": providers,
+            "signalads": {"sender": signal["sender"], "pattern_id": signal["pattern_id"]},
             "history": list(SmsDeliveryEvent.objects.order_by("-id").values(
                 "created_at", "provider", "outcome", "reason", "test")[:30]),
         })
@@ -137,6 +144,24 @@ class SmsMonitoringView(APIView):
         password = request.data.get("password")
         if not isinstance(password, str) or len(password) > 1024 or not request.user.check_password(password):
             raise PermissionDenied("رمز فعلی سوپرادمین صحیح نیست.")
+        if action == "primary":
+            provider = request.data.get("provider")
+            if provider not in sms_state.PROVIDERS:
+                raise ValidationError("سامانه پیامکی معتبر انتخاب کنید.")
+            if provider == sms_state.FALLBACK and not sms.signalads_ready():
+                return envelope(message="ابتدا کلید، شمارهٔ خط و الگوی سیگنال را ذخیره کنید.", code=400)
+            if provider == sms_state.PRIMARY:
+                try:
+                    ready = sms.melipayamak_ready(sms._provider_key(provider, sms.MELIPAYAMAK_API_KEY))
+                except sms.MeliPayamakError:
+                    ready = False
+                if not ready:
+                    return envelope(message="ابتدا نام کاربری، کلید و الگوی ملی‌پیامک را تنظیم کنید.", code=400)
+            with transaction.atomic():
+                sms_state.update_routing(request.user, preferred=provider)
+                audit(request, "sms.primary", provider, "updated")
+            return envelope(message="فرستندهٔ اصلی ذخیره شد.")
+
         if action == "credential":
             provider, key = request.data.get("provider"), request.data.get("key")
             if provider not in (sms_state.PRIMARY, sms_state.FALLBACK):
@@ -144,14 +169,33 @@ class SmsMonitoringView(APIView):
             if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.+@/-]{8,4096}", key.strip()):
                 raise ValidationError("کلید API معتبر وارد کنید.")
             key = key.strip()
+            signal = None
             if provider == sms_state.FALLBACK:
+                current = sms.signalads_options(sms_state.routing_options())
+                sender = request.data.get("sender", current["sender"])
+                pattern_id = request.data.get("pattern_id", current["pattern_id"])
+                if not isinstance(sender, str) or not re.fullmatch(r"\+?[0-9]{3,20}", sender.strip()):
+                    raise ValidationError("شمارهٔ خط ارسال سیگنال را وارد کنید.")
+                if not isinstance(pattern_id, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", pattern_id.strip()):
+                    raise ValidationError("شناسهٔ الگوی تأییدشدهٔ سیگنال را وارد کنید.")
+                pattern_id = pattern_id.strip()
                 try:
-                    verify_signalads_key(key)
-                except sms.MeliPayamakError:
+                    variables = verify_signalads_key(key, pattern_id)
+                except sms.MeliPayamakError as error:
                     audit(request, "sms.credential", provider, "failed")
-                    return envelope(message="اعتبار کلید یا دسترسی آن به الگوی سیگنال تأیید نشد.", code=502)
+                    messages = {
+                        "SIGNALADS_HTTP_401": "کلید سیگنال معتبر نیست یا منقضی شده است.",
+                        "SIGNALADS_HTTP_403": "دسترسی کلید یا IP سرور به سیگنال تأیید نشد.",
+                        "SIGNALADS_CONNECTION": "ارتباط سرور با سامانهٔ سیگنال برقرار نشد.",
+                        "SIGNALADS_PATTERN_MISMATCH": "الگوی سیگنال تأییدشده نیست یا پارامتر معتبر ندارد.",
+                        "SIGNALADS_PATTERN_UNVERIFIED": "شناسهٔ الگو در حساب سیگنال پیدا نشد.",
+                    }
+                    return envelope(message=messages.get(error.code, "سامانهٔ سیگنال اعتبار کلید را تأیید نکرد."), code=502)
+                signal = {"pattern_id": pattern_id, "sender": sender.strip(), "parameters": variables}
             with transaction.atomic():
                 sms_state.update_key(provider, key)
+                if signal:
+                    sms_state.update_routing(request.user, signalads=signal)
                 audit(request, "sms.credential", provider, "updated")
             return envelope(message="کلید ذخیره شد.", data={"expires_at": token_expiry(key)})
 

@@ -18,6 +18,7 @@ from django.db import transaction
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from accounts.services.sms_state import ROUTING_KEY
 
 from .settings_models import PanelSettings
 from .technical_field_settings import configuration_error
@@ -276,7 +277,7 @@ class PanelSettingsView(APIView):
         obj, _ = PanelSettings.objects.select_for_update().get_or_create(pk=1, defaults={"data": copy.deepcopy(DEFAULTS)})
         updated = appearance_settings(obj.data)
         if isinstance(obj.data,dict):
-            for retained in ('geography','workflow','demo_gateway','plan_catalog','office_transition_rules','featured_policy','office_accounting_policy'):
+            for retained in ('geography','workflow','demo_gateway','plan_catalog','office_transition_rules','featured_policy','office_accounting_policy',ROUTING_KEY):
                 if retained in obj.data:updated[retained]=obj.data[retained]
         inherit_fields(updated, obj.data if obj else {})
         typography = incoming.get('typography', {})

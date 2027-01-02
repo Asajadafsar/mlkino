@@ -27,6 +27,8 @@ export default function SmsMonitoring() {
     const [balance, setBalance] = useState('')
     const [credentialOpen, setCredentialOpen] = useState(false)
     const [provider, setProvider] = useState('signalads'), [key, setKey] = useState(''), [credentialPassword, setCredentialPassword] = useState('')
+    const [sender, setSender] = useState(''), [patternId, setPatternId] = useState('')
+    const [primaryChange, setPrimaryChange] = useState(false)
     const [credentialError, setCredentialError] = useState('')
     const [testPassword, setTestPassword] = useState(''), [phone, setPhone] = useState(''), [authorized, setAuthorized] = useState(false)
     const [identifier, setIdentifier] = useState(''), [delivery, setDelivery] = useState('')
@@ -47,7 +49,16 @@ export default function SmsMonitoring() {
         return ()=>controller.abort()
     }, [])
     const pending = busy || loading
-    const openCredential = (name: string) => {setProvider(name);setKey('');setCredentialPassword('');setCredentialError('');setCredentialOpen(true)}
+    const openCredential = (name: string, changePrimary = false) => {
+        setProvider(name)
+        setPrimaryChange(changePrimary)
+        setSender(snapshot?.signalads?.sender || '')
+        setPatternId(snapshot?.signalads?.pattern_id || '2706')
+        setKey('')
+        setCredentialPassword('')
+        setCredentialError('')
+        setCredentialOpen(true)
+    }
     const closeCredential = () => {if(busy)return;setCredentialOpen(false);setKey('');setCredentialPassword('');setCredentialError('')}
     const events = (snapshot?.history || []).filter(event=>(!historyProvider || event.provider===historyProvider)&&(!outcome || event.outcome===outcome))
     const currentPage = Math.min(page,Math.max(1,Math.ceil(events.length/8)))
@@ -59,11 +70,11 @@ export default function SmsMonitoring() {
         {busy && <LinearProgress aria-label="انجام عملیات پیامک" sx={{borderRadius:2}}/>}
         {loading ? <Box className="sms-provider-grid" aria-label="دریافت وضعیت سامانه‌ها">{[1,2,3].map(key=><Skeleton key={key} variant="rounded" height={250}/>)}</Box> : snapshot ? <>
             <Box className="sms-provider-grid">
-                {snapshot.providers.map(item=><SmsProviderCard key={item.provider} item={item} primary={snapshot.primary===item.provider} busy={pending} onCredential={()=>openCredential(item.provider)}/>)}
+                {snapshot.providers.map(item=><SmsProviderCard key={item.provider} item={item} primary={snapshot.primary===item.provider} busy={pending} onCredential={()=>openCredential(item.provider)} onPrimary={()=>openCredential(item.provider,true)}/>)}
                 <Paper variant="outlined" className="sms-surface sms-credit-card">
                     <Stack direction="row" gap={1.5} alignItems="center"><Box className="sms-icon"><AccountBalanceWalletOutlined/></Box><Box><Typography component="h2" fontWeight={800}>اعتبار سیگنال</Typography><Typography variant="caption" color="text.secondary">استعلام مستقیم از سرویس‌دهنده</Typography></Box></Stack>
                     <Box className="sms-credit-value"><Typography component="strong">{balance ? smsCredit(balance) : '—'}</Typography><Typography variant="caption" color="text.secondary">{balance ? 'اعتبار اعلام‌شدهٔ سیگنال' : 'برای دریافت اعتبار، استعلام بگیرید.'}</Typography></Box>
-                    <Chip className="sms-chip" size="small" variant="outlined" color={snapshot.fallback_ready?'success':'warning'} label={snapshot.fallback_ready?'سیگنال آمادهٔ جایگزینی':'سیگنال آمادهٔ ارسال نیست'}/>
+                    <Chip className="sms-chip" size="small" variant="outlined" color={(snapshot.signal_ready ?? snapshot.fallback_ready)?'success':'warning'} label={(snapshot.signal_ready ?? snapshot.fallback_ready)?'سیگنال آمادهٔ ارسال است':'سیگنال آمادهٔ ارسال نیست'}/>
                     <Button disabled={pending} variant="outlined" fullWidth startIcon={<RefreshRounded/>} onClick={()=>run(async()=>{setBalance(String((await api.post(path,{action:'balance'})).data.data.credit))})}>استعلام اعتبار سیگنال</Button>
                 </Paper>
             </Box>
@@ -117,17 +128,33 @@ export default function SmsMonitoring() {
         </Paper>
         <Dialog className="sms-credential-dialog" sx={colors} open={credentialOpen} onClose={closeCredential} fullWidth maxWidth="sm">
             <Box component="form" onSubmit={event=>{
-                event.preventDefault();if(pending||!key||!credentialPassword)return
-                const credentials={action:'credential',provider,key,password:credentialPassword}
+                event.preventDefault()
+                if (pending || (!primaryChange && !key) || !credentialPassword) return
+                const credentials = primaryChange
+                    ? {action:'primary',provider,password:credentialPassword}
+                    : {action:'credential',provider,key,password:credentialPassword,
+                        ...(provider==='signalads' ? {sender,pattern_id:patternId} : {})}
                 setKey('');setCredentialPassword('');setCredentialError('')
-                void run(async()=>{await api.post(path,credentials);setCredentialOpen(false);setNotice('کلید جدید ذخیره شد.');await load().catch(reason=>setError(apiErrorMessage(reason,'کلید ذخیره شد اما دریافت وضعیت تازه انجام نشد.')))},setCredentialError)
-            }}><DialogTitle>به‌روزرسانی کلید API</DialogTitle><DialogContent><Stack spacing={2.5} sx={{pt:1}}>
-                <Typography variant="body2" color="text.secondary" lineHeight={2}>کلید جدید جایگزین کلید فعلی سرویس انتخاب‌شده می‌شود. کلید ذخیره‌شده نمایش داده نمی‌شود.</Typography>
+                void run(async()=>{
+                    await api.post(path,credentials)
+                    setCredentialOpen(false)
+                    setNotice(primaryChange ? 'فرستندهٔ اصلی ذخیره شد.' : 'کلید جدید ذخیره شد.')
+                    await load().catch(reason=>setError(apiErrorMessage(reason,'تغییر ذخیره شد اما دریافت وضعیت تازه انجام نشد.')))
+                },setCredentialError)
+            }}><DialogTitle>{primaryChange ? 'تغییر فرستندهٔ اصلی' : 'به‌روزرسانی کلید API'}</DialogTitle><DialogContent><Stack spacing={2.5} sx={{pt:1}}>
+                {primaryChange ? <Typography variant="body2">{providerNames[provider]} سرویس اصلی خواهد بود. هنگام خطای ارسال، سرویس دیگر امتحان می‌شود.</Typography>
+                    : <Typography variant="body2" color="text.secondary" lineHeight={2}>کلید جدید جایگزین کلید فعلی سرویس انتخاب‌شده می‌شود. کلید ذخیره‌شده نمایش داده نمی‌شود.</Typography>}
                 {credentialError && <Alert severity="error">{credentialError}</Alert>}
-                <FileInput select disabled={pending} label="فرستنده" value={provider} onChange={event=>{setProvider(event.target.value);setKey('');setCredentialPassword('');setCredentialError('')}}>{Object.entries(providerNames).map(([id,name])=><MenuItem key={id} value={id}>{name}</MenuItem>)}</FileInput>
-                <FileInput required disabled={pending} label="کلید جدید API" type="password" value={key} onChange={event=>setKey(event.target.value)} autoComplete="off" inputProps={{dir:'ltr'}}/>
+                {!primaryChange && <>
+                    <FileInput select disabled={pending} label="فرستنده" value={provider} onChange={event=>{setProvider(event.target.value);setKey('');setCredentialPassword('');setCredentialError('')}}>{Object.entries(providerNames).map(([id,name])=><MenuItem key={id} value={id}>{name}</MenuItem>)}</FileInput>
+                    <FileInput required disabled={pending} label="کلید جدید API" type="password" value={key} onChange={event=>setKey(event.target.value)} autoComplete="off" inputProps={{dir:'ltr'}}/>
+                    {provider==='signalads' && <>
+                        <FileInput required disabled={pending} label="شمارهٔ خط ارسال سیگنال" value={sender} onChange={event=>setSender(event.target.value)} inputProps={{inputMode:'tel',dir:'ltr'}}/>
+                        <FileInput required disabled={pending} label="شناسهٔ الگوی تأییدشدهٔ سیگنال" value={patternId} onChange={event=>setPatternId(event.target.value)} inputProps={{inputMode:'numeric',dir:'ltr'}}/>
+                    </>}
+                </>}
                 <FileInput required disabled={pending} label="رمز فعلی سوپرادمین" type="password" value={credentialPassword} onChange={event=>setCredentialPassword(event.target.value)} autoComplete="current-password" InputProps={{startAdornment:<InputAdornment position="start"><LockOutlined fontSize="small"/></InputAdornment>}}/>
-            </Stack></DialogContent><DialogActions><Button disabled={pending} onClick={closeCredential}>انصراف</Button><Button type="submit" variant="contained" startIcon={<KeyRounded/>} disabled={pending||!key||!credentialPassword}>ذخیرهٔ کلید</Button></DialogActions></Box>
+            </Stack></DialogContent><DialogActions><Button disabled={pending} onClick={closeCredential}>انصراف</Button><Button type="submit" variant="contained" startIcon={<KeyRounded/>} disabled={pending||(!primaryChange&&(!key||(provider==='signalads'&&(!sender||!patternId))))||!credentialPassword}>{primaryChange?'ذخیرهٔ فرستندهٔ اصلی':'ذخیرهٔ کلید'}</Button></DialogActions></Box>
         </Dialog>
     </Box>
 }

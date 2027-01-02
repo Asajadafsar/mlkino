@@ -3,11 +3,15 @@ import {Box, Button, Chip, Paper, Stack, Typography} from '@mui/material'
 import {CheckCircleOutlineRounded, ErrorOutlineRounded, KeyRounded, SmsOutlined, SwapHorizRounded} from '@mui/icons-material'
 
 export type SmsProvider = {
-    provider: string; key_configured: boolean; key_expires_at: string | null
+    provider: string; key_configured: boolean; key_expires_at: string | null; ready?: boolean
     last_success: string | null; last_failure: string | null; failures: number; last_error: string; retry_at: string | null
 }
 export type SmsHistory = {provider: string; created_at: string; outcome: string; reason: string; test: boolean}
-export type SmsSnapshot = {primary: string; fallback_ready: boolean; providers: SmsProvider[]; history: SmsHistory[]}
+export type SmsSnapshot = {
+    primary: string; fallback_ready: boolean; signal_ready?: boolean
+    signalads?: {sender: string; pattern_id: string}
+    providers: SmsProvider[]; history: SmsHistory[]
+}
 export const providerNames: Record<string, string> = {melipayamak: 'ملی‌پیامک', signalads: 'سیگنال'}
 export const outcomeNames: Record<string, string> = {accepted: 'پذیرش ارسال', failed: 'خطای ارسال', failover: 'تغییر به فرستندهٔ جایگزین', recovered: 'بازگشت به فرستندهٔ اصلی'}
 export function smsDate(value: string | null) {
@@ -29,9 +33,11 @@ export function SmsSectionHeading({icon, title, description, action}: {icon: Rea
     </Box>
 }
 
-export function SmsProviderCard({item, primary, busy, onCredential}: {item: SmsProvider; primary: boolean; busy: boolean; onCredential: () => void}) {
-    const status = !item.key_configured ? 'کلید تنظیم نشده' : item.retry_at ? 'در انتظار آزمون مجدد' : item.failures ? 'خطای اخیر' : item.last_success ? 'پذیرش ارسال ثبت شده' : 'در انتظار اولین ارسال'
-    const color = !item.key_configured || item.retry_at || item.failures ? 'warning' : item.last_success ? 'success' : 'default'
+export function SmsProviderCard({item, primary, busy, onCredential, onPrimary}: {
+    item: SmsProvider; primary: boolean; busy: boolean; onCredential: () => void; onPrimary: () => void
+}) {
+    const status = !item.key_configured ? 'کلید تنظیم نشده' : item.ready === false ? 'تنظیمات ناقص' : item.retry_at ? 'در انتظار آزمون مجدد' : item.failures ? 'خطای اخیر' : item.last_success ? 'پذیرش ارسال ثبت شده' : 'در انتظار اولین ارسال'
+    const color = !item.key_configured || item.ready === false || item.retry_at || item.failures ? 'warning' : item.last_success ? 'success' : 'default'
     return <Paper variant="outlined" component="section" aria-label={'وضعیت '+(providerNames[item.provider] || item.provider)} className="sms-surface sms-provider-card">
         <Stack direction="row" justifyContent="space-between" gap={1} alignItems="center">
             <Stack direction="row" alignItems="center" gap={1.5}><Box className="sms-icon"><SmsOutlined/></Box><Box><Typography component="h2" fontWeight={900}>{providerNames[item.provider] || item.provider}</Typography><Typography variant="caption" color="text.secondary">{primary ? 'فرستندهٔ اصلی' : 'فرستندهٔ جایگزین'}</Typography></Box></Stack>
@@ -40,7 +46,10 @@ export function SmsProviderCard({item, primary, busy, onCredential}: {item: SmsP
         <Box className="sms-provider-dates"><Box><Typography component="span" variant="caption">آخرین پذیرش ارسال</Typography><Typography variant="body2">{smsDate(item.last_success)}</Typography></Box><Box><Typography component="span" variant="caption">آخرین خطای ارسال</Typography><Typography variant="body2">{smsDate(item.last_failure)}</Typography></Box></Box>
         <Box className="sms-key-summary"><KeyRounded fontSize="small"/><Typography variant="caption">کلید {item.key_configured ? 'تنظیم شده' : 'تنظیم نشده'}{item.key_expires_at ? ' · انقضا '+smsDate(item.key_expires_at) : ''}</Typography></Box>
         {(item.failures > 0 || item.retry_at || item.last_error) && <Box className="sms-provider-issue"><Typography variant="caption">خطاهای پیاپی: {item.failures.toLocaleString('fa-IR')}{item.last_error && <> · <bdi>{item.last_error}</bdi></>}</Typography>{item.retry_at && <Typography variant="caption" display="block">بررسی مجدد: {smsDate(item.retry_at)}</Typography>}</Box>}
-        <Button className="sms-provider-action" disabled={busy} variant="outlined" size="small" startIcon={<KeyRounded/>} onClick={onCredential}>به‌روزرسانی کلید {providerNames[item.provider] || item.provider}</Button>
+        <Stack gap={1} className="sms-provider-action">
+            <Button disabled={busy} variant="outlined" size="small" startIcon={<KeyRounded/>} onClick={onCredential}>به‌روزرسانی کلید {providerNames[item.provider] || item.provider}</Button>
+            {!primary && <Button disabled={busy || item.ready === false || !item.key_configured} size="small" onClick={onPrimary}>انتخاب به‌عنوان فرستندهٔ اصلی</Button>}
+        </Stack>
     </Paper>
 }
 

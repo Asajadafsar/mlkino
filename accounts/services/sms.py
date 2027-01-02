@@ -1,6 +1,7 @@
 
 import logging
 import os
+import re
 
 import requests
 
@@ -34,6 +35,9 @@ MELIPAYAMAK_WSDL_URL = os.getenv(
 
 SMS_MODE = os.getenv("SMS_MODE", "melipayamak").strip().lower()
 SMS_TIMEOUT = int(os.getenv("SMS_TIMEOUT", "20"))
+MELIPAYAMAK_REST_URL = "https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber"
+MELIPAYAMAK_OTP_TRANSPORT = os.getenv("MELIPAYAMAK_OTP_TRANSPORT", "rest").strip().lower()
+MELIPAYAMAK_OTP_REPETITIONS = os.getenv("MELIPAYAMAK_OTP_REPETITIONS", "2").strip()
 SIGNALADS_HOST = "https://transmitor.signalads.com"
 SIGNALADS_API_KEY = os.getenv("SIGNALADS_API_KEY", "").strip()
 SIGNALADS_PATTERN_PATH = "/api_v1/patterns/send"
@@ -86,10 +90,10 @@ class MeliPayamakError(Exception):
 
 
 def _validate_mode():
-    if SMS_MODE != "melipayamak":
+    if SMS_MODE not in sms_state.PROVIDERS:
         raise MeliPayamakError(
             "CONFIG",
-            "حالت ارسال واقعی فعال نیست؛ SMS_MODE باید melipayamak باشد.",
+            "حالت ارسال واقعی فعال نیست.",
         )
 
 def _validate_config():
@@ -205,17 +209,17 @@ def _check_send_result(result):
     result = str(result).strip()
 
     # طبق مستندات، recId بزرگ‌تر از 15 رقم موفقیت است.
-    if result.isdigit() and len(result) > 15:
+    if re.fullmatch(r"[1-9][0-9]{15,39}", result):
         logger.info("MeliPayamak accepted SMS request.")
         return result
 
-    logger.warning("MeliPayamak rejected SMS request: code=%s", result)
-
-    raise MeliPayamakError(result)
+    error = result if result in ERRORS else "MELIPAYAMAK_RESPONSE"
+    logger.warning("MeliPayamak rejected SMS request: code=%s", error)
+    raise MeliPayamakError(error)
 
 
 # ==========================================================
-# OTP: SOAP SendByBaseNumber
+# OTP: provider routing
 # ==========================================================
 
 def send_otp_sms(phone: str, code: str) -> str:
@@ -229,26 +233,39 @@ def send_otp_sms(phone: str, code: str) -> str:
         )
 
     _validate_mode()
-    fallback_enabled = signalads_ready()
-    generation = sms_state.acquire_primary() if fallback_enabled else None
-    if generation is not None or not fallback_enabled:
+    routing = sms_state.routing_options()
+    preferred = preferred_provider(routing)
+    alternate = next(provider for provider in sms_state.PROVIDERS if provider != preferred)
+    signal_ready = signalads_ready(routing)
+    reason = "primary_unconfigured"
+    for provider in (preferred, alternate):
+        if provider == sms_state.FALLBACK and not signal_ready:
+            continue
+        generation = sms_state.acquire_attempt(provider) if signal_ready else None
+        if generation is None and signal_ready:
+            reason = "primary_open"
+            continue
+        if provider != preferred:
+            sms_state.SmsDeliveryEvent.objects.create(provider=provider, outcome="failover", reason=reason)
         try:
-            timeout = min(SMS_TIMEOUT, FALLBACK_PRIMARY_TIMEOUT) if fallback_enabled else SMS_TIMEOUT
-            tracking_id = _send_melipayamak_otp(phone, code, timeout)
+            if provider == sms_state.PRIMARY:
+                timeout = min(SMS_TIMEOUT, FALLBACK_PRIMARY_TIMEOUT) if signal_ready else SMS_TIMEOUT
+                tracking_id = _send_melipayamak_otp(phone, code, timeout)
+            else:
+                tracking_id = _send_signalads_otp(phone, code, routing=routing)
         except MeliPayamakError as error:
-            sms_state.record_result(sms_state.PRIMARY, error.code, generation=generation, cooldown=BREAKER_SECONDS)
-            if not fallback_enabled:
-                raise
+            sms_state.record_result(provider, error.code, generation=generation, cooldown=BREAKER_SECONDS)
+            reason = "primary_failed"
         else:
-            sms_state.record_result(sms_state.PRIMARY, generation=generation)
+            sms_state.record_result(provider, generation=generation)
             return tracking_id
 
-    sms_state.SmsDeliveryEvent.objects.create(provider=sms_state.FALLBACK, outcome="failover",
-                                    reason="primary_open" if generation is None else "primary_failed")
-    try:
-        return send_signalads_tracked(phone, code)
-    except MeliPayamakError:
-        raise MeliPayamakError("SMS_UNAVAILABLE", "سامانه ارسال کد تأیید موقتاً در دسترس نیست.") from None
+    raise MeliPayamakError("SMS_UNAVAILABLE", "سامانه ارسال کد تأیید موقتاً در دسترس نیست.")
+
+
+def preferred_provider(routing):
+    preferred = routing.get("preferred", SMS_MODE)
+    return preferred if preferred in sms_state.PROVIDERS else sms_state.PRIMARY
 
 
 def _provider_key(provider, default):
@@ -258,22 +275,31 @@ def _provider_key(provider, default):
         raise MeliPayamakError("KEY_UNAVAILABLE", "کلید ذخیره‌شده قابل خواندن نیست.") from None
 
 
+def melipayamak_ready(key):
+    return bool(
+        MELIPAYAMAK_USERNAME and key
+        and re.fullmatch(r"[1-9][0-9]{0,9}", MELIPAYAMAK_OTP_BODY_ID)
+        and MELIPAYAMAK_OTP_REPETITIONS in {"1", "2", "3", "4", "5"}
+        and MELIPAYAMAK_OTP_TRANSPORT in {"rest", "soap"}
+    )
+
+
 def _send_melipayamak_otp(phone, code, timeout):
     key = _provider_key(sms_state.PRIMARY, MELIPAYAMAK_API_KEY)
-    if not key:
-        raise MeliPayamakError("CONFIG", "کلید ملی‌پیامک تنظیم نشده است.")
-    if not MELIPAYAMAK_OTP_BODY_ID.isdigit():
+    if not MELIPAYAMAK_USERNAME or not key:
+        raise MeliPayamakError("CONFIG", "نام کاربری یا کلید ملی‌پیامک تنظیم نشده است.")
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", MELIPAYAMAK_OTP_BODY_ID) or MELIPAYAMAK_OTP_REPETITIONS not in {"1", "2", "3", "4", "5"}:
         raise MeliPayamakError(
             "CONFIG",
-            "شناسه الگوی OTP باید عددی باشد.",
+            "شناسه یا تعداد پارامترهای الگوی ملی‌پیامک معتبر نیست.",
         )
 
+    text_values = [code] * int(MELIPAYAMAK_OTP_REPETITIONS)
+    if MELIPAYAMAK_OTP_TRANSPORT == "rest":
+        return _send_melipayamak_rest(phone, text_values, key, timeout)
+    if MELIPAYAMAK_OTP_TRANSPORT != "soap":
+        raise MeliPayamakError("CONFIG", "روش ارتباط با ملی‌پیامک معتبر نیست.")
     client = _get_soap_client(timeout)
-
-    # طبق مستندات، text آرایه‌ای از متغیرهای الگو است.
-    # تعداد و ترتیب مقادیر باید دقیقاً با پترن پنل مطابقت داشته باشد.
-    text_values = [code, code]
-
     try:
         result = client.service.SendByBaseNumber(
             username=MELIPAYAMAK_USERNAME,
@@ -301,9 +327,46 @@ def _send_melipayamak_otp(phone, code, timeout):
     return _check_send_result(result)
 
 
-def signalads_ready():
-    if not (SIGNALADS_ENABLED and SIGNALADS_OTP_PATH == SIGNALADS_PATTERN_PATH and
-            SIGNALADS_OTP_PATTERN_ID == "2706" and SIGNALADS_SENDER and SIGNALADS_PARAMETERS):
+def _send_melipayamak_rest(phone, values, key, timeout):
+    try:
+        response = requests.post(
+            MELIPAYAMAK_REST_URL,
+            data={"username": MELIPAYAMAK_USERNAME, "password": key, "to": phone,
+                  "bodyId": int(MELIPAYAMAK_OTP_BODY_ID), "text": ";".join(values)},
+            timeout=(2, timeout), allow_redirects=False,
+        )
+    except requests.RequestException:
+        raise MeliPayamakError("MELIPAYAMAK_CONNECTION") from None
+    if not 200 <= response.status_code < 300:
+        raise MeliPayamakError(f"MELIPAYAMAK_HTTP_{response.status_code}")
+    try:
+        result = response.json()
+    except ValueError:
+        raise MeliPayamakError("MELIPAYAMAK_RESPONSE") from None
+    if not isinstance(result, dict):
+        raise MeliPayamakError("MELIPAYAMAK_RESPONSE")
+    value = str(result.get("Value", "")).strip()
+    if value in ERRORS:
+        raise MeliPayamakError(value)
+    if str(result.get("RetStatus")) == "1" and re.fullmatch(r"[1-9][0-9]{2,39}", value):
+        return value
+    raise MeliPayamakError("MELIPAYAMAK_RESPONSE")
+
+
+def signalads_options(routing):
+    configured = routing.get("signalads")
+    if configured:
+        return configured
+    return {"pattern_id": SIGNALADS_OTP_PATTERN_ID, "sender": SIGNALADS_SENDER,
+            "parameters": SIGNALADS_PARAMETERS}
+
+
+def signalads_ready(routing=None):
+    routing = sms_state.routing_options() if routing is None else routing
+    options = signalads_options(routing)
+    enabled = routing.get("signalads") or (SIGNALADS_ENABLED and SIGNALADS_OTP_PATH == SIGNALADS_PATTERN_PATH)
+    if not (enabled and re.fullmatch(r"[1-9][0-9]{0,9}", str(options["pattern_id"]))
+            and options["sender"] and options["parameters"]):
         return False
     try:
         return bool(_provider_key(sms_state.FALLBACK, SIGNALADS_API_KEY))
@@ -334,12 +397,14 @@ def signalads_request(method, path, *, payload=None, key=None, params=None):
     return result
 
 
-def _send_signalads_otp(phone, code):
-    if not signalads_ready():
+def _send_signalads_otp(phone, code, *, routing=None):
+    routing = sms_state.routing_options() if routing is None else routing
+    if not signalads_ready(routing):
         raise MeliPayamakError("SIGNALADS_CONFIG")
+    options = signalads_options(routing)
     result = signalads_request("POST", SIGNALADS_PATTERN_PATH, payload={
-        "from": SIGNALADS_SENDER, "number": "98" + phone[1:], "pattern_id": 2706,
-        "parameters": {name: code for name in SIGNALADS_PARAMETERS},
+        "from": options["sender"], "number": "98" + phone[1:], "pattern_id": int(options["pattern_id"]),
+        "parameters": {name: code for name in options["parameters"]},
     })
     message_id = result.get("id")
     if result.get("success") is True and type(message_id) is int and message_id > 0:

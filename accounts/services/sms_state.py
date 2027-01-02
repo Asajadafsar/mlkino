@@ -9,9 +9,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import SmsDeliveryEvent, SmsProviderState
+from panel.settings_models import PanelSettings
 
 PRIMARY = "melipayamak"
 FALLBACK = "signalads"
+PROVIDERS = (PRIMARY, FALLBACK)
+ROUTING_KEY = "sms_routing"
 
 
 class SmsCredentialError(Exception):
@@ -35,14 +38,35 @@ def provider_key(provider, default):
     raise SmsCredentialError()
 
 
+@transaction.atomic
 def update_key(provider, value):
     encrypted = _cipher(settings.SECRET_KEY).encrypt(value.encode()).decode()
-    SmsProviderState.objects.update_or_create(provider=provider, defaults={"encrypted_key": encrypted})
+    state, _ = SmsProviderState.objects.select_for_update().get_or_create(provider=provider)
+    state.encrypted_key = encrypted
+    state.generation += 1
+    state.retry_at = state.probe_until = None
+    state.consecutive_failures = 0
+    state.last_error = ""
+    state.save(update_fields=["encrypted_key", "generation", "retry_at", "probe_until",
+                              "consecutive_failures", "last_error"])
+
+
+def routing_options():
+    data = PanelSettings.objects.filter(pk=1).values_list("data", flat=True).first() or {}
+    return data.get(ROUTING_KEY, {})
 
 
 @transaction.atomic
-def acquire_primary():
-    state, _ = SmsProviderState.objects.select_for_update().get_or_create(provider=PRIMARY)
+def update_routing(user, **changes):
+    settings_row, _ = PanelSettings.objects.select_for_update().get_or_create(pk=1)
+    settings_row.data[ROUTING_KEY] = {**settings_row.data.get(ROUTING_KEY, {}), **changes}
+    settings_row.updated_by = user
+    settings_row.save(update_fields=["data", "updated_by", "updated_at"])
+
+
+@transaction.atomic
+def acquire_attempt(provider):
+    state, _ = SmsProviderState.objects.select_for_update().get_or_create(provider=provider)
     now = timezone.now()
     if state.retry_at:
         if state.retry_at > now or (state.probe_until and state.probe_until > now):
