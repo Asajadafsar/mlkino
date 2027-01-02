@@ -32,6 +32,34 @@ class RegistrationContractTests(TestCase):
         self.client.force_authenticate(self.user)
         return self.client.post('/api/accounts/complete-register/', self.payload, format='multipart')
 
+    @patch('accounts.views.postal_lookup')
+    @patch('accounts.views.shahkar_match', return_value=True)
+    def test_registration_saves_locality_using_the_verified_postal_city(self, identity, postal):
+        from .locality import locality_districts
+
+        postal.return_value = self.address
+        district = locality_districts('قم', 'قم')[0]['name']
+        self.payload.update(district=district, neighborhood='محله نمونه')
+        response = self.complete()
+        self.assertEqual(response.status_code, 201, response.data)
+        expected = {'province': 'قم', 'county': 'قم', 'city': 'قم',
+                    'district': district, 'neighborhood': 'محله نمونه'}
+        self.assertEqual(response.data['data']['user']['location_defaults'], expected)
+        self.user.refresh_from_db()
+        self.assertEqual(self.client.get('/api/accounts/profile/').data['data']['location_defaults'], expected)
+        self.assertEqual(self.user.neighborhood, 'محله نمونه')
+
+    @patch('accounts.views.postal_lookup')
+    @patch('accounts.views.shahkar_match', return_value=True)
+    def test_registration_rejects_a_district_outside_the_postal_city(self, identity, postal):
+        postal.return_value = self.address
+        self.payload.update(province='تهران', city='تهران', district='منطقه ۲۲', neighborhood='محله نمونه')
+        response = self.complete()
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data['errors'][0]['field'], 'district')
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.has_profile)
+
     @patch('accounts.views.shahkar_match')
     def test_duplicate_national_code_has_a_specific_error(self, identity):
         User.objects.create_user('09127005072', national_code=self.payload['national_code'])

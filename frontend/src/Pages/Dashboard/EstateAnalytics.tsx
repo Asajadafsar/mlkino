@@ -6,6 +6,8 @@ import {Alert, Autocomplete, Box, Button, LinearProgress, MenuItem, Paper, Stack
 import {BarChart} from '@mui/x-charts/BarChart'
 import {LineChart} from '@mui/x-charts/LineChart'
 import {DataProvider} from '../../Core/DataProvider'
+import {LocationScopeChoice} from '../../Components/Location/LocationScopeChoice'
+import {useProfileLocation} from '../../Components/Location/profileLocation'
 import {geographyEnabled,geographyLabels,geographyLevels,geographyPatch,useGeographyFilters} from '../../Components/Location/useGeographyFilters'
 type Counts=Record<string,number>
 type Row={key:string;label:string;context:string;totals:Counts;recent:Counts;previous:Counts}
@@ -16,7 +18,8 @@ const colors=['#4263eb','#7c4dff','#13a884','#eaa037','#ee6688','#3288bd']
 const number=(n:number)=>n.toLocaleString('fa-IR')
 const date=(s:string)=>new Date(s+'T12:00:00').toLocaleDateString('fa-IR',{month:'short',day:'numeric'})
 export default function EstateAnalytics({admin,embedded=false}:{admin:boolean;embedded?:boolean}){
- const [filters,setFilters]=useState<Record<string,string>>({}),[group,setGroup]=useState(admin?'city':'expert'),[days,setDays]=useState(30),[view,setView]=useViewPreference<string>('dashboard:analytics:'+(admin?'admin':'office'),'cards',['cards','chart']),[metric,setMetric]=useState('files'),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<Report|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0)
+ const profileLocation=useProfileLocation()
+ const [filters,setFilters]=useState<Record<string,string>>(()=>({...profileLocation})),[group,setGroup]=useState(admin?'city':'expert'),[days,setDays]=useState(30),[view,setView]=useViewPreference<string>('dashboard:analytics:'+(admin?'admin':'office'),'cards',['cards','chart']),[metric,setMetric]=useState('files'),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<Report|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0)
  const key=JSON.stringify(filters)
  useEffect(()=>{let active=true;setBusy(true);setError('');DataProvider.get<Report>('dashboard/estate-analytics/',{...JSON.parse(key),group_by:group,days}).then(r=>{if(active){setReport(r.data)}}).catch(e=>{if(active){setReport(null);setError(e.response?.data?.message||e.message)}}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[key,group,days,retry])
  useEffect(()=>setSelected([]),[key,group,days])
@@ -31,6 +34,7 @@ export default function EstateAnalytics({admin,embedded=false}:{admin:boolean;em
  <TextField size="small" select label="مقایسه بر اساس" value={group} onChange={e=>setGroup(e.target.value)} sx={{minWidth:160}}>{Object.entries(levels).map(([key,title])=><MenuItem key={key} value={key}>{title}</MenuItem>)}</TextField>
  <TextField size="small" select label="دوره ثبت جدید" value={days} onChange={e=>setDays(Number(e.target.value))} sx={{minWidth:160}}>{[30,90,180,365].map(d=><MenuItem key={d} value={d}>{number(d)} روز اخیر</MenuItem>)}</TextField>
  </Stack>
+ <LocationScopeChoice values={filters} onChange={location=>setFilters(values=>({...values,...location}))}/>
  <Stack direction={{xs:'column',lg:'row'}} gap={1.5}>{geographyLevels.map(level=><Autocomplete key={level} sx={{minWidth:150,flex:1}} options={options[level]||[]} disabled={!geographyEnabled(level,filters)} value={filters[level]||null} onChange={(_,value)=>setFilters(previous=>({...previous,...geographyPatch(level,value||'')}))} renderInput={params=><TextField {...params} size="small" label={geographyLabels[level]}/>}/>)}</Stack>
  {geographyError&&<Alert severity="warning">{geographyError}</Alert>}
 </FilterPanel> {busy&&<LinearProgress/>}{error&&<Alert severity="error" action={<Button onClick={()=>setRetry(x=>x+1)}>تلاش مجدد</Button>}>{error}</Alert>}

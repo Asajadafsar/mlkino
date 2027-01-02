@@ -2,7 +2,7 @@ import {LANDING_URL} from '../Shared/LandingEntry'
 import {authDestination} from '../../../Core/AuthDestination'
 import {useLocation} from 'react-router-dom'
 import {ACCOUNTS_URL} from '../../../Core/APP_URL'
-import {Alert,Avatar,CircularProgress, Box, Button, IconButton, InputAdornment, Stack, TextField, Typography} from '@mui/material'
+import {Alert, Autocomplete, Avatar, CircularProgress, Box, Button, IconButton, InputAdornment, Stack, TextField, Typography} from '@mui/material'
 import {useEffect,useState, type Dispatch, type SetStateAction} from 'react'
 import {Controller, useForm} from 'react-hook-form'
 import {useDispatch} from 'react-redux'
@@ -12,6 +12,7 @@ import {CustomSelectField} from '../../../Components/Input/CustomSelectField'
 import DatePickerFilter from '../../../Components/Filter/DatePicker'
 import {setUtil} from '../../../redux/UtilSlice'
 import {registerUser} from './authApi'
+import {usePlaces} from '../../../Components/Location/usePlaces'
 import {useNavigate} from 'react-router-dom'
 import SearchIcon from '@mui/icons-material/Search'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
@@ -23,10 +24,9 @@ type SignupInfoForm = {
     national_code: string
     birth_date: string
     avatar: File | null
-    province: string
-    city: string
+    district: string
+    neighborhood: string
     postal_code: string
-    address: string
     password: string
     user_type: 'consumer' | 'investor'
 }
@@ -34,6 +34,7 @@ interface AddressType {
     province: string
     city: string
     address: string
+    districts?: string[]
 }
 
 interface Props {
@@ -58,9 +59,9 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
     const dispatch = useDispatch()
     const [submitError, setSubmitError] = useState('')
     const [subStep, setSubStep] = useState<InfoSubStep>(0)
-    const manual = false
     const [postalBusy,setPostalBusy]=useState(false)
     const [postalError,setPostalError]=useState('')
+    const [verifiedAddress, setVerifiedAddress] = useState<AddressType>()
     const [avatarPreview,setAvatarPreview]=useState('')
     const digits=(s:string)=>s.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)-(c>='۰'?1776:1632)))
     const {
@@ -71,6 +72,7 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
         control,
         setValue,
         setError,
+        clearErrors,
         getValues,
         formState: {errors, isSubmitting},
     } = useForm<SignupInfoForm>({
@@ -82,15 +84,19 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
             national_code: '',
             birth_date: '',
             avatar: null,
-            province: '',
-            city: '',
+            district: '',
+            neighborhood: '',
             postal_code: '',
-            address: '',
             password: '',
             user_type: 'consumer',
             ...initialValues,
         },
     })
+    const district = watch('district')
+    const districts = verifiedAddress?.districts || []
+    const neighborhoods = usePlaces('neighborhood', {
+        province: verifiedAddress?.province, city: verifiedAddress?.city, district,
+    }, !!verifiedAddress && (districts.length === 0 || !!district))
 
     const avatar = watch('avatar')
     useEffect(()=>{if(!avatar){setAvatarPreview('');return}const url=URL.createObjectURL(avatar);setAvatarPreview(url);return()=>URL.revokeObjectURL(url)},[avatar])
@@ -124,19 +130,30 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
     }
 
     const onSubmit = async (data: SignupInfoForm) => {
+        if (!verifiedAddress) {
+            setPostalError('ابتدا کد پستی را بررسی کنید.')
+            return
+        }
+        if (districts.length && !data.district) {
+            setError('district', {type: 'required', message: 'منطقه را انتخاب کنید.'})
+            return
+        }
+        const neighborhood = data.neighborhood.trim()
+        if (!neighborhood) {
+            setError('neighborhood', {type: 'required', message: 'محله را انتخاب یا وارد کنید.'})
+            return
+        }
         const payload = {
             phone,
-            postal_manual:manual,
             first_name: data.first_name,
             last_name: data.last_name,
             email: data.email,
             national_code: data.national_code,
             birth_date: data.birth_date,
             avatar: data.avatar ?? undefined,
-            province: data.province,
-            city: data.city,
+            district: data.district.trim(),
+            neighborhood,
             postal_code: data.postal_code,
-            address: data.address,
             password: initialValues?.password || data.password,
             password_confirm: initialValues?.password_confirm || data.password,
             user_type: data.user_type,
@@ -161,6 +178,10 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
             for (const field of personalErrors) {
                 setError(field, {type: 'server', message: details.find(detail => detail.field === field)?.message})
             }
+            for (const field of ['district', 'neighborhood'] as const) {
+                const message = details.find(detail => detail.field === field)?.message
+                if (message) setError(field, {type: 'server', message})
+            }
             if (personalErrors.length) setSubStep(0)
             setSubmitError(details.map(detail => detail.message).filter(Boolean).join('؛ ') || response?.message || 'ثبت اطلاعات با خطا مواجه شد.')
         } finally {
@@ -176,8 +197,13 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
             const response=await axios.get<{data:AddressType}>(`${ACCOUNTS_URL}/postal/lookup/`,{params:{postal_code:postal},withCredentials:true,timeout:45000})
             if(digits(getValues('postal_code')||'').replace(/\s|-/g,'')!==postal)return
 
-            for(const key of ['province','city','address'] as const)setValue(key,response.data.data[key],{shouldDirty:true,shouldValidate:true})
-        } catch(error:any) {setPostalError(error.response?.data?.message||'ارتباط با سرویس استعلام برقرار نشد؛ دوباره تلاش کنید.')}
+            setVerifiedAddress(response.data.data)
+        } catch(error:any) {
+            if (digits(getValues('postal_code') || '').replace(/\s|-/g,'') === postal) {
+                setVerifiedAddress(undefined)
+                setPostalError(error.response?.data?.message || 'ارتباط با سرویس استعلام برقرار نشد؛ دوباره تلاش کنید.')
+            }
+        }
         finally {setPostalBusy(false)}
     }
 
@@ -324,7 +350,13 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
                             ...register('postal_code', {
                                 required: 'کد پستی الزامی است',
                                 setValueAs:(value:string)=>digits(value).replace(/\s|-/g,''),
-                                onChange:()=>{for(const key of ['province','city','address'] as const)setValue(key,'')},
+                                onChange: () => {
+                                    setVerifiedAddress(undefined)
+                                    setPostalError('')
+                                    setValue('district', '')
+                                    setValue('neighborhood', '')
+                                    clearErrors(['district', 'neighborhood'])
+                                },
                                 pattern: {
                                     value: /^\d{10}$/,
                                     message: 'کد پستی باید ۱۰ رقم باشد',
@@ -332,7 +364,7 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
                             }),
                         }}
                         error={!!errors.postal_code||!!postalError}
-                        helperText={postalError||errors.postal_code?.message}
+                        helperText={postalError || errors.postal_code?.message || 'برای نمایش منطقه و محله، کد پستی را بررسی کنید.'}
                         sx={{
                             '& input': {
                                 direction: 'ltr',
@@ -356,8 +388,33 @@ const SignupInfo = ({phone, onBack, initialValues}: Props) => {
                         }}
                     />
 
-                    <Stack direction={{xs:'column',sm:'row'}} spacing={2}>{(['province','city'] as const).map(key=><Controller key={key} name={key} control={control} rules={{required:manual?'این فیلد الزامی است':false}} render={({field,fieldState})=><CustomTextField label={key==='province'?'استان':'شهر'} name={key} value={field.value||''} fullWidth disabled={!manual} onChange={field.onChange} error={!!fieldState.error} helperText={fieldState.error?.message}/>}/>)}</Stack>
-                    <Controller name="address" control={control} rules={{required:manual?'آدرس کامل را وارد کنید':false,minLength:manual?{value:10,message:'نشانی حداقل ۱۰ حرف باشد'}:undefined}} render={({field,fieldState})=><CustomTextField label="آدرس" name="address" value={field.value||''} disabled={!manual} fullWidth multiline minRows={2} onChange={field.onChange} error={!!fieldState.error} helperText={fieldState.error?.message}/>}/>
+                    <Stack direction={{xs:'column',sm:'row'}} spacing={2}>
+                        <Controller name="district" control={control} render={({field,fieldState}) => {
+                            const changeDistrict = (value: string) => {
+                                field.onChange(value)
+                                setValue('neighborhood', '')
+                                clearErrors(['district', 'neighborhood'])
+                            }
+                            return districts.length
+                                ? <Autocomplete fullWidth options={districts} value={field.value || null} disabled={!verifiedAddress}
+                                    onChange={(_, value) => changeDistrict(value || '')}
+                                    renderInput={params => <TextField {...params} label="منطقه" required error={!!fieldState.error} helperText={fieldState.error?.message}/>}/>
+                                : <TextField fullWidth label="منطقه" value={field.value} disabled={!verifiedAddress}
+                                    inputProps={{maxLength: 150}} onChange={event => changeDistrict(event.target.value)} helperText="در صورت وجود منطقه، نام آن را وارد کنید."/>
+                        }}/>
+                        <Controller name="neighborhood" control={control} render={({field,fieldState}) =>
+                            <Autocomplete fullWidth freeSolo disabled={!verifiedAddress || (!!districts.length && !district)}
+                                options={neighborhoods.rows.map(row => row.name)} value={field.value || null}
+                                inputValue={field.value}
+                                onInputChange={(_, value) => {
+                                    field.onChange(value.slice(0, 150))
+                                    clearErrors('neighborhood')
+                                }}
+                                renderInput={params => <TextField {...params} label="محله" required error={!!fieldState.error}
+                                    helperText={fieldState.error?.message || 'اگر محله در فهرست نبود، نام آن را وارد کنید.'}/>}/>
+                        }/>
+                    </Stack>
+                    <TextField label="آدرس" value={verifiedAddress?.address || ''} fullWidth multiline minRows={2} InputProps={{readOnly:true}}/>
 
                     {!hasInitialPassword && (
                         <CustomTextField

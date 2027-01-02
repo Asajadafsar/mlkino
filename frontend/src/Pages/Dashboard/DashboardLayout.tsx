@@ -6,6 +6,8 @@ import type {ReportOption} from './ReportFilters'
 import DashboardReporting,{FilteredReportCard} from './DashboardReporting'
 import {DashboardRecent,DashboardSnapshot} from './DashboardInsights'
 import DashboardReferenceSearch from './DashboardReferenceSearch'
+import {LocationScopeChoice} from '../../Components/Location/LocationScopeChoice'
+import {clearLocation,useProfileLocation} from '../../Components/Location/profileLocation'
 import DashboardFeatured from './DashboardFeatured'
 import OfficeWelcomeImage from './OfficeWelcomeImage'
 import {FileRecord} from '../Files/filePresentation'
@@ -46,15 +48,18 @@ export default function DashboardLayout(){
  const [officeOpen,setOfficeOpen]=useState(false)
  const [offices,setOffices]=useState<ReportOption[]>([])
  const [overview,setOverview]=useState<Overview|null>(null),[busy,setBusy]=useState(true),[overviewError,setOverviewError]=useState(''),[retry,setRetry]=useState(0)
- const [filters,setFilters]=useState<SearchValues>({})
- const [draft,setDraft]=useState<SearchValues>({})
+ const profileLocation=useProfileLocation()
+ const localArea=user.role==='agency'||user.role==='expert'
+ const [filters,setFilters]=useState<SearchValues>(()=>({...profileLocation}))
+ const [draft,setDraft]=useState<SearchValues>(()=>localArea?{}:{...profileLocation})
+ const [otherCity,setOtherCity]=useState(false)
  const [searchOpen,setSearchOpen]=useState(false)
  const [searchError,setSearchError]=useState('')
  const [searchRequest,setSearchRequest]=useState<{layers:string[]}>()
  const mobile=useMediaQuery('(max-width: 700px)')
- const localArea=user.role==='agency'||user.role==='expert'
  const defaultArea=localArea?(overview?.search_location||{province:user.province||'',city:user.city||''}):{}
- const searchValues={...draft,...defaultArea}
+ const officeSearch=localArea&&!otherCity
+ const searchValues=officeSearch?{...draft,county:'',neighborhood:'',...defaultArea}:draft
  const [latestBusy,setLatestBusy]=useState(!admin),[latestErrors,setLatestErrors]=useState({files:'',requests:''})
  const [latestFiles,setLatestFiles]=useState<FileRecord[]>([]),[latestRequests,setLatestRequests]=useState<any[]>([])
  useEffect(()=>{
@@ -73,7 +78,7 @@ export default function DashboardLayout(){
  const key=JSON.stringify({presence:'all',detail:'1',map_layers:'files',include_featured:'1'})
  useEffect(()=>{let active=true;setBusy(true);const timer=setTimeout(()=>{DataProvider.get<Overview>('dashboard/estate-overview/',JSON.parse(key)).then(r=>{if(active){setOverview(r.data);setOverviewError('')}}).catch(e=>{if(active)setOverviewError(e.response?.data?.message||'دریافت آمار انجام نشد.')}).finally(()=>{if(active)setBusy(false)})},250);return()=>{active=false;clearTimeout(timer)}},[key,retry])
  const changeSearch=(values:SearchValues)=>{
-  if(localArea){
+  if(officeSearch){
    const {province,county,city,neighborhood,office,...editable}=values
    values=editable
   }
@@ -85,7 +90,7 @@ export default function DashboardLayout(){
   setSearchError(validation)
   if(validation)return
   const {resultKind,...searchFilters}=searchValues
-  setFilters({...searchFilters, advanced:'1'})
+  setFilters({...searchFilters, advanced:'1', ...(localArea&&otherCity?{location_scope:'custom'}:{})})
   setSearchOpen(false)
   setSearchRequest({layers:resultKind?[resultKind]:['files','requests']})
  }
@@ -123,7 +128,14 @@ export default function DashboardLayout(){
   </DialogTitle>
   <DialogContent dividers>
    {searchError&&<Alert severity="error">{searchError}</Alert>}
-   <FilterPanel onRefresh={()=>setRetry(value=>value+1)} refreshing={busy} embedded onReset={()=>changeSearch({})}><DashboardReferenceSearch hideActions formId="dashboard-property-search-form" localArea={localArea} allowOffice={admin} offices={offices}
+   <FilterPanel onRefresh={()=>setRetry(value=>value+1)} refreshing={busy} embedded onReset={()=>changeSearch({})}>
+    {localArea ? <Button type="button" size="small" variant="outlined" onClick={()=>{
+     setOtherCity(!otherCity)
+     setDraft(values=>({...values,...clearLocation}))
+     setSearchError('')
+    }}>{otherCity?'بازگشت به شهر دفتر':'شهرهای دیگر'}</Button>
+     : <LocationScopeChoice values={searchValues} onChange={location=>changeSearch({...draft,...location})}/>}
+    <DashboardReferenceSearch hideActions formId="dashboard-property-search-form" localArea={officeSearch} allowOffice={admin} offices={offices}
     values={searchValues} onChange={changeSearch} onSearch={showResults}/></FilterPanel>
   </DialogContent>
   <DialogActions><Button variant="contained" type="submit" form="dashboard-property-search-form">جستجوی ملک</Button></DialogActions>

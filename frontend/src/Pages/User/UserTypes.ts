@@ -15,6 +15,9 @@ export interface CommonUserType {
     avatar: UploadValue
     province: string | null
     city: string | null
+    district?: string | null
+    neighborhood?: string | null
+    location_defaults?: {province?: string; county?: string; city?: string; district?: string; neighborhood?: string}
     postal_code: string | null
     address: string | null
     user_type: 'consumer' | 'investor'

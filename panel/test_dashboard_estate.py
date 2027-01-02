@@ -91,6 +91,9 @@ class DashboardEstateTests(TestCase):
         expert = self.get(self.expert, browse='1', advanced='1', province='تهران', city='تهران',
                           map_layers='files|requests').data['data']
         self.assertEqual([entry['id'] for entry in expert['rows']], [self.file.pk])
+        custom = self.get(self.expert, browse='1', advanced='1', location_scope='custom',
+                          province='تهران', city='تهران', map_layers='files|requests').data['data']
+        self.assertEqual([entry['id'] for entry in custom['rows']], [other_city.pk])
         self.assertIsNone(expert['online_experts'])
         self.assertEqual(self.get(self.admin, browse='1', map_layers='files|requests').data['data']['matching_items'], 5)
 

@@ -3,6 +3,8 @@ import {ListEmptyState} from '../../Components/EmptyState/ListEmptyState'
 import {useViewPreference} from '../../Core/useViewPreference'
 import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPagination'
 import {FilterPanel} from '../../Components/Filter/FilterPanel'
+import {LocationScopeChoice} from '../../Components/Location/LocationScopeChoice'
+import {useProfileLocation} from '../../Components/Location/profileLocation'
 import {geographyEnabled,geographyLabels,geographyLevels,geographyPatch,useGeographyFilters} from '../../Components/Location/useGeographyFilters'
 import {useCallback, useContext, useEffect, useMemo, useState} from 'react'
 import {Alert, Autocomplete, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, LinearProgress, Menu, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, Tooltip} from '@mui/material'
@@ -43,7 +45,8 @@ export function Reports() {
   const [routeQuery] = useSearchParams()
   const requestedReport = routeQuery.get('report') as ReportType
   const [report, setReport] = useState<ReportType>(allowed.includes(requestedReport) ? requestedReport : allowed[0])
-  const [filters, setFilters] = useState<ReportFilters>({...initialReportFilters})
+  const profileLocation = useProfileLocation()
+  const [filters, setFilters] = useState<ReportFilters>(() => ({...initialReportFilters, ...profileLocation}))
   const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10), [view, setView] = useViewPreference<string>('reports:'+report,'chart',['chart','table'])
   const [data, setData] = useState<ReportData>(emptyData), [loading, setLoading] = useState(true)
   const [error, setError] = useState(''), [savedFilterError, setFilterError] = useState(''), [notice, setNotice] = useState(''), [retry, setRetry] = useState(0)
@@ -162,6 +165,7 @@ export function Reports() {
         <FileInput select label="بازه زمانی" value={filters.period} onChange={e => change('period',e.target.value)}>{[['today','امروز'],['yesterday','دیروز'],['week','هفته جاری'],['month','ماه جاری'],['previous_month','ماه گذشته'],['year','سال جاری'],['custom','بازه دلخواه']].map(([key,text]) => <MenuItem key={key} value={key}>{text}</MenuItem>)}</FileInput>
         <FileInput label="کد دفتر" placeholder="کد دفتر املاک" value={filters.agency} onChange={e => change('agency',numericReportInput(e.target.value))} inputProps={{inputMode:'numeric'}}/>
         <FileInput label="کد کارشناس" placeholder="کد کارشناس" value={filters.expert} onChange={e => change('expert',numericReportInput(e.target.value))} inputProps={{inputMode:'numeric'}}/>
+        <LocationScopeChoice values={filters} onChange={location=>{setPage(1);setFilters(current=>({...current,...location}))}}/>
         {geographyLevels.map(level => <Autocomplete key={level} options={options[level]||[]} disabled={!geographyEnabled(level,filters)} value={filters[level]||null} onChange={(_,value)=>change(level,value||'')} renderInput={params=><FileInput {...params} label={geographyLabels[level]}/>}/>)}
         {filters.period === 'custom' && <><div className="report-date"><DatePickerFilter mode="controlled" item={{label:'از تاریخ'}} value={filters.date_from || null} onChange={value => change('date_from',value || '')}/></div><div className="report-date"><DatePickerFilter mode="controlled" item={{label:'تا تاریخ'}} value={filters.date_to || null} onChange={value => change('date_to',value || '')}/></div></>}
 

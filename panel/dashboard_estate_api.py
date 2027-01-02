@@ -180,7 +180,7 @@ class DashboardEstateView(APIView):
         browsing = q.get('browse') == '1'
         public_browse = browsing and not admin and user.role not in ('agency', 'expert')
         default_location = search_location(user) if not admin else {}
-        if browsing and q.get('advanced') == '1' and default_location:
+        if browsing and q.get('advanced') == '1' and default_location and q.get('location_scope') != 'custom':
             q.update(default_location)
             q.pop('county', None)
             q.pop('neighborhood', None)

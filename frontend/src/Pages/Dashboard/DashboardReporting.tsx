@@ -10,6 +10,7 @@ import TrendingUp from '@mui/icons-material/TrendingUp'
 import {Avatar} from '@mui/material'
 import {CompactTrend, CompactDonut, ComparisonChart, PeriodComparison} from './DashboardCharts'
 import {DataProvider} from '../../Core/DataProvider'
+import {useProfileLocation} from '../../Components/Location/profileLocation'
 import ReportFilters,{ReportFilterValues,ReportOption,reportFilterError} from './ReportFilters'
 type Totals=Record<string,number>
 type Group={key:string;label:string;context:string;totals:Totals;recent:Totals;previous:Totals;timeline:Record<string,Totals>}
@@ -18,7 +19,8 @@ const groupOptions={province:'استان',county:'شهرستان',city:'شهر',
 const metricLabels={files:'فایل ملکی',requests:'درخواست',contracts:'قرارداد',followups:'پیگیری',agencies:'دفتر املاک',experts:'کارشناس',customers:'کاربر عادی'}
 const n=(v:number)=>v.toLocaleString('fa-IR')
 export function FilteredReportCard({title,kind,initialMetric='files'}:{title:string;kind:'compare'|'trend'|'distribution'|'market'|'period'|'advisors'|'status';initialMetric?:string}){
- const [filters,setFilters]=useState<ReportFilterValues>({}),[group,setGroup]=useState(kind==='advisors'?'expert':'city'),[metric,setMetric]=useState(initialMetric),[days,setDays]=useState(30),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<FilteredReport>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[savedChart,setSavedChart]=useViewPreference<string>('dashboard:report:'+kind+(kind==='compare'?':'+initialMetric:''),'chart',['chart','list']),[filterOpen,setFilterOpen]=useState(false)
+ const profileLocation=useProfileLocation()
+ const [filters,setFilters]=useState<ReportFilterValues>(()=>({...profileLocation})),[group,setGroup]=useState(kind==='advisors'?'expert':'city'),[metric,setMetric]=useState(initialMetric),[days,setDays]=useState(30),[selected,setSelected]=useState<string[]>([]),[report,setReport]=useState<FilteredReport>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[savedChart,setSavedChart]=useViewPreference<string>('dashboard:report:'+kind+(kind==='compare'?':'+initialMetric:''),'chart',['chart','list']),[filterOpen,setFilterOpen]=useState(false)
  const themeStyle=useDashboardTheme()
  const chart=savedChart==='chart',setChart=(value:boolean)=>setSavedChart(value?'chart':'list')
  const key=JSON.stringify({...filters,report:'1',...(kind==='distribution'?{period_only:'1'}:{}),group_by:group,days:String(days)})

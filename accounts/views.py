@@ -1054,6 +1054,8 @@ class ProfileView(APIView):
     ]
 
     def _get_profile_data(self, request, user):
+        from .locality import user_location_defaults
+
         avatar_url = None
 
         if user.avatar:
@@ -1101,6 +1103,9 @@ class ProfileView(APIView):
             "avatar": avatar_url,
             "province": user.province,
             "city": user.city,
+            "district": user.district,
+            "neighborhood": user.neighborhood,
+            "location_defaults": user_location_defaults(user),
             "postal_code": user.postal_code,
             "address": user.address,
             "address_source": user.address_source,
@@ -1271,9 +1276,12 @@ class PostalLookupView(APIView):
             result.data["error_code"]=exc.code
             return result
 
+        from .locality import locality_districts
         return success_response(
             message="آدرس کد پستی دریافت شد.",
-            data=result,
+            data={**result, "districts": [row['name'] for row in locality_districts(
+                result.get('province'), result.get('city'),
+            )]},
         )
 
 

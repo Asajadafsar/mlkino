@@ -1,5 +1,6 @@
 import {latinDigits} from '../../Core/PersianDate'
 import {geographyEnabled,geographyLabels,geographyLevels,geographyPatch,useGeographyFilters} from '../Location/useGeographyFilters'
+import {LocationScopeChoice} from '../Location/LocationScopeChoice'
 import {ReactNode,} from 'react'
 import {Autocomplete, Button, TextField} from '@mui/material'
 import HomeOutlined from '@mui/icons-material/HomeOutlined'
@@ -40,6 +41,7 @@ export default function AdvancedPropertySearch({values,onChange,onSearch,count,o
  {values.propertyType==='زمین'&&tile('کاربری زمین',<MapOutlined/>,select('landUse','کاربری زمین',LAND_USE_OPTIONS))}
  {officeOptions&&tile('دفتر املاک',<HomeOutlined/>,<TextField select fullWidth size="small" value={values.office||''} onChange={e=>set('office',e.target.value)} SelectProps={{native:true}} inputProps={{'aria-label':'دفتر املاک'}}><option value="">همه دفاتر محدوده</option>{officeOptions.map(office=><option key={office.id} value={office.id}>{office.name}</option>)}</TextField>)}
  {tile('نوع معامله',<SwapHoriz/>,select('contractType','نوع معامله',['فروش','رهن و اجاره']))}
+ <LocationScopeChoice values={values} onChange={location=>onChange({...values,...location})}/>
  {geographyLevels.map(level=><div key={level}>{tile(geographyLabels[level],<PlaceOutlined/>,geo(level))}</div>)}
  {tile('متراژ (متر مربع)',<SquareFoot/>,range('area','متراژ'))}
  {tile(values.contractType==='رهن و اجاره'?'مبلغ رهن (تومان)':'قیمت (تومان)',<LayersOutlined/>,range('price','قیمت'))}

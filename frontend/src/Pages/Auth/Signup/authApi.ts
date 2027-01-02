@@ -17,10 +17,9 @@ export interface RegisterPayload {
     national_code: string
     birth_date: string
     avatar?: File
-    province: string
-    city: string
+    district: string
+    neighborhood: string
     postal_code: string
-    address: string
     password: string
     password_confirm: string
     user_type: 'consumer' | 'investor'
@@ -52,10 +51,9 @@ export const registerUser = (payload: RegisterPayload) => {
     formData.append('email', payload.email)
     formData.append('national_code', nationalCode)
     formData.append('birth_date', payload.birth_date)
-    formData.append('province', payload.province)
-    formData.append('city', payload.city)
+    formData.append('district', payload.district)
+    formData.append('neighborhood', payload.neighborhood)
     formData.append('postal_code', payload.postal_code)
-    formData.append('address', payload.address)
     formData.append('password', payload.password)
     formData.append('password_confirm', payload.password_confirm)
     formData.append('user_type', payload.user_type)

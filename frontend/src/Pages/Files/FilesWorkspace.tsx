@@ -6,7 +6,8 @@ import {PanelPagination as Pagination} from '../../Components/Pagination/PanelPa
 import {safeFileUrl, fileThumbnail} from './filePresentation'
 import FileImage from './FileImage'
 import {useContext, useEffect, useState, useRef} from 'react'
-import {useNavigate, useSearchParams} from 'react-router-dom'
+import {useNavigate} from 'react-router-dom'
+import {useProfileLocationQuery} from '../../Components/Location/profileLocation'
 import {Alert, Avatar, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography} from '@mui/material'
 import AddRounded from '@mui/icons-material/AddRounded'
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
@@ -38,7 +39,7 @@ function FileTableRow({ file, selected, onSelect, handlers }: {
     handlers: FileHandlers;
 }) { const { location, priceMain, priceSecondary, areaText } = useDerivedPropertyInfo(file), image = fileThumbnail(file, 96); return <TableRow selected={selected}><TableCell padding="checkbox"><Checkbox checked={selected} onChange={onSelect} inputProps={{ 'aria-label': `انتخاب ${fileCode(file)}` }}/></TableCell><TableCell><button className="file-table-title" onClick={() => handlers.onView(file)}>{image ? <FileImage src={image} alt="" loading="lazy"/> : <ApartmentOutlined />}<strong>{fileTitle(file)}</strong></button>{file.featured&&<Chip size="small" color="warning" variant="outlined" label="ویژه"/>}</TableCell><TableCell><span className="file-code-text">{fileCode(file)}</span></TableCell><TableCell><span className={`file-status is-${fileTone(file)}`}>{fileStatus(file)}</span></TableCell><TableCell>{file.propertyType || '—'}</TableCell><TableCell>{file.contractType || '—'}</TableCell><TableCell>{location || '—'}</TableCell><TableCell>{areaText || '—'}</TableCell><TableCell>{file.roomCount != null ? Number(file.roomCount).toLocaleString('fa-IR') : '—'}</TableCell><TableCell><strong className="file-table-price">{priceMain ? priceMain + ' تومان' : 'توافقی'}</strong>{priceSecondary && <small className="file-table-secondary">{priceSecondary}</small>}</TableCell><TableCell>{estateDate(file.created_at)}</TableCell><TableCell><span className="file-table-registrar"><Avatar src={safeFileUrl(file.created_by_avatar) || undefined}>{(file.agencyName || file.expertName || file.created_by_name || '؟').slice(0, 1)}</Avatar>{file.agencyName || file.expertName || file.created_by_name || '—'}</span></TableCell><TableCell><FileOperations file={file} handlers={handlers} compact/></TableCell></TableRow>; }
 export default function FilesWorkspace() {
-    const [query, setQuery] = useSearchParams(), navigate = useNavigate(), { user } = useContext(CurrentUserContext);
+    const [query, setQuery] = useProfileLocationQuery(), navigate = useNavigate(), { user } = useContext(CurrentUserContext);
     const {settings} = usePanelSettings();
     const favorites = useFileFavorites(), [view, setView] = useViewMode('files', 'card');
     const canManage = user.role !== 'superadmin' && ((['agency', 'expert'].includes(user.role) && user.permissions?.can_manage_files !== false));

@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from .identity_policy import check_national_code
+from .locality import registration_locality, user_location_defaults
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.services.jibit import (
@@ -28,6 +29,10 @@ def build_tokens_for_user(user, request=None) -> dict:
 class UserSerializer(serializers.ModelSerializer):
     agency_profile = serializers.SerializerMethodField()
     expert_profile = serializers.SerializerMethodField()
+    location_defaults = serializers.SerializerMethodField()
+
+    def get_location_defaults(self, obj):
+        return user_location_defaults(obj)
 
     def get_agency_profile(self, obj):
         from panel.serializers import role_profile_data
@@ -56,7 +61,7 @@ class UserSerializer(serializers.ModelSerializer):
             "agency_profile", "expert_profile",
             "id", "phone", "email", "first_name", "last_name", "full_name",
             "national_code", "birth_date", "avatar",
-            "province", "city", "postal_code", "address", "address_source",
+            "province", "city", "district", "neighborhood", "location_defaults", "postal_code", "address", "address_source",
             "user_type", "user_type_display",
             "role", "role_display",
             "account_status", "account_status_display",
@@ -103,6 +108,8 @@ class CompleteRegisterSerializer(serializers.Serializer):
     postal_manual = serializers.BooleanField(required=False, default=False)
     province = serializers.CharField(required=False,allow_blank=True,max_length=50)
     city = serializers.CharField(required=False,allow_blank=True,max_length=50)
+    district = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    neighborhood = serializers.CharField(required=False, allow_blank=True, max_length=150)
     address = serializers.CharField(required=False,allow_blank=True,max_length=2000)
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(max_length=150)
@@ -180,6 +187,7 @@ class CompleteRegisterSerializer(serializers.Serializer):
         check_national_code(user.pk, data['national_code'], lock=True)
 
         postal = self.context["postal_address"]
+        district, neighborhood = registration_locality(postal, data)
 
         user.first_name = data["first_name"]
         user.last_name = data["last_name"]
@@ -193,6 +201,8 @@ class CompleteRegisterSerializer(serializers.Serializer):
         user.postal_code = postal["postal_code"]
         user.province = postal["province"]
         user.city = postal["city"]
+        user.district = district or None
+        user.neighborhood = neighborhood or None
         user.address = postal["address"]
         user.address_source = postal.get("address_source","postal")
 
@@ -435,8 +445,11 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
 
         if 'postal_code' in validated_data and validated_data['postal_code'] is None:
             instance.postal_code = instance.province = instance.city = instance.address = None
+            instance.district = instance.neighborhood = None
             instance.address_source = ""
         if postal:
+            if any(getattr(instance, key) != postal[key] for key in ('postal_code', 'province', 'city')):
+                instance.district = instance.neighborhood = None
             instance.postal_code = postal["postal_code"]
             instance.province = postal["province"]
             instance.city = postal["city"]

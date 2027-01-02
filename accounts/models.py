@@ -168,6 +168,8 @@ class User(AbstractUser):
         null=True,
         verbose_name="شهر",
     )
+    district = models.CharField(max_length=150, blank=True, null=True, verbose_name="منطقه")
+    neighborhood = models.CharField(max_length=150, blank=True, null=True, verbose_name="محله")
 
     postal_code = models.CharField(
         max_length=10,

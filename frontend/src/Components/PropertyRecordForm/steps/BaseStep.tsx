@@ -234,7 +234,7 @@ export function BaseStep({property, setProperty, resource, mode, editMode}: Mode
                       ]
                     : []),
 
-                <PropertyLocationFields key="location" property={property} setProperty={setProperty} resource={resource} mode={mode}/>,
+                <PropertyLocationFields key="location" property={property} setProperty={setProperty} resource={resource} mode={mode} editMode={editMode}/>,
                 // آدرس دقیق در متن آگهی عمومی نمایش داده نمی‌شود
                 ...(mode !== 'file'
                     ? []
